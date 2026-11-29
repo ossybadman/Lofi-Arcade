@@ -1,0 +1,8 @@
+[package]
+name = "lofi_arcade"
+edition = "2024"
+
+[dependencies]
+
+[addresses]
+lofi_arcade = "0x0"

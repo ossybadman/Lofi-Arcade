@@ -1,0 +1,387 @@
+/// Lofi Snow Arcade: on-chain high scores, play counts and badges for the
+/// Lofi the Yeti mini-games (Avalanche Run and Snowball Stack).
+///
+/// Scores are submitted with a ticket signed by the game server (ed25519).
+/// The server checks that a run is plausible before it signs, and every
+/// ticket can be used once. The leaderboard and play counts are also
+/// snapshotted to Walrus; `leaderboard_blob_id` points at the latest blob.
+module lofi_arcade::arcade;
+
+use std::string::String;
+use sui::bcs;
+use sui::clock::Clock;
+use sui::display;
+use sui::ed25519;
+use sui::event;
+use sui::package;
+use sui::table::{Self, Table};
+
+// === Errors ===
+
+const EWrongVersion: u64 = 0;
+const EUnknownGame: u64 = 1;
+const ESignerNotSet: u64 = 2;
+const EBadSignature: u64 = 3;
+const ETicketExpired: u64 = 4;
+const ETicketUsed: u64 = 5;
+const ENotOperator: u64 = 6;
+const EBadPublicKey: u64 = 7;
+const EBadTiers: u64 = 8;
+
+// === Constants ===
+
+const VERSION: u64 = 1;
+/// 0 = Avalanche Run, 1 = Snowball Stack
+const GAME_COUNT: u8 = 2;
+const TICKET_DOMAIN: vector<u8> = b"LOFI_ARCADE_SCORE_V1";
+
+// === Structs ===
+
+public struct ARCADE has drop {}
+
+/// Lets its holder change the signer key, operator, badge tiers and asset URL.
+public struct AdminCap has key, store { id: UID }
+
+public struct GameStats has copy, drop, store {
+    plays: u64,
+    players: u64,
+    top_score: u64,
+    top_player: address,
+}
+
+public struct Arcade has key {
+    id: UID,
+    version: u64,
+    /// ed25519 public key (32 bytes) of the game server that signs score tickets.
+    signer_public_key: vector<u8>,
+    /// Address allowed to publish new leaderboard snapshots.
+    operator: address,
+    /// Indexed by game id.
+    games: vector<GameStats>,
+    /// Score needed for the bronze, silver and gold badge of each game.
+    badge_tiers: vector<vector<u64>>,
+    bests: Table<PlayerGame, u64>,
+    badges_claimed: Table<BadgeKey, bool>,
+    used_tickets: Table<u64, bool>,
+    /// Walrus blob id of the latest leaderboard snapshot.
+    leaderboard_blob_id: String,
+    leaderboard_updated_ms: u64,
+    /// Base URL for badge images, e.g. "https://lofi-arcade.vercel.app".
+    asset_base_url: String,
+}
+
+public struct PlayerGame has copy, drop, store { player: address, game: u8 }
+
+public struct BadgeKey has copy, drop, store { player: address, game: u8, tier: u8 }
+
+/// The data the game server signs. Encoded as TICKET_DOMAIN || bcs(ScoreTicket).
+public struct ScoreTicket has copy, drop {
+    arcade: ID,
+    player: address,
+    game: u8,
+    score: u64,
+    nonce: u64,
+    expires_ms: u64,
+}
+
+/// A collectible badge for reaching a score tier.
+public struct Badge has key, store {
+    id: UID,
+    name: String,
+    game: u8,
+    tier: u8,
+    score: u64,
+    image_url: String,
+}
+
+// === Events ===
+
+public struct ScoreSubmitted has copy, drop {
+    player: address,
+    game: u8,
+    score: u64,
+    best: u64,
+    new_best: bool,
+    plays: u64,
+    timestamp_ms: u64,
+}
+
+public struct BadgeMinted has copy, drop {
+    badge_id: ID,
+    player: address,
+    game: u8,
+    tier: u8,
+    score: u64,
+}
+
+public struct LeaderboardUpdated has copy, drop {
+    blob_id: String,
+    timestamp_ms: u64,
+}
+
+// === Init ===
+
+fun init(otw: ARCADE, ctx: &mut TxContext) {
+    let publisher = package::claim(otw, ctx);
+    let mut badge_display = display::new_with_fields<Badge>(
+        &publisher,
+        vector[
+            b"name".to_string(),
+            b"description".to_string(),
+            b"image_url".to_string(),
+            b"project_url".to_string(),
+        ],
+        vector[
+            b"{name}".to_string(),
+            b"Earned with a score of {score} in the Lofi Snow Arcade.".to_string(),
+            b"{image_url}".to_string(),
+            b"https://lofitheyeti.com".to_string(),
+        ],
+        ctx,
+    );
+    badge_display.update_version();
+
+    transfer::public_transfer(publisher, ctx.sender());
+    transfer::public_transfer(badge_display, ctx.sender());
+    transfer::public_transfer(AdminCap { id: object::new(ctx) }, ctx.sender());
+
+    let empty = GameStats { plays: 0, players: 0, top_score: 0, top_player: @0x0 };
+    transfer::share_object(Arcade {
+        id: object::new(ctx),
+        version: VERSION,
+        signer_public_key: vector[],
+        operator: ctx.sender(),
+        games: vector[empty, empty],
+        badge_tiers: vector[vector[500, 1500, 3000], vector[10, 25, 50]],
+        bests: table::new(ctx),
+        badges_claimed: table::new(ctx),
+        used_tickets: table::new(ctx),
+        leaderboard_blob_id: b"".to_string(),
+        leaderboard_updated_ms: 0,
+        asset_base_url: b"".to_string(),
+    });
+}
+
+// === Player functions ===
+
+/// Record a run using a ticket signed by the game server.
+public fun submit_score(
+    arcade: &mut Arcade,
+    game: u8,
+    score: u64,
+    nonce: u64,
+    expires_ms: u64,
+    signature: vector<u8>,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    assert!(arcade.version == VERSION, EWrongVersion);
+    assert!(game < GAME_COUNT, EUnknownGame);
+    assert!(arcade.signer_public_key.length() == 32, ESignerNotSet);
+    let now = clock.timestamp_ms();
+    assert!(now <= expires_ms, ETicketExpired);
+    assert!(!arcade.used_tickets.contains(nonce), ETicketUsed);
+
+    let player = ctx.sender();
+    let msg = ticket_message(object::id(arcade), player, game, score, nonce, expires_ms);
+    assert!(ed25519::ed25519_verify(&signature, &arcade.signer_public_key, &msg), EBadSignature);
+
+    arcade.used_tickets.add(nonce, true);
+    record(arcade, player, game, score, now, ctx);
+}
+
+/// The exact bytes the server signs for a ticket.
+public fun ticket_message(
+    arcade: ID,
+    player: address,
+    game: u8,
+    score: u64,
+    nonce: u64,
+    expires_ms: u64,
+): vector<u8> {
+    let mut msg = TICKET_DOMAIN;
+    msg.append(bcs::to_bytes(&ScoreTicket { arcade, player, game, score, nonce, expires_ms }));
+    msg
+}
+
+// === Operator functions ===
+
+/// Point the arcade at a new Walrus leaderboard snapshot.
+public fun set_leaderboard(
+    arcade: &mut Arcade,
+    blob_id: String,
+    clock: &Clock,
+    ctx: &TxContext,
+) {
+    assert!(arcade.version == VERSION, EWrongVersion);
+    assert!(ctx.sender() == arcade.operator, ENotOperator);
+    let now = clock.timestamp_ms();
+    arcade.leaderboard_blob_id = blob_id;
+    arcade.leaderboard_updated_ms = now;
+    event::emit(LeaderboardUpdated { blob_id, timestamp_ms: now });
+}
+
+// === Admin functions ===
+
+public fun set_signer(_: &AdminCap, arcade: &mut Arcade, public_key: vector<u8>) {
+    assert!(public_key.length() == 32, EBadPublicKey);
+    arcade.signer_public_key = public_key;
+}
+
+public fun set_operator(_: &AdminCap, arcade: &mut Arcade, operator: address) {
+    arcade.operator = operator;
+}
+
+public fun set_badge_tiers(_: &AdminCap, arcade: &mut Arcade, game: u8, tiers: vector<u64>) {
+    assert!(game < GAME_COUNT, EUnknownGame);
+    assert!(tiers.length() <= 3, EBadTiers);
+    *arcade.badge_tiers.borrow_mut(game as u64) = tiers;
+}
+
+public fun set_asset_base_url(_: &AdminCap, arcade: &mut Arcade, url: String) {
+    arcade.asset_base_url = url;
+}
+
+public fun migrate(_: &AdminCap, arcade: &mut Arcade) {
+    assert!(arcade.version < VERSION, EWrongVersion);
+    arcade.version = VERSION;
+}
+
+// === Getters ===
+
+public fun version(arcade: &Arcade): u64 { arcade.version }
+
+public fun signer_public_key(arcade: &Arcade): vector<u8> { arcade.signer_public_key }
+
+public fun operator(arcade: &Arcade): address { arcade.operator }
+
+public fun plays(arcade: &Arcade, game: u8): u64 { arcade.games.borrow(game as u64).plays }
+
+public fun players(arcade: &Arcade, game: u8): u64 { arcade.games.borrow(game as u64).players }
+
+public fun top_score(arcade: &Arcade, game: u8): u64 { arcade.games.borrow(game as u64).top_score }
+
+public fun top_player(arcade: &Arcade, game: u8): address {
+    arcade.games.borrow(game as u64).top_player
+}
+
+public fun best_of(arcade: &Arcade, player: address, game: u8): u64 {
+    let key = PlayerGame { player, game };
+    if (arcade.bests.contains(key)) *arcade.bests.borrow(key) else 0
+}
+
+public fun has_badge(arcade: &Arcade, player: address, game: u8, tier: u8): bool {
+    arcade.badges_claimed.contains(BadgeKey { player, game, tier })
+}
+
+public fun leaderboard_blob_id(arcade: &Arcade): String { arcade.leaderboard_blob_id }
+
+public fun leaderboard_updated_ms(arcade: &Arcade): u64 { arcade.leaderboard_updated_ms }
+
+public fun badge_game(badge: &Badge): u8 { badge.game }
+
+public fun badge_tier(badge: &Badge): u8 { badge.tier }
+
+public fun badge_score(badge: &Badge): u64 { badge.score }
+
+// === Internal ===
+
+fun record(
+    arcade: &mut Arcade,
+    player: address,
+    game: u8,
+    score: u64,
+    now: u64,
+    ctx: &mut TxContext,
+) {
+    let idx = game as u64;
+    let key = PlayerGame { player, game };
+    let first = !arcade.bests.contains(key);
+    let (best, new_best) = if (first) {
+        arcade.bests.add(key, score);
+        (score, true)
+    } else {
+        let current = arcade.bests.borrow_mut(key);
+        if (score > *current) {
+            *current = score;
+            (score, true)
+        } else {
+            (*current, false)
+        }
+    };
+
+    let stats = arcade.games.borrow_mut(idx);
+    stats.plays = stats.plays + 1;
+    if (first) stats.players = stats.players + 1;
+    if (score > stats.top_score) {
+        stats.top_score = score;
+        stats.top_player = player;
+    };
+    let plays = stats.plays;
+
+    event::emit(ScoreSubmitted { player, game, score, best, new_best, plays, timestamp_ms: now });
+
+    let tiers = *arcade.badge_tiers.borrow(idx);
+    let mut t = 0;
+    while (t < tiers.length()) {
+        if (score >= *tiers.borrow(t)) {
+            let badge_key = BadgeKey { player, game, tier: t as u8 };
+            if (!arcade.badges_claimed.contains(badge_key)) {
+                arcade.badges_claimed.add(badge_key, true);
+                mint_badge(arcade, player, game, t as u8, score, ctx);
+            };
+        };
+        t = t + 1;
+    };
+}
+
+fun mint_badge(
+    arcade: &Arcade,
+    player: address,
+    game: u8,
+    tier: u8,
+    score: u64,
+    ctx: &mut TxContext,
+) {
+    let (game_name, game_slug) = if (game == 0) {
+        (b"Avalanche Run", b"runner")
+    } else {
+        (b"Snowball Stack", b"stack")
+    };
+    let tier_name = if (tier == 0) b"Bronze" else if (tier == 1) b"Silver" else b"Gold";
+    let tier_slug = if (tier == 0) b"bronze" else if (tier == 1) b"silver" else b"gold";
+
+    let mut name = game_name.to_string();
+    name.append(b" ".to_string());
+    name.append(tier_name.to_string());
+    name.append(b" Badge".to_string());
+
+    let mut image_url = arcade.asset_base_url;
+    image_url.append(b"/badges/".to_string());
+    image_url.append(game_slug.to_string());
+    image_url.append(b"-".to_string());
+    image_url.append(tier_slug.to_string());
+    image_url.append(b".png".to_string());
+
+    let badge = Badge { id: object::new(ctx), name, game, tier, score, image_url };
+    event::emit(BadgeMinted { badge_id: object::id(&badge), player, game, tier, score });
+    transfer::public_transfer(badge, player);
+}
+
+// === Test helpers ===
+
+#[test_only]
+public fun init_for_testing(ctx: &mut TxContext) {
+    init(ARCADE {}, ctx);
+}
+
+#[test_only]
+public fun record_for_testing(
+    arcade: &mut Arcade,
+    player: address,
+    game: u8,
+    score: u64,
+    ctx: &mut TxContext,
+) {
+    record(arcade, player, game, score, 0, ctx);
+}

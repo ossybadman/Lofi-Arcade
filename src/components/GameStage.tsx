@@ -1,0 +1,428 @@
+import { useCurrentAccount, useCurrentWallet } from '@mysten/dapp-kit-react';
+import { isEnokiWallet } from '@mysten/enoki';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ON_CHAIN, explorerTx } from '../config';
+import { Sfx } from '../games/audio';
+import { preloadArt } from '../games/draw';
+import { AvalancheRun } from '../games/runner';
+import { SnowballStack } from '../games/stack';
+import { GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
+import { finishRun, requestSnapshot, startRun } from '../lib/api';
+import { submitScore, type SubmitOutcome } from '../lib/chain';
+
+type Phase = 'menu' | 'playing' | 'paused' | 'over';
+
+const INTRO: Record<GameId, { text: string; controls: string }> = {
+	runner: {
+		text: 'An avalanche is right behind Lofi. Dodge trees, rocks and rolling snowballs. Grab golden flakes, hit ramps for big air and pick up shields and magnets.',
+		controls: 'Steer with ← → or A / D, or drag left and right.',
+	},
+	stack: {
+		text: 'Help Lofi build the tallest snow tower. Drop each snowball onto the one below. Land off-centre and the tower leans. Watch for wind higher up.',
+		controls: 'Tap, click or press Space to drop.',
+	},
+};
+
+const TIER_NAMES = ['Bronze', 'Silver', 'Gold'];
+const GAME_SLUGS = ['runner', 'stack'];
+
+function readBest(id: GameId) {
+	try {
+		return Number(localStorage.getItem(`lofi-best-${id}`)) || 0;
+	} catch {
+		return 0;
+	}
+}
+function writeBest(id: GameId, v: number) {
+	try {
+		localStorage.setItem(`lofi-best-${id}`, String(v));
+	} catch {
+		/* storage unavailable */
+	}
+}
+function readMuted() {
+	try {
+		return localStorage.getItem('lofi-muted') === '1';
+	} catch {
+		return false;
+	}
+}
+
+type SaveState =
+	| { kind: 'idle' }
+	| { kind: 'saving'; step: string }
+	| { kind: 'saved'; outcome: SubmitOutcome }
+	| { kind: 'error'; message: string };
+
+interface Props {
+	gameId: GameId;
+	onRequestConnect: () => void;
+	onScoreSaved: () => void;
+}
+
+export function GameStage({ gameId, onRequestConnect, onScoreSaved }: Props) {
+	const canvasRef = useRef<HTMLCanvasElement>(null);
+	const account = useCurrentAccount();
+	const wallet = useCurrentWallet();
+	const isZkLogin = !!wallet && isEnokiWallet(wallet);
+
+	const [phase, setPhase] = useState<Phase>('menu');
+	const [result, setResult] = useState<RunResult | null>(null);
+	const [best, setBest] = useState(() => readBest(gameId));
+	const [isNewBest, setIsNewBest] = useState(false);
+	const [muted, setMuted] = useState(readMuted);
+	const [save, setSave] = useState<SaveState>({ kind: 'idle' });
+	const [runPlayer, setRunPlayer] = useState<string | null>(null);
+
+	const sfxRef = useRef(new Sfx(readMuted()));
+	const phaseRef = useRef<Phase>('menu');
+	const tokenRef = useRef<Promise<string | null> | null>(null);
+	const gamesRef = useRef<Record<GameId, Game> | null>(null);
+
+	const setPhaseBoth = (p: Phase) => {
+		phaseRef.current = p;
+		setPhase(p);
+	};
+
+	const onOver = useCallback(
+		(r: RunResult) => {
+			setResult(r);
+			setSave({ kind: 'idle' });
+			const prev = readBest(r.game);
+			const nb = r.score > prev;
+			setIsNewBest(nb);
+			if (nb) {
+				writeBest(r.game, r.score);
+				setBest(r.score);
+				sfxRef.current.newBest();
+			} else sfxRef.current.over();
+			setPhaseBoth('over');
+		},
+		[],
+	);
+	const onOverRef = useRef(onOver);
+	onOverRef.current = onOver;
+
+	if (!gamesRef.current) {
+		const host = { sfx: sfxRef.current, onOver: (r: RunResult) => onOverRef.current(r) };
+		gamesRef.current = { runner: new AvalancheRun(host), stack: new SnowballStack(host) };
+	}
+	const game = gamesRef.current[gameId];
+
+	// switching games resets to the menu
+	useEffect(() => {
+		for (const g of Object.values(gamesRef.current!)) {
+			g.state = 'idle';
+			g.reset();
+		}
+		setPhaseBoth('menu');
+		setResult(null);
+		setBest(readBest(gameId));
+		tokenRef.current = null;
+	}, [gameId]);
+
+	const begin = useCallback(() => {
+		sfxRef.current.unlock();
+		sfxRef.current.click();
+		const g = gamesRef.current![gameId];
+		g.start();
+		setResult(null);
+		setSave({ kind: 'idle' });
+		setPhaseBoth('playing');
+		const player = account?.address ?? null;
+		setRunPlayer(player);
+		tokenRef.current =
+			ON_CHAIN && player
+				? startRun(gameId, player)
+						.then((r) => r.token)
+						.catch(() => null)
+				: null;
+		canvasRef.current?.focus({ preventScroll: true });
+	}, [account?.address, gameId]);
+
+	const pause = useCallback(() => {
+		const g = gamesRef.current![gameId];
+		if (phaseRef.current !== 'playing' || g.state !== 'play') return;
+		g.state = 'paused';
+		g.releaseInput();
+		setPhaseBoth('paused');
+	}, [gameId]);
+
+	const resume = useCallback(() => {
+		const g = gamesRef.current![gameId];
+		if (phaseRef.current !== 'paused') return;
+		g.state = 'play';
+		setPhaseBoth('playing');
+		canvasRef.current?.focus({ preventScroll: true });
+	}, [gameId]);
+
+	// main loop
+	useEffect(() => {
+		const canvas = canvasRef.current!;
+		const ctx = canvas.getContext('2d')!;
+		const dpr = Math.min(2, window.devicePixelRatio || 1);
+		canvas.width = W * dpr;
+		canvas.height = H * dpr;
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		preloadArt();
+		let raf = 0;
+		let last = performance.now();
+		const frame = (now: number) => {
+			const dt = Math.min(0.033, (now - last) / 1000);
+			last = now;
+			const g = gamesRef.current![gameId];
+			if (g.state === 'play' || g.state === 'ending') g.update(dt);
+			g.draw(ctx, now / 1000, g.state === 'paused' ? 0 : dt);
+			raf = requestAnimationFrame(frame);
+		};
+		raf = requestAnimationFrame(frame);
+		return () => cancelAnimationFrame(raf);
+	}, [gameId]);
+
+	// keyboard
+	useEffect(() => {
+		const down = (e: KeyboardEvent) => {
+			const target = e.target as HTMLElement | null;
+			if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+			const p = phaseRef.current;
+			if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+				if (p === 'playing') pause();
+				else if (p === 'paused') resume();
+				return;
+			}
+			if (p === 'menu' || p === 'over') {
+				if ((e.key === ' ' || e.key === 'Enter') && target?.tagName !== 'BUTTON' && target?.tagName !== 'A') {
+					e.preventDefault();
+					begin();
+				}
+				return;
+			}
+			if (p === 'playing' && gamesRef.current![gameId].keyDown(e.key)) e.preventDefault();
+		};
+		const up = (e: KeyboardEvent) => gamesRef.current![gameId].keyUp(e.key);
+		const blur = () => pause();
+		const vis = () => document.hidden && pause();
+		window.addEventListener('keydown', down);
+		window.addEventListener('keyup', up);
+		window.addEventListener('blur', blur);
+		document.addEventListener('visibilitychange', vis);
+		return () => {
+			window.removeEventListener('keydown', down);
+			window.removeEventListener('keyup', up);
+			window.removeEventListener('blur', blur);
+			document.removeEventListener('visibilitychange', vis);
+		};
+	}, [begin, pause, resume, gameId]);
+
+	const toLocal = (e: React.PointerEvent) => {
+		const r = canvasRef.current!.getBoundingClientRect();
+		return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+	};
+
+	const saveScore = useCallback(async () => {
+		if (!result || !account) return;
+		const tokenPromise = tokenRef.current;
+		const token = tokenPromise ? await tokenPromise : null;
+		if (!token) {
+			setSave({ kind: 'error', message: 'This run was not registered with the server. Connect before you start a run to save it.' });
+			return;
+		}
+		try {
+			setSave({ kind: 'saving', step: 'Checking your run…' });
+			const { ticket } = await finishRun(token, result.score);
+			setSave({ kind: 'saving', step: isZkLogin ? 'Saving to Sui…' : 'Approve the transaction in your wallet…' });
+			const outcome = await submitScore(account.address, ticket);
+			setSave({ kind: 'saved', outcome });
+			tokenRef.current = null;
+			void requestSnapshot().then(() => onScoreSaved());
+			onScoreSaved();
+		} catch (e) {
+			setSave({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+		}
+	}, [account, isZkLogin, onScoreSaved, result]);
+
+	// zkLogin players have no wallet popup, so save their runs automatically
+	useEffect(() => {
+		if (phase === 'over' && result && isZkLogin && ON_CHAIN && runPlayer === account?.address && save.kind === 'idle' && result.score > 0) {
+			void saveScore();
+		}
+	}, [phase, result, isZkLogin, runPlayer, account?.address, save.kind, saveScore]);
+
+	const toggleMute = () => {
+		const m = !muted;
+		setMuted(m);
+		sfxRef.current.muted = m;
+		try {
+			localStorage.setItem('lofi-muted', m ? '1' : '0');
+		} catch {
+			/* ignore */
+		}
+	};
+
+	const intro = INTRO[gameId];
+
+	return (
+		<div className="stage-wrap">
+			<div className="stage">
+				<canvas
+					ref={canvasRef}
+					tabIndex={0}
+					aria-label={`${GAME_NAMES[gameId]} game`}
+					onPointerDown={(e) => {
+						if (phaseRef.current !== 'playing') return;
+						e.preventDefault();
+						sfxRef.current.unlock();
+						const p = toLocal(e);
+						game.pointerDown(p.x, p.y);
+						try {
+							canvasRef.current?.setPointerCapture(e.pointerId);
+						} catch {
+							/* ignore */
+						}
+					}}
+					onPointerMove={(e) => {
+						if (phaseRef.current !== 'playing') return;
+						const p = toLocal(e);
+						game.pointerMove(p.x, p.y);
+					}}
+					onPointerUp={() => game.pointerUp()}
+					onPointerCancel={() => game.pointerUp()}
+				/>
+
+				<div className="stage-tools">
+					{phase === 'playing' && (
+						<button className="icon-btn" onClick={pause} aria-label="Pause">
+							❚❚
+						</button>
+					)}
+					<button className="icon-btn" onClick={toggleMute} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
+						{muted ? 'Sound off' : 'Sound on'}
+					</button>
+				</div>
+
+				{phase === 'menu' && (
+					<div className="overlay">
+						<h2>{GAME_NAMES[gameId]}</h2>
+						<p>{intro.text}</p>
+						<p className="muted small">{intro.controls}</p>
+						{best > 0 && <div className="stat-line">Your best: {best}</div>}
+						<button className="btn" onClick={begin}>
+							Play
+						</button>
+						{ON_CHAIN && !account && (
+							<button className="link-btn" onClick={onRequestConnect}>
+								Connect first to save scores on Sui
+							</button>
+						)}
+					</div>
+				)}
+
+				{phase === 'paused' && (
+					<div className="overlay">
+						<h2>Paused</h2>
+						<button className="btn" onClick={resume}>
+							Resume
+						</button>
+						<button className="link-btn" onClick={begin}>
+							Restart
+						</button>
+					</div>
+				)}
+
+				{phase === 'over' && result && (
+					<div className="overlay">
+						<h2>{result.headline}</h2>
+						<div className="score-big">{result.score}</div>
+						{isNewBest ? <div className="stat-line">New best!</div> : <div className="muted small">Your best: {best}</div>}
+						<dl className="run-stats">
+							{result.stats.map((s) => (
+								<div key={s.label}>
+									<dt>{s.label}</dt>
+									<dd>{s.value}</dd>
+								</div>
+							))}
+						</dl>
+						<SavePanel
+							save={save}
+							account={account?.address ?? null}
+							runPlayer={runPlayer}
+							score={result.score}
+							onSave={saveScore}
+							onConnect={onRequestConnect}
+						/>
+						<button className="btn" onClick={begin}>
+							Play again
+						</button>
+					</div>
+				)}
+			</div>
+		</div>
+	);
+}
+
+function SavePanel(props: {
+	save: SaveState;
+	account: string | null;
+	runPlayer: string | null;
+	score: number;
+	onSave: () => void;
+	onConnect: () => void;
+}) {
+	const { save, account, runPlayer, score } = props;
+	if (!ON_CHAIN) return <p className="muted small">Saving scores on Sui is not switched on for this site yet.</p>;
+	if (score <= 0) return null;
+	if (!account)
+		return (
+			<button className="link-btn" onClick={props.onConnect}>
+				Connect a wallet or sign in with Google to save your next run on Sui
+			</button>
+		);
+	if (runPlayer !== account) return <p className="muted small">You connected during this run. Your next run can be saved on Sui.</p>;
+
+	switch (save.kind) {
+		case 'idle':
+			return (
+				<button className="btn btn-sui" onClick={props.onSave}>
+					Save score on Sui
+				</button>
+			);
+		case 'saving':
+			return (
+				<p className="save-status" role="status">
+					<span className="spinner" aria-hidden="true" /> {save.step}
+				</p>
+			);
+		case 'saved': {
+			const { outcome } = save;
+			return (
+				<div className="save-done" role="status">
+					<p>
+						Saved on Sui{outcome.sponsored ? ' (gas paid by the arcade)' : ''}.{' '}
+						<a href={explorerTx(outcome.digest)} target="_blank" rel="noreferrer">
+							View transaction
+						</a>
+					</p>
+					{outcome.badges.length > 0 && (
+						<div className="badges-earned">
+							{outcome.badges.map((b) => (
+								<figure key={`${b.game}-${b.tier}`}>
+									<img src={`/badges/${GAME_SLUGS[b.game]}-${TIER_NAMES[b.tier].toLowerCase()}.png`} alt="" width={64} height={64} />
+									<figcaption>{TIER_NAMES[b.tier]} badge</figcaption>
+								</figure>
+							))}
+						</div>
+					)}
+				</div>
+			);
+		}
+		case 'error':
+			return (
+				<div className="save-error" role="alert">
+					<p>{save.message}</p>
+					<button className="link-btn" onClick={props.onSave}>
+						Try again
+					</button>
+				</div>
+			);
+	}
+}

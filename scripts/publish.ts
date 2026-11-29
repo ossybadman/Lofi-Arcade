@@ -1,0 +1,81 @@
+/**
+ * Builds and publishes the Move package with the arcade signer key, then configures it:
+ *   - set_signer: the signer's public key verifies score tickets
+ *   - set_asset_base_url: badge images are served from SITE_URL/badges/
+ * Writes PACKAGE_ID, ARCADE_ID, ADMIN_CAP_ID (and the VITE_ copies) to .env.local.
+ *
+ * Needs the Sui CLI on PATH (for `sui move build`) and testnet SUI on the signer address.
+ *   npx tsx scripts/publish.ts --site https://your-site.vercel.app
+ */
+import { execFileSync } from 'node:child_process';
+import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
+import { SuiGrpcClient } from '@mysten/sui/grpc';
+import { Transaction } from '@mysten/sui/transactions';
+import { config, updateEnvFile } from './env-file.js';
+
+const cfg = config();
+const network = cfg.SUI_NETWORK === 'mainnet' ? 'mainnet' : 'testnet';
+const siteArg = process.argv.indexOf('--site');
+const site = (siteArg > 0 ? process.argv[siteArg + 1] : cfg.SITE_URL ?? '').replace(/\/$/, '');
+if (!cfg.ARCADE_SIGNER_SECRET) throw new Error('Run `npx tsx scripts/keys.ts` first.');
+
+const signer = Ed25519Keypair.fromSecretKey(cfg.ARCADE_SIGNER_SECRET);
+const sender = signer.toSuiAddress();
+const client = new SuiGrpcClient({
+	network,
+	baseUrl: network === 'mainnet' ? 'https://fullnode.mainnet.sui.io:443' : 'https://fullnode.testnet.sui.io:443',
+});
+
+console.log(`Building move/lofi_arcade …`);
+const built = JSON.parse(
+	execFileSync('sui', ['move', 'build', '--dump-bytecode-as-base64', '--path', 'move/lofi_arcade'], { encoding: 'utf8' }),
+) as { modules: string[]; dependencies: string[] };
+
+console.log(`Publishing to ${network} from ${sender} …`);
+const tx = new Transaction();
+const upgradeCap = tx.publish({ modules: built.modules, dependencies: built.dependencies });
+tx.transferObjects([upgradeCap], sender);
+const res = await client.signAndExecuteTransaction({
+	transaction: tx,
+	signer,
+	include: { effects: true, objectTypes: true },
+});
+if (res.FailedTransaction) throw new Error(`Publish failed: ${res.FailedTransaction.status.error?.message}`);
+const { effects, objectTypes, digest } = res.Transaction;
+await client.waitForTransaction({ digest });
+
+let packageId = '';
+let arcadeId = '';
+let adminCapId = '';
+for (const o of effects.changedObjects) {
+	if (o.outputState === 'PackageWrite') packageId = o.objectId;
+	if (o.idOperation !== 'Created') continue;
+	const type = objectTypes[o.objectId] ?? '';
+	if (type.endsWith('::arcade::Arcade')) arcadeId = o.objectId;
+	if (type.endsWith('::arcade::AdminCap')) adminCapId = o.objectId;
+}
+if (!packageId || !arcadeId || !adminCapId) throw new Error(`Could not find the new objects in ${digest}`);
+console.log(`Package  ${packageId}\nArcade   ${arcadeId}\nAdminCap ${adminCapId}`);
+updateEnvFile({
+	PACKAGE_ID: packageId,
+	ARCADE_ID: arcadeId,
+	ADMIN_CAP_ID: adminCapId,
+	VITE_PACKAGE_ID: packageId,
+	VITE_ARCADE_ID: arcadeId,
+	...(site ? { SITE_URL: site } : {}),
+});
+
+const setup = new Transaction();
+setup.moveCall({
+	target: `${packageId}::arcade::set_signer`,
+	arguments: [setup.object(adminCapId), setup.object(arcadeId), setup.pure.vector('u8', Array.from(signer.getPublicKey().toRawBytes()))],
+});
+if (site) {
+	setup.moveCall({
+		target: `${packageId}::arcade::set_asset_base_url`,
+		arguments: [setup.object(adminCapId), setup.object(arcadeId), setup.pure.string(site)],
+	});
+}
+const res2 = await client.signAndExecuteTransaction({ transaction: setup, signer });
+if (res2.FailedTransaction) throw new Error(`Configure failed: ${res2.FailedTransaction.status.error?.message}`);
+console.log(`Configured the arcade (${res2.Transaction.digest}). Values saved to .env.local.`);
