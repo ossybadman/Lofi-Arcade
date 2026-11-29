@@ -406,7 +406,7 @@ function SavePanel(props: {
 						<div className="badges-earned">
 							{outcome.badges.map((b) => (
 								<figure key={`${b.game}-${b.tier}`}>
-									<img src={`/badges/${GAME_SLUGS[b.game]}-${TIER_NAMES[b.tier].toLowerCase()}.png`} alt="" width={64} height={64} />
+									<img src={`badges/${GAME_SLUGS[b.game]}-${TIER_NAMES[b.tier].toLowerCase()}.png`} alt="" width={64} height={64} />
 									<figcaption>{TIER_NAMES[b.tier]} badge</figcaption>
 								</figure>
 							))}

@@ -36,7 +36,7 @@ export function App() {
 		<div className="app">
 			<header className="topbar">
 				<a className="brand" href="#runner" onClick={() => pick('runner')}>
-					<img src="/art/lofi-head.png" alt="" width={40} height={40} />
+					<img src="art/lofi-head.png" alt="" width={40} height={40} />
 					<span>
 						Lofi <em>Snow</em> Arcade
 					</span>
@@ -61,7 +61,7 @@ export function App() {
 
 				<aside className="side-col">
 					<section className="panel hero-card">
-						<img src="/art/lofi-flag.png" alt="Lofi the Yeti holding a Sui flag on an iceberg" />
+						<img src="art/lofi-flag.png" alt="Lofi the Yeti holding a Sui flag on an iceberg" />
 						<div>
 							<h2>Code like a yeti</h2>
 							<p>

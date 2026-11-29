@@ -70,7 +70,7 @@ export function img(src: string): HTMLImageElement | null {
 	return im.complete && im.naturalWidth > 0 ? im : null;
 }
 export function preloadArt() {
-	img('/art/lofi-head.png');
+	img('art/lofi-head.png');
 }
 
 /** A shaggy blob outline in the hand-drawn Lofi style. */
@@ -182,7 +182,7 @@ export function drawLofi(c: CanvasRenderingContext2D, x: number, y: number, s: n
 		c.restore();
 	}
 	// head (official art)
-	const head = img('/art/lofi-head.png');
+	const head = img('art/lofi-head.png');
 	const hs = 62;
 	if (head) {
 		c.save();
