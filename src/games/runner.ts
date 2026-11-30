@@ -181,7 +181,8 @@ export class AvalancheRun implements Game {
 			['line', 26],
 			['ice', 5],
 			['ramp', t > 6 && this.dist - this.lastRamp > 900 / this.spanScale() ? 7 : 0],
-			['roller', t > 14 ? 6 + Math.min(10, t / 6) : 0],
+			// rollers always start near Lofi's lane, so keep their rate per second the same on every width
+			['roller', t > 14 ? (6 + Math.min(10, t / 6)) / this.spanScale() : 0],
 			['shield', t > 10 && !this.shield ? 2.5 : 0],
 			['magnet', t > 5 && this.magnet <= 0 ? 2.5 : 0],
 		];
@@ -205,7 +206,9 @@ export class AvalancheRun implements Game {
 		else if (pick === 'rock') this.add('rock', x, y, rand(0.8, 1.2));
 		else if (pick === 'roller') {
 			const fromLeft = Math.random() < 0.5;
-			const edge = this.vw / 2 + 20;
+			// the original 360 wide game launched rollers just past its edges, 200px from Lofi;
+			// on wider screens they start the same distance away and roll in from below
+			const edge = Math.min(this.vw / 2, 200) + 20;
 			this.add('roller', this.camX + (fromLeft ? -edge : edge), y, rand(0.9, 1.2), (fromLeft ? 1 : -1) * rand(60, 110));
 		} else if (pick === 'ramp') {
 			this.lastRamp = this.dist;
