@@ -100,7 +100,6 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 	display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
 	padding: 80px 24px; text-align: center; overflow-y: auto;
 	background: radial-gradient(ellipse 60% 70% at 50% 50%, rgba(12, 26, 51, 0.82), rgba(12, 26, 51, 0.45) 75%, rgba(12, 26, 51, 0.3));
-	backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
 }
 .overlay h2 { font-family: var(--display); font-weight: 800; font-size: clamp(32px, 6vw, 56px); line-height: 1.05; margin: 0; text-wrap: balance; }
 .overlay p { margin: 0; max-width: 40ch; color: var(--ice); }
@@ -120,6 +119,7 @@ kbd {
 	border: 1px solid var(--ice); color: var(--snow); font: 700 12px var(--body); text-transform: uppercase; letter-spacing: 0.04em;
 }
 .overlay.menu h2 { min-width: 9ch; }
+.pause-actions { display: flex; gap: 18px; justify-content: center; }
 .score-big { font-family: var(--display); font-weight: 800; font-size: 64px; line-height: 1; color: var(--gold); }
 .stat-line { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--gold); }
 .run-stats { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 18px; margin: 4px 0; }

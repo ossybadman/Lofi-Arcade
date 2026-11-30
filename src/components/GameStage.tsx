@@ -15,7 +15,7 @@ export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 const INTRO: Record<GameId, { text: string; controls: string }> = {
 	runner: {
 		text: 'An avalanche is right behind Lofi. Dodge trees, rocks and rolling snowballs. Grab Sui ice coins, hit ramps for big air and pick up shields and magnets.',
-		controls: 'Steer with ← → or A / D, or drag left and right.',
+		controls: 'Steer with ← → or A / D, or drag left and right. Space pauses.',
 	},
 	stack: {
 		text: 'Help Lofi build the tallest snow tower. Drop each snowball onto the one below. Land off-centre and the tower leans. Watch for wind higher up.',
@@ -183,6 +183,17 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		canvasRef.current?.focus({ preventScroll: true });
 	}, [gameId]);
 
+	/** Leave a paused run and go back to the game menu. The run is not scored. */
+	const quit = useCallback(() => {
+		const g = gamesRef.current![gameId];
+		if (phaseRef.current !== 'paused') return;
+		g.state = 'idle';
+		g.reset();
+		tokenRef.current = null;
+		setResult(null);
+		setPhaseBoth('menu');
+	}, [gameId]);
+
 	// main loop
 	useEffect(() => {
 		const ctx = canvasRef.current!.getContext('2d')!;
@@ -206,10 +217,27 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		const down = (e: KeyboardEvent) => {
 			const target = e.target as HTMLElement | null;
 			if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+			// the connect dialog has its own buttons; leave the keyboard to it
+			if (document.querySelector('dialog[open]')) return;
 			const p = phaseRef.current;
+			// Space always drives the game, even when a button such as Pause or Sound has focus:
+			// start from the menu, play again after a run, and toggle pause during a run.
+			// Snowball Stack uses Space to drop, so there it drops instead of pausing.
+			if (e.key === ' ') {
+				e.preventDefault();
+				if (e.repeat) return;
+				if (p === 'menu' || p === 'over') begin();
+				else if (p === 'paused') resume();
+				else if (!gamesRef.current![gameId].keyDown(e.key)) pause();
+				return;
+			}
 			if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
 				if (p === 'playing') pause();
 				else if (p === 'paused') resume();
+				return;
+			}
+			if (p === 'paused' && (e.key === 'q' || e.key === 'Q')) {
+				quit();
 				return;
 			}
 			if (p === 'menu' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -219,7 +247,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 				return;
 			}
 			if (p === 'menu' || p === 'over') {
-				if ((e.key === ' ' || e.key === 'Enter') && target?.tagName !== 'BUTTON' && target?.tagName !== 'A') {
+				if (e.key === 'Enter' && target?.tagName !== 'BUTTON' && target?.tagName !== 'A') {
 					e.preventDefault();
 					begin();
 				}
@@ -228,7 +256,8 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 			if (p === 'playing' && gamesRef.current![gameId].keyDown(e.key)) e.preventDefault();
 		};
 		const up = (e: KeyboardEvent) => gamesRef.current![gameId].keyUp(e.key);
-		const blur = () => pause();
+		// losing focus (clicking another window) only lets go of held keys; the run pauses only when the tab is hidden
+		const blur = () => gamesRef.current![gameId].releaseInput();
 		const vis = () => document.hidden && pause();
 		window.addEventListener('keydown', down);
 		window.addEventListener('keyup', up);
@@ -240,7 +269,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 			window.removeEventListener('blur', blur);
 			document.removeEventListener('visibilitychange', vis);
 		};
-	}, [begin, pause, resume, gameId, onPick]);
+	}, [begin, pause, resume, quit, gameId, onPick]);
 
 	const toLocal = (e: React.PointerEvent) => {
 		const r = canvasRef.current!.getBoundingClientRect();
@@ -372,9 +401,17 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 						<button className="btn" onClick={resume}>
 							Resume
 						</button>
-						<button className="link-btn" onClick={begin}>
-							Restart
-						</button>
+						<div className="pause-actions">
+							<button className="link-btn" onClick={begin}>
+								Restart
+							</button>
+							<button className="link-btn" onClick={quit}>
+								Quit to menu
+							</button>
+						</div>
+						<p className="keys">
+							<kbd>Space</kbd> resume <span aria-hidden="true">·</span> <kbd>Q</kbd> quit
+						</p>
 					</div>
 				)}
 
@@ -402,6 +439,9 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 						<button className="btn" onClick={begin}>
 							Play again
 						</button>
+						<p className="keys">
+							<kbd>Space</kbd> play again
+						</p>
 					</div>
 				)}
 			</div>

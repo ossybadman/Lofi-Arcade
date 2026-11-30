@@ -28,6 +28,8 @@ interface Obj {
 	rot: number;
 	used?: boolean;
 	hit?: boolean;
+	/** Moved by the coin magnet, so no longer where it was placed. */
+	pulled?: boolean;
 	gone?: boolean;
 }
 
@@ -42,8 +44,44 @@ interface Particle {
 	r: number;
 }
 
-const PY = 360;
+/**
+ * How much slope is visible below Lofi, in logical px, measured from the bottom of the window so every
+ * screen size gets the same warning. With a full avalanche meter Lofi rides high (LOOK_SAFE ahead);
+ * each hit lets the avalanche gain and Lofi sinks toward LOOK_DANGER, then climbs back as the meter refills.
+ */
+const LOOK_SAFE = 330;
+const LOOK_DANGER = 180;
+/**
+ * Coins sit on a tidy grid: rows COIN_DY apart, columns COIN_DX apart. Columns are wider than Lofi's
+ * pickup reach (26px either side), so one pass collects one column, never two.
+ */
+const COIN_DX = 56;
+const COIN_DY = 40;
+const grid = (cols: number, rows: number) => {
+	const pts: (readonly [number, number])[] = [];
+	for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) pts.push([(c - (cols - 1) / 2) * COIN_DX, r * COIN_DY]);
+	return pts;
+};
+/** Coin blocks and how often each appears: columns, small blocks, and wide walls you pick a lane through. */
+const COIN_PATTERNS: [(readonly [number, number])[], number][] = [
+	[grid(1, 4), 3],
+	[grid(2, 3), 3],
+	[grid(3, 3), 2.5],
+	[grid(3, 2), 2],
+	[grid(5, 2), 1.5],
+	[grid(7, 3), 1],
+];
+const COIN_WEIGHT = COIN_PATTERNS.reduce((a, [, w]) => a + w, 0);
+const pickCoinPattern = () => {
+	let r = Math.random() * COIN_WEIGHT;
+	for (const [pts, w] of COIN_PATTERNS) if ((r -= w) <= 0) return pts;
+	return COIN_PATTERNS[0][0];
+};
+/** Coins that follow a ramp, in line with it. */
+const RAMP_COINS = [1, 2, 3].map((i) => [0, 60 + i * COIN_DY] as const);
 const GAP_MAX = 170;
+/** Extra space kept clear around every object when placing new ones. */
+const PAD = 10;
 const POINTS_FLAKE = 25;
 const POINTS_JUMP = 50;
 const AIR_TIME = 0.8;
@@ -86,6 +124,8 @@ export class AvalancheRun implements Game {
 	private air = 0;
 	private squash = 0;
 	private dying = 0;
+	/** Current distance from Lofi to the bottom edge; eases toward lookTarget(). */
+	private look = LOOK_SAFE;
 	private lean = 0;
 	private lastRamp = -999;
 	private snow = new Snowfall();
@@ -106,6 +146,57 @@ export class AvalancheRun implements Game {
 	/** Screen x of a world x. */
 	private sx(x: number) {
 		return x - this.camX + this.vw / 2;
+	}
+
+	/** Lofi's screen y: a fixed distance above the bottom edge. */
+	private get py() {
+		return this.vh - this.look;
+	}
+
+	/** Where Lofi should ride for the current avalanche gap. */
+	private lookTarget() {
+		return LOOK_DANGER + (LOOK_SAFE - LOOK_DANGER) * clamp(this.gap / GAP_MAX, 0, 1);
+	}
+
+	/** Visual footprint of an object as [left, top, right, bottom], matching how it is drawn. */
+	private box(type: ObjType, x: number, y: number, s = 1): [number, number, number, number] {
+		switch (type) {
+			case 'tree':
+				return [x - 20 * s, y - 50 * s, x + 20 * s, y + 6];
+			case 'rock':
+				return [x - 16 * s, y - 17 * s, x + 16 * s, y + 6];
+			case 'roller':
+				return [x - 18 * s, y - 36 * s, x + 18 * s, y + 4];
+			case 'flake':
+				return [x - 17, y - 35, x + 17, y - 1];
+			case 'ice':
+				return [x - 31, y - 14, x + 31, y + 14];
+			case 'ramp':
+				return [x - 35, y - 32, x + 35, y + 9];
+			default:
+				return [x - 20, y - 38, x + 20, y + 2];
+		}
+	}
+
+	/** True when an object of this type fits at (x, y) without touching anything already on the slope. */
+	private free(type: ObjType, x: number, y: number, s = 1) {
+		const [a0, b0, a1, b1] = this.box(type, x, y, s);
+		for (const o of this.objs) {
+			if (o.gone) continue;
+			const [c0, d0, c1, d1] = this.box(o.type, o.x, o.y, o.s);
+			if (a0 - PAD < c1 && a1 + PAD > c0 && b0 - PAD < d1 && b1 + PAD > d0) return false;
+		}
+		return true;
+	}
+
+	/** Pick a random x in the spawn band where `fits` holds, or null after a few tries. */
+	private findX(fits: (x: number) => boolean) {
+		const half = this.vw / 2 + 40;
+		for (let i = 0; i < 12; i++) {
+			const x = this.camX + rand(-half, half);
+			if (fits(x)) return x;
+		}
+		return null;
 	}
 
 	reset() {
@@ -134,21 +225,24 @@ export class AvalancheRun implements Game {
 		this.air = 0;
 		this.squash = 0;
 		this.dying = 0;
+		this.look = this.lookTarget();
 		this.lean = 0;
 		this.lastRamp = -999;
-		for (let i = 0; i < 4; i++) this.add('flake', 0, 450 + i * 36);
-		this.add('tree', -110, 520, 1.1);
-		this.add('tree', 120, 600);
-		this.add('rock', 70, 470);
-		// scenery for the rest of a wide or tall view, clear of the starting lane
+		const py = this.py;
+		this.addCoins(0, py + 90, COIN_PATTERNS[0][0]);
+		this.add('tree', -110, py + 160, 1.1);
+		this.add('tree', 120, py + 240);
+		this.add('rock', 70, py + 110);
+		// scenery for the rest of the view, clear of the starting lane and of each other
 		const half = this.vw / 2 + 40;
-		const n = Math.round((((this.vw + 80) * (this.vh + 60)) / (BASE_SPAN * 600)) * 4);
+		const n = Math.round(((this.vw + 80) * (this.look + 60)) / (BASE_SPAN * 180)) * 2;
 		for (let i = 0; i < n; i++) {
 			const x = rand(-half, half);
-			const y = rand(420, this.vh + 60);
-			if (Math.abs(x) < 150 && y < 640) continue;
-			if (Math.random() < 0.7) this.add('tree', x, y, rand(0.9, 1.25));
-			else this.add('rock', x, y, rand(0.8, 1.2));
+			const y = rand(py + 60, this.vh + 60);
+			if (Math.abs(x) < 150 && y < py + 280) continue;
+			const tree = Math.random() < 0.7;
+			const s = tree ? rand(0.9, 1.25) : rand(0.8, 1.2);
+			if (this.free(tree ? 'tree' : 'rock', x, y, s)) this.add(tree ? 'tree' : 'rock', x, y, s);
 		}
 	}
 
@@ -157,8 +251,15 @@ export class AvalancheRun implements Game {
 		this.state = 'play';
 	}
 
-	private add(type: ObjType, x: number, y: number, s = 1, vx = 0) {
-		this.objs.push({ type, x, y, s, vx, rot: rand(0, 6) });
+	private add(type: ObjType, x: number, y: number, s = 1, vx = 0, rot = rand(0, 6)) {
+		this.objs.push({ type, x, y, s, vx, rot });
+	}
+
+	/** Lay coins on evenly spaced points; the phase steps along the pattern so a shimmer ripples through it. */
+	private addCoins(x: number, y: number, pts: (readonly [number, number])[]) {
+		const phase = rand(0, 6);
+		// the shimmer travels down the rows, so a whole row bobs and glints together
+		pts.forEach(([dx, dy]) => this.add('flake', x + dx, y + dy, 1, 0, phase + (dy / COIN_DY) * 0.55 + dx * 0.002));
 	}
 
 	private text(txt: string, x: number, y: number, col: string, size = 18) {
@@ -196,26 +297,38 @@ export class AvalancheRun implements Game {
 				break;
 			}
 		}
-		const half = this.vw / 2 + 40;
-		const x = this.camX + rand(-half, half);
+		// everything is placed only where it fits, so nothing overlaps; if no spot is free this turn, skip it
 		const y = this.vh + 50;
 		if (pick === 'line') {
-			const n = 3 + Math.floor(Math.random() * 3);
-			const curve = rand(-14, 14);
-			for (let i = 0; i < n; i++) this.add('flake', x + curve * i, y + i * 34);
-		} else if (pick === 'tree') this.add('tree', x, y, rand(0.9, 1.25));
-		else if (pick === 'rock') this.add('rock', x, y, rand(0.8, 1.2));
-		else if (pick === 'roller') {
+			const pts = pickCoinPattern();
+			const x = this.findX((x) => pts.every(([dx, dy]) => this.free('flake', x + dx, y + dy)));
+			if (x != null) this.addCoins(x, y, pts);
+		} else if (pick === 'tree' || pick === 'rock') {
+			const s = pick === 'tree' ? rand(0.9, 1.25) : rand(0.8, 1.2);
+			const x = this.findX((x) => this.free(pick, x, y, s));
+			if (x != null) this.add(pick, x, y, s);
+		} else if (pick === 'roller') {
 			const fromLeft = Math.random() < 0.5;
 			// the original 360 wide game launched rollers just past its edges, 200px from Lofi;
 			// on wider screens they start the same distance away and roll in from below
 			const edge = Math.min(this.vw / 2, 200) + 20;
-			this.add('roller', this.camX + (fromLeft ? -edge : edge), y, rand(0.9, 1.2), (fromLeft ? 1 : -1) * rand(60, 110));
+			const x = this.camX + (fromLeft ? -edge : edge);
+			const s = rand(0.9, 1.2);
+			const ry = [0, 30, 60, 90].map((d) => y + d).find((yy) => this.free('roller', x, yy, s));
+			if (ry != null) this.add('roller', x, ry, s, (fromLeft ? 1 : -1) * rand(60, 110));
 		} else if (pick === 'ramp') {
-			this.lastRamp = this.dist;
-			this.add('ramp', x, y);
-			for (let i = 1; i <= 3; i++) this.add('flake', x, y + 60 + i * 40);
-		} else this.add(pick, x, y);
+			// a ramp is followed by a short straight run of coins lined up with it
+			const trail = RAMP_COINS.map(([dx, dy]) => [dx, dy] as const);
+			const x = this.findX((x) => this.free('ramp', x, y) && trail.every(([dx, dy]) => this.free('flake', x + dx, y + dy)));
+			if (x != null) {
+				this.lastRamp = this.dist;
+				this.add('ramp', x, y);
+				this.addCoins(x, y, trail);
+			}
+		} else {
+			const x = this.findX((x) => this.free(pick, x, y));
+			if (x != null) this.add(pick, x, y);
+		}
 	}
 
 	/** How many original width spawn bands fit across the current view. */
@@ -230,9 +343,11 @@ export class AvalancheRun implements Game {
 		if (this.boost > 0) this.boost -= dt;
 		if (this.magnet > 0) this.magnet -= dt;
 		if (this.squash > 0) this.squash = Math.max(0, this.squash - dt * 4);
-		const base = Math.min(600, 240 + this.t * 9);
+		// the slope speeds up gently, reaching top speed after about 70 s; the avalanche ramps the same way
+		// so the chase stays balanced (it only gains on Lofi after hits)
+		const base = Math.min(540, 240 + this.t * 4.3);
 		this.speed += (base + (this.boost > 0 ? 150 : 0) - this.speed) * Math.min(1, dt * 1.2);
-		const aval = Math.min(560, 200 + this.t * 8.5);
+		const aval = Math.min(500, 200 + this.t * 4);
 
 		if (this.dying > 0) {
 			this.dying -= dt;
@@ -248,10 +363,14 @@ export class AvalancheRun implements Game {
 				this.gap = 0;
 				this.dying = 0.8;
 				this.state = 'ending';
-				this.text('Caught!', this.px, PY - 80, COLORS.ember, 22);
+				this.text('Caught!', this.px, this.py - 80, COLORS.ember, 22);
 				sfx.over();
 			}
 		}
+
+		// hits drag Lofi down the screen toward the avalanche; regaining ground lifts Lofi back up slowly
+		const lookTo = this.lookTarget();
+		this.look += (lookTo - this.look) * Math.min(1, dt * (lookTo < this.look ? 2.5 : 0.6));
 
 		// steering
 		if (this.dying <= 0) {
@@ -273,8 +392,8 @@ export class AvalancheRun implements Game {
 				this.air = 0;
 				this.jumps++;
 				this.squash = 1;
-				this.text(`+${POINTS_JUMP} Big air!`, this.px, PY - 90, COLORS.lofi);
-				this.burst(this.px, PY, '#ffffff', 14, 140);
+				this.text(`+${POINTS_JUMP} Big air!`, this.px, this.py - 90, COLORS.lofi);
+				this.burst(this.px, this.py, '#ffffff', 14, 140);
 				sfx.land();
 			}
 		}
@@ -288,18 +407,32 @@ export class AvalancheRun implements Game {
 				o.x += o.vx * dt;
 				o.rot += (o.vx * dt) / 18;
 			}
-			if (o.type === 'flake' && this.magnet > 0) {
+			// the magnet only pulls coins still ahead of Lofi; ones already passed would bunch up behind
+			if (o.type === 'flake' && this.magnet > 0 && o.y > this.py - 30) {
 				const dx = this.px - o.x;
-				const dyy = PY - 18 - o.y;
+				const dyy = this.py - 18 - o.y;
 				const d = Math.hypot(dx, dyy);
 				if (d < 150 && d > 1) {
 					o.x += (dx / d) * 320 * dt;
 					o.y += (dyy / d) * 320 * dt;
+					o.pulled = true;
+				}
+			}
+		}
+		// a roller that hits a tree or rock bursts into powder instead of rolling through it
+		for (const o of this.objs) {
+			if (o.type !== 'roller' || o.gone) continue;
+			for (const b of this.objs) {
+				if ((b.type !== 'tree' && b.type !== 'rock') || b.gone) continue;
+				if (Math.abs(b.x - o.x) < 15 * o.s + 13 * b.s && Math.abs(b.y - o.y) < 12) {
+					o.gone = true;
+					this.burst(o.x, o.y - 16 * o.s, '#ffffff', 12, 120);
+					break;
 				}
 			}
 		}
 		for (const p of this.trail) p.y -= dy;
-		this.trail.push({ x: this.px, y: PY, air: this.air > 0 });
+		this.trail.push({ x: this.px, y: this.py, air: this.air > 0 });
 		this.trail = this.trail.filter((p) => p.y > -20).slice(-240);
 		const keep = this.vw / 2 + 120;
 		this.objs = this.objs.filter((o) => o.y > -80 && !o.gone && Math.abs(o.x - this.camX) < keep);
@@ -307,7 +440,7 @@ export class AvalancheRun implements Game {
 		if (Math.abs(this.vx) > 150 && this.air <= 0 && !reduceMotion) {
 			this.parts.push({
 				x: this.px - Math.sign(this.vx) * 20,
-				y: PY,
+				y: this.py,
 				vx: -this.vx * 0.3 + rand(-30, 30),
 				vy: rand(-90, -30),
 				life: 0.45,
@@ -345,7 +478,7 @@ export class AvalancheRun implements Game {
 		const sfx = this.host.sfx;
 		for (const o of this.objs) {
 			const dx = o.x - this.px;
-			const dy = o.y - PY;
+			const dy = o.y - this.py;
 			switch (o.type) {
 				case 'flake':
 					if (dx * dx + (dy + 18) * (dy + 18) < 26 * 26) {
@@ -353,6 +486,7 @@ export class AvalancheRun implements Game {
 						this.flakes++;
 						this.gap = Math.min(GAP_MAX, this.gap + 3);
 						this.text(`+${POINTS_FLAKE}`, o.x, o.y - 24, COLORS.lofi);
+						this.burst(o.x, o.y - 18, '#9ad6ff', 7, 95);
 						sfx.flake();
 					}
 					break;
@@ -360,7 +494,7 @@ export class AvalancheRun implements Game {
 					if (!o.used && Math.abs(dx) < 28 && Math.abs(dy) < 14) {
 						o.used = true;
 						this.boost = 1.6;
-						this.text('Boost!', this.px, PY - 80, COLORS.lofi);
+						this.text('Boost!', this.px, this.py - 80, COLORS.lofi);
 						sfx.boost();
 					}
 					break;
@@ -375,7 +509,7 @@ export class AvalancheRun implements Game {
 					if (dx * dx + (dy + 16) * (dy + 16) < 26 * 26) {
 						o.gone = true;
 						this.shield = true;
-						this.text('Ice shield!', this.px, PY - 80, COLORS.lofi);
+						this.text('Ice shield!', this.px, this.py - 80, COLORS.lofi);
 						sfx.shield();
 					}
 					break;
@@ -383,7 +517,7 @@ export class AvalancheRun implements Game {
 					if (dx * dx + (dy + 16) * (dy + 16) < 26 * 26) {
 						o.gone = true;
 						this.magnet = 7;
-						this.text('Coin magnet!', this.px, PY - 80, COLORS.gold);
+						this.text('Coin magnet!', this.px, this.py - 80, COLORS.gold);
 						sfx.shield();
 					}
 					break;
@@ -396,8 +530,8 @@ export class AvalancheRun implements Game {
 						if (this.shield) {
 							this.shield = false;
 							this.inv = 0.8;
-							this.text('Shield saved you!', this.px, PY - 80, COLORS.lofi, 16);
-							this.burst(this.px, PY - 40, COLORS.ice, 16, 160);
+							this.text('Shield saved you!', this.px, this.py - 80, COLORS.lofi, 16);
+							this.burst(this.px, this.py - 40, COLORS.ice, 16, 160);
 							sfx.shieldBreak();
 							break;
 						}
@@ -406,8 +540,8 @@ export class AvalancheRun implements Game {
 						this.shake = 0.35;
 						this.speed *= big ? 0.4 : 0.65;
 						this.gap -= big ? 28 : 14;
-						this.text(big ? 'Oof!' : 'Bonk!', this.px, PY - 80, COLORS.ember, 20);
-						this.burst(this.px, PY - 20, '#ffffff', 12, 120);
+						this.text(big ? 'Oof!' : 'Bonk!', this.px, this.py - 80, COLORS.ember, 20);
+						this.burst(this.px, this.py - 20, '#ffffff', 12, 120);
 						sfx.hit();
 					}
 				}
@@ -679,7 +813,7 @@ export class AvalancheRun implements Game {
 		}
 
 		const sorted = this.objs.slice().sort((a, b) => a.y - b.y);
-		for (const o of sorted) if (o.y <= PY) this.drawObj(c, o, t);
+		for (const o of sorted) if (o.y <= this.py) this.drawObj(c, o, t);
 
 		for (const p of this.parts) {
 			c.globalAlpha = p.life / p.max;
@@ -692,10 +826,10 @@ export class AvalancheRun implements Game {
 		const lift = this.air > 0 ? Math.sin((1 - this.air / AIR_TIME) * Math.PI) * 46 : 0;
 		const blink = this.inv > 0 && Math.floor(t * 14) % 2 === 1;
 		c.fillStyle = 'rgba(20,45,90,.22)';
-		ell(c, this.px, PY + 2, 30 - lift * 0.2, 7 - lift * 0.05);
+		ell(c, this.px, this.py + 2, 30 - lift * 0.2, 7 - lift * 0.05);
 		c.save();
 		c.globalAlpha = blink ? 0.45 : 1;
-		c.translate(this.px, PY - lift);
+		c.translate(this.px, this.py - lift);
 		c.rotate(this.lean + (this.air > 0 ? Math.sin(t * 10) * 0.15 : 0));
 		c.fillStyle = '#c4552c';
 		rrect(c, -28, -3, 56, 9, 4.5);
@@ -708,7 +842,7 @@ export class AvalancheRun implements Game {
 		rrect(c, -28, -5, 56, 10, 4.5);
 		c.stroke();
 		c.restore();
-		drawLofi(c, this.px, PY - 3 - lift, 0.62, {
+		drawLofi(c, this.px, this.py - 3 - lift, 0.62, {
 			t,
 			lean: this.lean,
 			arms: this.air > 0 ? 0.8 : this.inv > 0.5 ? 0.4 : 0.1,
@@ -722,16 +856,19 @@ export class AvalancheRun implements Game {
 			c.strokeStyle = `rgba(98,182,255,${0.55 + 0.25 * Math.sin(t * 6)})`;
 			c.lineWidth = 3;
 			c.beginPath();
-			c.arc(this.px, PY - 36 - lift, 42, 0, Math.PI * 2);
+			c.arc(this.px, this.py - 36 - lift, 42, 0, Math.PI * 2);
 			c.stroke();
 		}
 
-		for (const o of sorted) if (o.y > PY) this.drawObj(c, o, t);
+		for (const o of sorted) if (o.y > this.py) this.drawObj(c, o, t);
 		c.restore();
 		this.snow.draw(c, t, dt, this.state === 'play' ? -this.speed * 0.45 : 0, 'rgba(160,190,230,.7)', vw, vh);
 
 		// the avalanche spans the whole window
-		const front = PY - 80 - this.gap;
+		// a full meter keeps the avalanche at the top edge; an empty one has it right on Lofi's heels,
+		// and when Lofi is caught it keeps rolling down until it covers the whole screen
+		const k = Math.max(0, vh - LOOK_SAFE - 110) / GAP_MAX;
+		const front = this.py - 80 - (this.gap > 0 ? this.gap * k : this.gap);
 		const ag = c.createLinearGradient(0, 0, 0, Math.max(1, front));
 		ag.addColorStop(0, '#c9d9ee');
 		ag.addColorStop(1, '#ffffff');
