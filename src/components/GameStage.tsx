@@ -14,7 +14,7 @@ export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 
 const INTRO: Record<GameId, { text: string; controls: string }> = {
 	runner: {
-		text: 'An avalanche is right behind Lofi. Dodge trees, rocks and rolling snowballs. Grab golden flakes, hit ramps for big air and pick up shields and magnets.',
+		text: 'An avalanche is right behind Lofi. Dodge trees, rocks and rolling snowballs. Grab Sui ice coins, hit ramps for big air and pick up shields and magnets.',
 		controls: 'Steer with ← → or A / D, or drag left and right.',
 	},
 	stack: {

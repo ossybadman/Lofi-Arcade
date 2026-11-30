@@ -14,6 +14,7 @@ import {
 	updateTexts,
 	type FloatText,
 } from './draw';
+import { drawSuiCoin } from './sui-coin';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 type ObjType = 'tree' | 'rock' | 'flake' | 'ice' | 'ramp' | 'roller' | 'shield' | 'magnet';
@@ -351,7 +352,7 @@ export class AvalancheRun implements Game {
 						o.gone = true;
 						this.flakes++;
 						this.gap = Math.min(GAP_MAX, this.gap + 3);
-						this.text(`+${POINTS_FLAKE}`, o.x, o.y - 24, COLORS.gold);
+						this.text(`+${POINTS_FLAKE}`, o.x, o.y - 24, COLORS.lofi);
 						sfx.flake();
 					}
 					break;
@@ -382,7 +383,7 @@ export class AvalancheRun implements Game {
 					if (dx * dx + (dy + 16) * (dy + 16) < 26 * 26) {
 						o.gone = true;
 						this.magnet = 7;
-						this.text('Flake magnet!', this.px, PY - 80, COLORS.gold);
+						this.text('Coin magnet!', this.px, PY - 80, COLORS.gold);
 						sfx.shield();
 					}
 					break;
@@ -424,7 +425,7 @@ export class AvalancheRun implements Game {
 			headline: 'The avalanche caught Lofi',
 			stats: [
 				{ label: 'Distance', value: `${meters} m` },
-				{ label: 'Flakes', value: String(this.flakes) },
+				{ label: 'Sui coins', value: String(this.flakes) },
 				{ label: 'Big air', value: String(this.jumps) },
 				{ label: 'Time', value: `${this.t.toFixed(1)} s` },
 			],
@@ -545,31 +546,10 @@ export class AvalancheRun implements Game {
 				}
 				break;
 			}
-			case 'flake': {
-				const r = 11;
-				c.save();
-				c.translate(o.x, o.y - 18);
-				c.rotate(t * 2 + o.rot);
-				c.fillStyle = 'rgba(255,207,92,.25)';
-				ell(c, 0, 0, 16, 16);
-				c.lineCap = 'round';
-				for (const [col, lw] of [
-					['#9a6a0c', 5],
-					[COLORS.gold, 3],
-				] as const) {
-					c.strokeStyle = col;
-					c.lineWidth = lw;
-					c.beginPath();
-					for (let i = 0; i < 3; i++) {
-						const a = (i * Math.PI) / 3;
-						c.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-						c.lineTo(-Math.cos(a) * r, -Math.sin(a) * r);
-					}
-					c.stroke();
-				}
-				c.restore();
+			case 'flake':
+				// collectibles are Sui ice coins; same spot and pickup radius as the old golden flakes
+				drawSuiCoin(c, o.x, o.y - 18 + Math.sin(t * 4 + o.rot) * 1.5, 12, t, o.rot);
 				break;
-			}
 			case 'ice':
 				c.save();
 				c.globalAlpha = o.used ? 0.45 : 1;
@@ -781,11 +761,11 @@ export class AvalancheRun implements Game {
 		c.restore();
 		c.restore();
 
-		this.drawHud(c);
+		this.drawHud(c, t);
 	}
 
 	/** Compact HUD pinned to the top centre of the window. */
-	private drawHud(c: CanvasRenderingContext2D) {
+	private drawHud(c: CanvasRenderingContext2D, t: number) {
 		const cx = this.vw / 2;
 		const top = 12;
 		const w = 300;
@@ -807,7 +787,10 @@ export class AvalancheRun implements Game {
 			rrect(c, cx - 60, top + 21, Math.max(9, 120 * pct), 9, 4.5);
 			c.fill();
 		}
-		label(c, `✻ ${this.flakes}`, cx + w / 2 - 14, top + 20, 17, COLORS.gold, 'right', null);
+		// coin count with a small coin icon
+		const right = cx + w / 2 - 14;
+		label(c, String(this.flakes), right, top + 20, 17, COLORS.snow, 'right', null);
+		drawSuiCoin(c, right - c.measureText(String(this.flakes)).width - 13, top + 20, 9, t, 1);
 		// active power ups, just under the HUD
 		const ups: [string, string][] = [];
 		if (this.magnet > 0) ups.push([`MAGNET ${Math.ceil(this.magnet)}`, COLORS.gold]);

@@ -2,7 +2,7 @@
 
 Two browser mini-games starring **Lofi the Yeti**, built for **CLAY Hackathon III** on Sui.
 
-- **Avalanche Run**: Lofi snowboards downhill ahead of an avalanche. Dodge trees, rocks and rolling snowballs. Collect golden flakes, hit ramps for big air, and grab ice shields and flake magnets.
+- **Avalanche Run**: Lofi snowboards downhill ahead of an avalanche. Dodge trees, rocks and rolling snowballs. Collect Sui ice coins, hit ramps for big air, and grab ice shields and coin magnets.
 - **Snowball Stack**: drop snowballs to build the tallest tower you can. Land off-centre and the tower leans, then topples. Perfect drops build streaks, golden snowballs give bonus points, and wind picks up as you climb.
 
 Anyone can play as a guest. Connect a Sui wallet, or **sign in with Google (zkLogin)**, and your runs are saved on Sui. There you climb a leaderboard stored on **Walrus** and earn **Bronze, Silver and Gold badge NFTs**.
@@ -114,4 +114,4 @@ public/              Lofi art, badge images, logo
 
 ## Credits
 
-Lofi the Yeti character art © [Lofi](https://lofitheyeti.com), used with the Lofi team's hackathon materials. Game code, badge and logo compositions were made for this hackathon entry.
+Lofi the Yeti character art © [Lofi](https://lofitheyeti.com), used with the Lofi team's hackathon materials. Game code, badge and logo compositions were made for this hackathon entry. The Sui droplet on the ice coins is the official mark from the [Sui media kit](https://live.standards.site/sui-media-kit), used unaltered in white per the Sui brand guidelines.
