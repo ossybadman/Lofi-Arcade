@@ -1,4 +1,5 @@
-import { COLORS, FONT, Snowfall, clamp, drawLofi, drawTexts, ell, label, mod, rand, updateTexts, type FloatText } from './draw';
+import { COLORS, FONT, Snowfall, clamp, drawTexts, ell, label, mod, rand, updateTexts, type FloatText } from './draw';
+import { drawLofiArt } from './lofi-art';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Ball {
@@ -415,7 +416,7 @@ export class SnowballStack implements Game {
 		c.setLineDash([]);
 
 		const ending = this.state === 'ending' || this.state === 'over';
-		drawLofi(c, W / 2 - 112, G + 2, 0.85, {
+		drawLofiArt(c, W / 2 - 112, G + 2, 0.85, {
 			t,
 			arms: ending ? 0.15 : this.cheer > 0 ? 0.6 + 0.4 * Math.sin(t * 16) : 0.05,
 			bob: this.state === 'play',

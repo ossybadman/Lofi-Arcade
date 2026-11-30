@@ -12,6 +12,9 @@ import { submitScore, type SubmitOutcome } from '../lib/chain';
 
 export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 
+/** Camera zoom for both games: 0.85 draws the world 15% smaller than a tight fit. */
+const ZOOM = 0.85;
+
 const INTRO: Record<GameId, { text: string; controls: string }> = {
 	runner: {
 		text: 'An avalanche is right behind Lofi. Dodge trees, rocks and rolling snowballs. Grab Sui ice coins, hit ramps for big air and pick up shields and magnets.',
@@ -120,7 +123,8 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		const fit = () => {
 			const cw = Math.max(1, canvas.clientWidth);
 			const ch = Math.max(1, canvas.clientHeight);
-			const scale = Math.min(cw / W, ch / H);
+			// ZOOM below 1 draws everything a little smaller and shows more of the world around it
+			const scale = Math.min(cw / W, ch / H) * ZOOM;
 			const dpr = Math.min(2, window.devicePixelRatio || 1);
 			canvas.width = Math.round(cw * dpr);
 			canvas.height = Math.round(ch * dpr);

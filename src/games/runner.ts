@@ -3,7 +3,6 @@ import {
 	FONT,
 	Snowfall,
 	clamp,
-	drawLofi,
 	drawTexts,
 	ell,
 	label,
@@ -14,6 +13,17 @@ import {
 	updateTexts,
 	type FloatText,
 } from './draw';
+import {
+	drawDrift,
+	drawIceBlock,
+	drawLofiArt,
+	drawLofiTree,
+	drawPoles,
+	drawSkis,
+	drawSnowball,
+	drawTrampoline,
+	drawWhiteTree,
+} from './lofi-art';
 import { drawSuiCoin } from './sui-coin';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
@@ -51,12 +61,20 @@ interface Particle {
  */
 const LOOK_SAFE = 330;
 const LOOK_DANGER = 180;
+/** Coin size, and how close Lofi must pass to pick one up. */
+const COIN_R = 9;
+const COIN_REACH = 22;
 /**
- * Coins sit on a tidy grid: rows COIN_DY apart, columns COIN_DX apart. Columns are wider than Lofi's
- * pickup reach (26px either side), so one pass collects one column, never two.
+ * Coins sit on a tidy grid: rows COIN_DY apart, columns COIN_DX apart. Columns are more than twice
+ * Lofi's pickup reach apart, so one pass collects one column, never two.
  */
-const COIN_DX = 56;
-const COIN_DY = 40;
+const COIN_DX = 48;
+const COIN_DY = 34;
+/**
+ * Distance Lofi must travel between coin blocks, for the original 360 wide view. Wider views divide it
+ * by spanScale so coin blocks per area stay the same on every screen.
+ */
+const COIN_GAP = 420;
 const grid = (cols: number, rows: number) => {
 	const pts: (readonly [number, number])[] = [];
 	for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) pts.push([(c - (cols - 1) / 2) * COIN_DX, r * COIN_DY]);
@@ -68,8 +86,6 @@ const COIN_PATTERNS: [(readonly [number, number])[], number][] = [
 	[grid(2, 3), 3],
 	[grid(3, 3), 2.5],
 	[grid(3, 2), 2],
-	[grid(5, 2), 1.5],
-	[grid(7, 3), 1],
 ];
 const COIN_WEIGHT = COIN_PATTERNS.reduce((a, [, w]) => a + w, 0);
 const pickCoinPattern = () => {
@@ -128,6 +144,8 @@ export class AvalancheRun implements Game {
 	private look = LOOK_SAFE;
 	private lean = 0;
 	private lastRamp = -999;
+	/** Distance at the last coin block, so blocks come one at a time instead of in clusters. */
+	private lastCoins = -999;
 	private snow = new Snowfall();
 
 	constructor(private host: GameHost) {
@@ -168,7 +186,7 @@ export class AvalancheRun implements Game {
 			case 'roller':
 				return [x - 18 * s, y - 36 * s, x + 18 * s, y + 4];
 			case 'flake':
-				return [x - 17, y - 35, x + 17, y - 1];
+				return [x - 13, y - 31, x + 13, y - 5];
 			case 'ice':
 				return [x - 31, y - 14, x + 31, y + 14];
 			case 'ramp':
@@ -228,6 +246,7 @@ export class AvalancheRun implements Game {
 		this.look = this.lookTarget();
 		this.lean = 0;
 		this.lastRamp = -999;
+		this.lastCoins = 0;
 		const py = this.py;
 		this.addCoins(0, py + 90, COIN_PATTERNS[0][0]);
 		this.add('tree', -110, py + 160, 1.1);
@@ -300,9 +319,14 @@ export class AvalancheRun implements Game {
 		// everything is placed only where it fits, so nothing overlaps; if no spot is free this turn, skip it
 		const y = this.vh + 50;
 		if (pick === 'line') {
+			// one coin block at a time: too soon after the last one, this spawn simply places nothing
+			if (this.dist - this.lastCoins < COIN_GAP / this.spanScale()) return;
 			const pts = pickCoinPattern();
 			const x = this.findX((x) => pts.every(([dx, dy]) => this.free('flake', x + dx, y + dy)));
-			if (x != null) this.addCoins(x, y, pts);
+			if (x != null) {
+				this.lastCoins = this.dist;
+				this.addCoins(x, y, pts);
+			}
 		} else if (pick === 'tree' || pick === 'rock') {
 			const s = pick === 'tree' ? rand(0.9, 1.25) : rand(0.8, 1.2);
 			const x = this.findX((x) => this.free(pick, x, y, s));
@@ -481,7 +505,7 @@ export class AvalancheRun implements Game {
 			const dy = o.y - this.py;
 			switch (o.type) {
 				case 'flake':
-					if (dx * dx + (dy + 18) * (dy + 18) < 26 * 26) {
+					if (dx * dx + (dy + 18) * (dy + 18) < COIN_REACH * COIN_REACH) {
 						o.gone = true;
 						this.flakes++;
 						this.gap = Math.min(GAP_MAX, this.gap + 3);
@@ -599,90 +623,21 @@ export class AvalancheRun implements Game {
 	// ---------- drawing ----------
 	private drawObj(c: CanvasRenderingContext2D, o: Obj, t: number) {
 		switch (o.type) {
-			case 'tree': {
-				c.save();
-				c.translate(o.x, o.y);
-				c.scale(o.s, o.s);
-				c.fillStyle = 'rgba(40,80,130,.18)';
-				ell(c, 6, 1, 18, 5);
-				c.fillStyle = '#7a5236';
-				c.fillRect(-3, -10, 6, 11);
-				for (let i = 0; i < 3; i++) {
-					const y0 = -8 - i * 13;
-					const w = 18 - i * 4;
-					c.fillStyle = o.hit ? '#4b8a84' : '#2c6e6a';
-					c.beginPath();
-					c.moveTo(-w, y0);
-					c.lineTo(w, y0);
-					c.lineTo(0, y0 - 22);
-					c.closePath();
-					c.fill();
-					c.strokeStyle = COLORS.outline;
-					c.lineWidth = 1.5;
-					c.stroke();
-					c.fillStyle = '#ffffff';
-					c.beginPath();
-					c.moveTo(-w * 0.45, y0 - 12);
-					c.lineTo(w * 0.45, y0 - 12);
-					c.lineTo(0, y0 - 22);
-					c.closePath();
-					c.fill();
-				}
-				c.restore();
+			case 'tree':
+				// a mix of green pines and snow buried white ones (about 2 in 5 are white)
+				if (o.rot % 1 < 0.4) drawWhiteTree(c, o.x, o.y, o.s, o.hit);
+				else drawLofiTree(c, o.x, o.y, o.s, o.hit);
 				break;
-			}
 			case 'rock':
-				c.save();
-				c.translate(o.x, o.y);
-				c.scale(o.s, o.s);
-				c.fillStyle = 'rgba(40,80,130,.18)';
-				ell(c, 3, 2, 16, 5);
-				c.fillStyle = '#7f8ba0';
-				ell(c, 0, -6, 15, 10);
-				c.strokeStyle = COLORS.outline;
-				c.lineWidth = 1.5;
-				c.beginPath();
-				c.ellipse(0, -6, 15, 10, 0, 0, Math.PI * 2);
-				c.stroke();
-				c.fillStyle = '#a6b1c3';
-				ell(c, -4, -9, 7, 4);
-				c.fillStyle = '#ffffff';
-				ell(c, 2, -14, 8, 3);
-				c.restore();
+				// rocks are drawn as ice blocks in the Lofi art style; same footprint and hit area
+				drawIceBlock(c, o.x, o.y, o.s, o.rot);
 				break;
-			case 'roller': {
-				const r = 17 * o.s;
-				c.fillStyle = 'rgba(40,80,130,.18)';
-				ell(c, o.x, o.y + 2, r, 5);
-				c.strokeStyle = 'rgba(150,180,220,.6)';
-				c.lineWidth = 2;
-				for (let i = 0; i < 3; i++) {
-					const lx = o.x - Math.sign(o.vx) * (r + 6 + i * 7);
-					c.beginPath();
-					c.moveTo(lx, o.y - r + 4 + i * 9);
-					c.lineTo(lx - Math.sign(o.vx) * 10, o.y - r + 4 + i * 9);
-					c.stroke();
-				}
-				const g = c.createRadialGradient(o.x - r * 0.35, o.y - r - r * 0.4, r * 0.1, o.x, o.y - r, r);
-				g.addColorStop(0, '#ffffff');
-				g.addColorStop(1, '#b9cce6');
-				c.fillStyle = g;
-				c.beginPath();
-				c.arc(o.x, o.y - r, r, 0, Math.PI * 2);
-				c.fill();
-				c.strokeStyle = COLORS.outline;
-				c.lineWidth = 1.5;
-				c.stroke();
-				c.fillStyle = 'rgba(120,150,195,.45)';
-				for (let i = 0; i < 3; i++) {
-					const a = o.rot + i * 2.1;
-					ell(c, o.x + Math.cos(a) * r * 0.55, o.y - r + Math.sin(a) * r * 0.55, 3, 2, a);
-				}
+			case 'roller':
+				drawSnowball(c, o.x, o.y, 17 * o.s, o.rot, Math.sign(o.vx) || 1);
 				break;
-			}
 			case 'flake':
 				// collectibles are Sui ice coins; same spot and pickup radius as the old golden flakes
-				drawSuiCoin(c, o.x, o.y - 18 + Math.sin(t * 4 + o.rot) * 1.5, 12, t, o.rot);
+				drawSuiCoin(c, o.x, o.y - 18 + Math.sin(t * 4 + o.rot) * 1.2, COIN_R, t, o.rot);
 				break;
 			case 'ice':
 				c.save();
@@ -704,25 +659,8 @@ export class AvalancheRun implements Game {
 				c.restore();
 				break;
 			case 'ramp':
-				c.save();
-				c.translate(o.x, o.y);
-				c.fillStyle = 'rgba(40,80,130,.2)';
-				ell(c, 0, 4, 34, 6);
-				c.fillStyle = '#e9f2ff';
-				c.beginPath();
-				c.moveTo(-32, 6);
-				c.lineTo(32, 6);
-				c.lineTo(24, -14);
-				c.lineTo(-24, -14);
-				c.closePath();
-				c.fill();
-				c.strokeStyle = COLORS.outline;
-				c.lineWidth = 2;
-				c.stroke();
-				c.fillStyle = COLORS.ember;
-				for (let i = -2; i <= 2; i++) c.fillRect(i * 11 - 3, -12, 6, 16);
-				label(c, 'JUMP', 0, -24, 11, '#ffffff');
-				c.restore();
+				// the jump pad is a trampoline; its mat dips once Lofi has bounced on it
+				drawTrampoline(c, o.x, o.y, t, !!o.used, o.rot);
 				break;
 			case 'shield': {
 				const y = o.y - 16 + Math.sin(t * 4 + o.rot) * 3;
@@ -780,12 +718,13 @@ export class AvalancheRun implements Game {
 		g.addColorStop(1, '#f7fbff');
 		c.fillStyle = g;
 		c.fillRect(-10, -10, vw + 20, vh + 20);
-		c.fillStyle = 'rgba(130,165,210,.16)';
 		const shift = mod(vw / 2 - this.camX, W);
 		for (let ox = shift - W; ox < vw + W; ox += W) {
-			for (const b of bumps) {
+			// every other bump becomes a drift; all of them reads as clutter
+			for (let i = 0; i < bumps.length; i += 2) {
+				const b = bumps[i];
 				const y = mod(b.y - this.dist, vh + 80) - 40;
-				ell(c, ox + b.x, y, b.w, 4);
+				drawDrift(c, ox + b.x, y, b.w);
 			}
 		}
 
@@ -822,27 +761,17 @@ export class AvalancheRun implements Game {
 		}
 		c.globalAlpha = 1;
 
-		// Lofi on a snowboard
+		// Lofi on green skis
 		const lift = this.air > 0 ? Math.sin((1 - this.air / AIR_TIME) * Math.PI) * 46 : 0;
 		const blink = this.inv > 0 && Math.floor(t * 14) % 2 === 1;
+		const tilt = this.lean + (this.air > 0 ? Math.sin(t * 10) * 0.15 : 0);
 		c.fillStyle = 'rgba(20,45,90,.22)';
-		ell(c, this.px, this.py + 2, 30 - lift * 0.2, 7 - lift * 0.05);
+		ell(c, this.px, this.py + 2, 24 - lift * 0.2, 7 - lift * 0.05);
 		c.save();
 		c.globalAlpha = blink ? 0.45 : 1;
-		c.translate(this.px, this.py - lift);
-		c.rotate(this.lean + (this.air > 0 ? Math.sin(t * 10) * 0.15 : 0));
-		c.fillStyle = '#c4552c';
-		rrect(c, -28, -3, 56, 9, 4.5);
-		c.fill();
-		c.fillStyle = COLORS.ember;
-		rrect(c, -28, -5, 56, 8, 4);
-		c.fill();
-		c.strokeStyle = COLORS.outline;
-		c.lineWidth = 1.5;
-		rrect(c, -28, -5, 56, 10, 4.5);
-		c.stroke();
+		drawSkis(c, this.px, this.py - lift, tilt, this.air > 0);
 		c.restore();
-		drawLofi(c, this.px, this.py - 3 - lift, 0.62, {
+		drawLofiArt(c, this.px, this.py - 3 - lift, 0.62, {
 			t,
 			lean: this.lean,
 			arms: this.air > 0 ? 0.8 : this.inv > 0.5 ? 0.4 : 0.1,
@@ -852,6 +781,10 @@ export class AvalancheRun implements Game {
 			shadow: false,
 			alpha: blink ? 0.45 : 1,
 		});
+		c.save();
+		c.globalAlpha = blink ? 0.45 : 1;
+		drawPoles(c, this.px, this.py - 3 - lift, 1, this.lean, this.air > 0 ? 1 : 0);
+		c.restore();
 		if (this.shield) {
 			c.strokeStyle = `rgba(98,182,255,${0.55 + 0.25 * Math.sin(t * 6)})`;
 			c.lineWidth = 3;
@@ -927,7 +860,7 @@ export class AvalancheRun implements Game {
 		// coin count with a small coin icon
 		const right = cx + w / 2 - 14;
 		label(c, String(this.flakes), right, top + 20, 17, COLORS.snow, 'right', null);
-		drawSuiCoin(c, right - c.measureText(String(this.flakes)).width - 13, top + 20, 9, t, 1);
+		drawSuiCoin(c, right - c.measureText(String(this.flakes)).width - 12, top + 20, 8, t, 1);
 		// active power ups, just under the HUD
 		const ups: [string, string][] = [];
 		if (this.magnet > 0) ups.push([`MAGNET ${Math.ceil(this.magnet)}`, COLORS.gold]);
