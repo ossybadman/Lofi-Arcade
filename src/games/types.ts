@@ -5,7 +5,10 @@ export const GAME_INDEX: Record<GameId, number> = { runner: 0, stack: 1 };
 export const GAME_IDS: GameId[] = ['runner', 'stack'];
 export const GAME_NAMES: Record<GameId, string> = { runner: 'Avalanche Run', stack: 'Snowball Stack' };
 
-/** Logical canvas size. The canvas is scaled to fit the screen. */
+/**
+ * Smallest logical view. The canvas fills the window and is scaled so the view is
+ * at least W by H logical pixels; wider or taller windows simply show more of the world.
+ */
 export const W = 360;
 export const H = 540;
 
@@ -34,6 +37,8 @@ export interface Game {
 	state: GameState;
 	reset(): void;
 	start(): void;
+	/** Set the logical view size (always at least W by H). */
+	resize(w: number, h: number): void;
 	update(dt: number): void;
 	draw(c: CanvasRenderingContext2D, t: number, dt: number): void;
 	pointerDown(x: number, y: number): void;

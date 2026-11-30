@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { GameStage } from './components/GameStage';
+import { GameStage, type Phase } from './components/GameStage';
 import { Leaderboard } from './components/Leaderboard';
 import { ConnectDialog, WalletButton } from './components/Wallet';
 import { NETWORK, ON_CHAIN } from './config';
-import { GAME_IDS, GAME_NAMES, type GameId } from './games/types';
+import { type GameId } from './games/types';
 
 function gameFromHash(): GameId {
 	return window.location.hash === '#stack' ? 'stack' : 'runner';
@@ -13,6 +13,8 @@ function gameFromHash(): GameId {
 export function App() {
 	const [gameId, setGameId] = useState<GameId>(gameFromHash);
 	const [connectOpen, setConnectOpen] = useState(false);
+	const [boardOpen, setBoardOpen] = useState(false);
+	const [playing, setPlaying] = useState(false);
 	const queryClient = useQueryClient();
 
 	useEffect(() => {
@@ -21,10 +23,17 @@ export function App() {
 		return () => window.removeEventListener('hashchange', onHash);
 	}, []);
 
-	const pick = (g: GameId) => {
+	const pick = useCallback((g: GameId) => {
 		setGameId(g);
 		history.replaceState(null, '', `#${g}`);
-	};
+	}, []);
+
+	// while a run is live the page is just the game: hide the floating chrome
+	const onPhaseChange = useCallback((p: Phase) => {
+		const live = p === 'playing';
+		setPlaying(live);
+		if (live) setBoardOpen(false);
+	}, []);
 
 	const onScoreSaved = useCallback(() => {
 		void queryClient.invalidateQueries({ queryKey: ['arcade'] });
@@ -33,8 +42,18 @@ export function App() {
 	const closeConnect = useCallback(() => setConnectOpen(false), []);
 
 	return (
-		<div className="app">
-			<header className="topbar">
+		<div className="app" data-playing={playing ? '' : undefined}>
+			<main>
+				<GameStage
+					gameId={gameId}
+					onPick={pick}
+					onPhaseChange={onPhaseChange}
+					onRequestConnect={openConnect}
+					onScoreSaved={onScoreSaved}
+				/>
+			</main>
+
+			<header className="topbar chrome">
 				<a className="brand" href="#runner" onClick={() => pick('runner')}>
 					<img src="art/lofi-head.png" alt="" width={40} height={40} />
 					<span>
@@ -43,23 +62,18 @@ export function App() {
 				</a>
 				<div className="topbar-right">
 					{ON_CHAIN && <span className="net-pill">{NETWORK}</span>}
+					<button className="ghost-btn" onClick={() => setBoardOpen((o) => !o)} aria-expanded={boardOpen} aria-controls="board">
+						Leaderboard
+					</button>
 					<WalletButton onOpen={openConnect} />
 				</div>
 			</header>
 
-			<main className="layout">
-				<div className="play-col">
-					<nav className="tabs" role="tablist" aria-label="Choose a game">
-						{GAME_IDS.map((g) => (
-							<button key={g} role="tab" aria-selected={gameId === g} className="tab" onClick={() => pick(g)}>
-								{GAME_NAMES[g]}
-							</button>
-						))}
-					</nav>
-					<GameStage gameId={gameId} onRequestConnect={openConnect} onScoreSaved={onScoreSaved} />
-				</div>
-
-				<aside className="side-col">
+			{boardOpen && (
+				<aside id="board" className="drawer chrome" aria-label="Leaderboard and about">
+					<button className="icon-btn drawer-close" onClick={() => setBoardOpen(false)} aria-label="Close leaderboard">
+						✕
+					</button>
 					<section className="panel hero-card">
 						<img src="art/lofi-flag.png" alt="Lofi the Yeti holding a Sui flag on an iceberg" />
 						<div>
@@ -72,9 +86,9 @@ export function App() {
 					</section>
 					<Leaderboard initialGame={gameId} />
 				</aside>
-			</main>
+			)}
 
-			<footer className="site-foot">
+			<footer className="site-foot chrome">
 				<p>
 					Built for CLAY Hackathon III on <a href="https://sui.io" target="_blank" rel="noreferrer">Sui</a> and{' '}
 					<a href="https://walrus.xyz" target="_blank" rel="noreferrer">Walrus</a>. Lofi the Yeti art ©{' '}

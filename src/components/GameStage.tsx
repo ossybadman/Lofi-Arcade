@@ -6,11 +6,11 @@ import { Sfx } from '../games/audio';
 import { preloadArt } from '../games/draw';
 import { AvalancheRun } from '../games/runner';
 import { SnowballStack } from '../games/stack';
-import { GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
+import { GAME_IDS, GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
 import { finishRun, requestSnapshot, startRun } from '../lib/api';
 import { submitScore, type SubmitOutcome } from '../lib/chain';
 
-type Phase = 'menu' | 'playing' | 'paused' | 'over';
+export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 
 const INTRO: Record<GameId, { text: string; controls: string }> = {
 	runner: {
@@ -56,12 +56,16 @@ type SaveState =
 
 interface Props {
 	gameId: GameId;
+	onPick: (g: GameId) => void;
+	onPhaseChange: (p: Phase) => void;
 	onRequestConnect: () => void;
 	onScoreSaved: () => void;
 }
 
-export function GameStage({ gameId, onRequestConnect, onScoreSaved }: Props) {
+export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onScoreSaved }: Props) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
+	/** Logical view size: the window scaled so it is at least W by H. */
+	const viewRef = useRef({ w: W, h: H });
 	const account = useCurrentAccount();
 	const wallet = useCurrentWallet();
 	const isZkLogin = !!wallet && isEnokiWallet(wallet);
@@ -108,6 +112,29 @@ export function GameStage({ gameId, onRequestConnect, onScoreSaved }: Props) {
 		gamesRef.current = { runner: new AvalancheRun(host), stack: new SnowballStack(host) };
 	}
 	const game = gamesRef.current[gameId];
+
+	// fit the canvas to the window; the games draw into a logical view of at least W by H
+	useEffect(() => {
+		const canvas = canvasRef.current!;
+		const ctx = canvas.getContext('2d')!;
+		const fit = () => {
+			const cw = Math.max(1, canvas.clientWidth);
+			const ch = Math.max(1, canvas.clientHeight);
+			const scale = Math.min(cw / W, ch / H);
+			const dpr = Math.min(2, window.devicePixelRatio || 1);
+			canvas.width = Math.round(cw * dpr);
+			canvas.height = Math.round(ch * dpr);
+			ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+			viewRef.current = { w: cw / scale, h: ch / scale };
+			for (const g of Object.values(gamesRef.current!)) g.resize(cw / scale, ch / scale);
+		};
+		fit();
+		const ro = new ResizeObserver(fit);
+		ro.observe(canvas);
+		return () => ro.disconnect();
+	}, []);
+
+	useEffect(() => onPhaseChange(phase), [phase, onPhaseChange]);
 
 	// switching games resets to the menu
 	useEffect(() => {
@@ -158,12 +185,7 @@ export function GameStage({ gameId, onRequestConnect, onScoreSaved }: Props) {
 
 	// main loop
 	useEffect(() => {
-		const canvas = canvasRef.current!;
-		const ctx = canvas.getContext('2d')!;
-		const dpr = Math.min(2, window.devicePixelRatio || 1);
-		canvas.width = W * dpr;
-		canvas.height = H * dpr;
-		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		const ctx = canvasRef.current!.getContext('2d')!;
 		preloadArt();
 		let raf = 0;
 		let last = performance.now();
@@ -190,6 +212,12 @@ export function GameStage({ gameId, onRequestConnect, onScoreSaved }: Props) {
 				else if (p === 'paused') resume();
 				return;
 			}
+			if (p === 'menu' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+				e.preventDefault();
+				const i = GAME_IDS.indexOf(gameId);
+				onPick(GAME_IDS[(i + (e.key === 'ArrowRight' ? 1 : GAME_IDS.length - 1)) % GAME_IDS.length]);
+				return;
+			}
 			if (p === 'menu' || p === 'over') {
 				if ((e.key === ' ' || e.key === 'Enter') && target?.tagName !== 'BUTTON' && target?.tagName !== 'A') {
 					e.preventDefault();
@@ -212,11 +240,16 @@ export function GameStage({ gameId, onRequestConnect, onScoreSaved }: Props) {
 			window.removeEventListener('blur', blur);
 			document.removeEventListener('visibilitychange', vis);
 		};
-	}, [begin, pause, resume, gameId]);
+	}, [begin, pause, resume, gameId, onPick]);
 
 	const toLocal = (e: React.PointerEvent) => {
 		const r = canvasRef.current!.getBoundingClientRect();
-		return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+		const v = viewRef.current;
+		return { x: ((e.clientX - r.left) / r.width) * v.w, y: ((e.clientY - r.top) / r.height) * v.h };
+	};
+	const step = (dir: 1 | -1) => {
+		const i = GAME_IDS.indexOf(gameId);
+		onPick(GAME_IDS[(i + dir + GAME_IDS.length) % GAME_IDS.length]);
 	};
 
 	const saveScore = useCallback(async () => {
@@ -301,14 +334,30 @@ export function GameStage({ gameId, onRequestConnect, onScoreSaved }: Props) {
 				</div>
 
 				{phase === 'menu' && (
-					<div className="overlay">
-						<h2>{GAME_NAMES[gameId]}</h2>
+					<div className="overlay menu">
+						<div className="picker">
+							<button className="arrow" onClick={() => step(-1)} aria-label="Previous game">
+								‹
+							</button>
+							<h2>{GAME_NAMES[gameId]}</h2>
+							<button className="arrow" onClick={() => step(1)} aria-label="Next game">
+								›
+							</button>
+						</div>
+						<div className="dots" aria-hidden="true">
+							{GAME_IDS.map((g) => (
+								<span key={g} className={g === gameId ? 'on' : undefined} />
+							))}
+						</div>
 						<p>{intro.text}</p>
 						<p className="muted small">{intro.controls}</p>
 						{best > 0 && <div className="stat-line">Your best: {best}</div>}
 						<button className="btn" onClick={begin}>
 							Play
 						</button>
+						<p className="keys">
+							<kbd>Space</kbd> to start <span aria-hidden="true">·</span> <kbd>←</kbd> <kbd>→</kbd> to switch game
+						</p>
 						{ON_CHAIN && !account && (
 							<button className="link-btn" onClick={onRequestConnect}>
 								Connect first to save scores on Sui

@@ -7,6 +7,7 @@ import {
 	drawTexts,
 	ell,
 	label,
+	mod,
 	rand,
 	reduceMotion,
 	rrect,
@@ -45,14 +46,22 @@ const GAP_MAX = 170;
 const POINTS_FLAKE = 25;
 const POINTS_JUMP = 50;
 const AIR_TIME = 0.8;
+/** Width of the spawn band in the original 360 wide game. Spawns scale with view width to keep the same density. */
+const BASE_SPAN = W - 52;
 
-const bumps = Array.from({ length: 18 }, () => ({ x: rand(10, W - 10), y: rand(0, H + 80), w: rand(14, 34) }));
+/** Background bumps, tiled every W across the slope. */
+const bumps = Array.from({ length: 18 }, () => ({ x: rand(0, W), y: rand(0, H + 80), w: rand(14, 34) }));
 
 export class AvalancheRun implements Game {
 	readonly id = 'runner' as const;
 	state: GameState = 'idle';
 
-	private px = W / 2;
+	/** Player x in world space. The slope is endless sideways and the camera follows Lofi. */
+	private px = 0;
+	private camX = 0;
+	private vw = W;
+	private vh = H;
+	private spawnCarry = 0;
 	private vx = 0;
 	private target: number | null = null;
 	private keys = { left: false, right: false };
@@ -88,8 +97,20 @@ export class AvalancheRun implements Game {
 		return Math.floor(this.dist / 20) + this.flakes * POINTS_FLAKE + this.jumps * POINTS_JUMP;
 	}
 
+	resize(w: number, h: number) {
+		this.vw = w;
+		this.vh = h;
+	}
+
+	/** Screen x of a world x. */
+	private sx(x: number) {
+		return x - this.camX + this.vw / 2;
+	}
+
 	reset() {
-		this.px = W / 2;
+		this.px = 0;
+		this.camX = 0;
+		this.spawnCarry = 0;
 		this.vx = 0;
 		this.target = null;
 		this.speed = 240;
@@ -114,10 +135,20 @@ export class AvalancheRun implements Game {
 		this.dying = 0;
 		this.lean = 0;
 		this.lastRamp = -999;
-		for (let i = 0; i < 4; i++) this.add('flake', W / 2, 450 + i * 36);
-		this.add('tree', 70, 520, 1.1);
-		this.add('tree', 300, 600);
-		this.add('rock', 250, 470);
+		for (let i = 0; i < 4; i++) this.add('flake', 0, 450 + i * 36);
+		this.add('tree', -110, 520, 1.1);
+		this.add('tree', 120, 600);
+		this.add('rock', 70, 470);
+		// scenery for the rest of a wide or tall view, clear of the starting lane
+		const half = this.vw / 2 + 40;
+		const n = Math.round((((this.vw + 80) * (this.vh + 60)) / (BASE_SPAN * 600)) * 4);
+		for (let i = 0; i < n; i++) {
+			const x = rand(-half, half);
+			const y = rand(420, this.vh + 60);
+			if (Math.abs(x) < 150 && y < 640) continue;
+			if (Math.random() < 0.7) this.add('tree', x, y, rand(0.9, 1.25));
+			else this.add('rock', x, y, rand(0.8, 1.2));
+		}
 	}
 
 	start() {
@@ -149,7 +180,7 @@ export class AvalancheRun implements Game {
 			['rock', 14],
 			['line', 26],
 			['ice', 5],
-			['ramp', t > 6 && this.dist - this.lastRamp > 900 ? 7 : 0],
+			['ramp', t > 6 && this.dist - this.lastRamp > 900 / this.spanScale() ? 7 : 0],
 			['roller', t > 14 ? 6 + Math.min(10, t / 6) : 0],
 			['shield', t > 10 && !this.shield ? 2.5 : 0],
 			['magnet', t > 5 && this.magnet <= 0 ? 2.5 : 0],
@@ -163,22 +194,29 @@ export class AvalancheRun implements Game {
 				break;
 			}
 		}
-		const x = rand(26, W - 26);
-		const y = H + 50;
+		const half = this.vw / 2 + 40;
+		const x = this.camX + rand(-half, half);
+		const y = this.vh + 50;
 		if (pick === 'line') {
 			const n = 3 + Math.floor(Math.random() * 3);
 			const curve = rand(-14, 14);
-			for (let i = 0; i < n; i++) this.add('flake', clamp(x + curve * i, 20, W - 20), y + i * 34);
+			for (let i = 0; i < n; i++) this.add('flake', x + curve * i, y + i * 34);
 		} else if (pick === 'tree') this.add('tree', x, y, rand(0.9, 1.25));
 		else if (pick === 'rock') this.add('rock', x, y, rand(0.8, 1.2));
 		else if (pick === 'roller') {
 			const fromLeft = Math.random() < 0.5;
-			this.add('roller', fromLeft ? -20 : W + 20, y, rand(0.9, 1.2), (fromLeft ? 1 : -1) * rand(60, 110));
+			const edge = this.vw / 2 + 20;
+			this.add('roller', this.camX + (fromLeft ? -edge : edge), y, rand(0.9, 1.2), (fromLeft ? 1 : -1) * rand(60, 110));
 		} else if (pick === 'ramp') {
 			this.lastRamp = this.dist;
-			this.add('ramp', clamp(x, 50, W - 50), y);
-			for (let i = 1; i <= 3; i++) this.add('flake', clamp(x, 50, W - 50), y + 60 + i * 40);
+			this.add('ramp', x, y);
+			for (let i = 1; i <= 3; i++) this.add('flake', x, y + 60 + i * 40);
 		} else this.add(pick, x, y);
+	}
+
+	/** How many original width spawn bands fit across the current view. */
+	private spanScale() {
+		return Math.max(1, (this.vw + 80) / BASE_SPAN);
 	}
 
 	update(dt: number) {
@@ -213,13 +251,15 @@ export class AvalancheRun implements Game {
 
 		// steering
 		if (this.dying <= 0) {
-			if (this.target != null) this.vx = clamp((this.target - this.px) * 9, -400, 400);
+			// pointer steering works like a joystick: hold left or right of Lofi to carve that way
+			if (this.target != null) this.vx = clamp((this.target - this.sx(this.px)) * 9, -400, 400);
 			else {
 				const steer = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
 				this.vx += (steer * 340 - this.vx) * Math.min(1, dt * 10);
 			}
 		} else this.vx *= 0.9;
-		this.px = clamp(this.px + this.vx * dt, 20, W - 20);
+		this.px += this.vx * dt;
+		this.camX += (this.px - this.camX) * Math.min(1, dt * 5);
 		this.lean += (clamp(this.vx / 400, -1, 1) * 0.35 - this.lean) * Math.min(1, dt * 12);
 
 		// air time
@@ -257,7 +297,8 @@ export class AvalancheRun implements Game {
 		for (const p of this.trail) p.y -= dy;
 		this.trail.push({ x: this.px, y: PY, air: this.air > 0 });
 		this.trail = this.trail.filter((p) => p.y > -20).slice(-240);
-		this.objs = this.objs.filter((o) => o.y > -80 && !o.gone && o.x > -60 && o.x < W + 60);
+		const keep = this.vw / 2 + 120;
+		this.objs = this.objs.filter((o) => o.y > -80 && !o.gone && Math.abs(o.x - this.camX) < keep);
 
 		if (Math.abs(this.vx) > 150 && this.air <= 0 && !reduceMotion) {
 			this.parts.push({
@@ -282,7 +323,12 @@ export class AvalancheRun implements Game {
 		if (this.spawnD >= this.nextSpawn) {
 			this.spawnD = 0;
 			this.nextSpawn = rand(60, 120) * Math.max(0.58, 1 - this.t / 110);
-			this.spawn();
+			// wider views spawn more objects so the density per area matches the original game
+			this.spawnCarry += this.spanScale();
+			while (this.spawnCarry >= 1) {
+				this.spawnCarry -= 1;
+				this.spawn();
+			}
 		}
 		if (this.inv > 0) this.inv -= dt;
 		if (this.shake > 0) this.shake -= dt;
@@ -608,18 +654,27 @@ export class AvalancheRun implements Game {
 	}
 
 	draw(c: CanvasRenderingContext2D, t: number, dt: number) {
+		const vw = this.vw;
+		const vh = this.vh;
 		c.save();
 		if (this.shake > 0 && !reduceMotion) c.translate(rand(-4, 4), rand(-4, 4));
-		const g = c.createLinearGradient(0, 0, 0, H);
+		const g = c.createLinearGradient(0, 0, 0, vh);
 		g.addColorStop(0, '#dde9f8');
 		g.addColorStop(1, '#f7fbff');
 		c.fillStyle = g;
-		c.fillRect(-10, -10, W + 20, H + 20);
+		c.fillRect(-10, -10, vw + 20, vh + 20);
 		c.fillStyle = 'rgba(130,165,210,.16)';
-		for (const b of bumps) {
-			const y = (((b.y - this.dist) % (H + 80)) + (H + 80)) % (H + 80) - 40;
-			ell(c, b.x, y, b.w, 4);
+		const shift = mod(vw / 2 - this.camX, W);
+		for (let ox = shift - W; ox < vw + W; ox += W) {
+			for (const b of bumps) {
+				const y = mod(b.y - this.dist, vh + 80) - 40;
+				ell(c, ox + b.x, y, b.w, 4);
+			}
 		}
+
+		// world layer: everything that lives on the slope
+		c.save();
+		c.translate(vw / 2 - this.camX, 0);
 		if (this.trail.length > 1) {
 			c.strokeStyle = 'rgba(120,160,210,.45)';
 			c.lineWidth = 3;
@@ -689,23 +744,25 @@ export class AvalancheRun implements Game {
 		}
 
 		for (const o of sorted) if (o.y > PY) this.drawObj(c, o, t);
-		this.snow.draw(c, t, dt, this.state === 'play' ? -this.speed * 0.45 : 0, 'rgba(160,190,230,.7)');
+		c.restore();
+		this.snow.draw(c, t, dt, this.state === 'play' ? -this.speed * 0.45 : 0, 'rgba(160,190,230,.7)', vw, vh);
 
-		// the avalanche
+		// the avalanche spans the whole window
 		const front = PY - 80 - this.gap;
 		const ag = c.createLinearGradient(0, 0, 0, Math.max(1, front));
 		ag.addColorStop(0, '#c9d9ee');
 		ag.addColorStop(1, '#ffffff');
 		c.fillStyle = ag;
-		c.fillRect(-10, -10, W + 20, front + 10);
+		c.fillRect(-10, -10, vw + 20, front + 10);
 		const roll = reduceMotion ? 0 : (t * 45) % 30;
-		for (let i = -1; i < 14; i++) {
+		const lumps = Math.ceil(vw / 30) + 2;
+		for (let i = -1; i < lumps; i++) {
 			const x = i * 30 + roll;
 			const r = 24 + Math.sin(t * 4 + i * 1.3) * 6;
 			c.fillStyle = '#c7d7ec';
 			ell(c, x, front + 6, r, r * 0.8);
 		}
-		for (let i = -1; i < 14; i++) {
+		for (let i = -1; i < lumps; i++) {
 			const x = i * 30 + roll - 12;
 			const r = 21 + Math.cos(t * 5 + i * 1.7) * 5;
 			c.fillStyle = '#ffffff';
@@ -713,39 +770,45 @@ export class AvalancheRun implements Game {
 		}
 		if (this.gap < 60 && this.state === 'play') {
 			c.fillStyle = `rgba(255,90,60,${(1 - this.gap / 60) * 0.2 * (0.6 + 0.4 * Math.sin(t * 10))})`;
-			c.fillRect(-10, -10, W + 20, H + 20);
+			c.fillRect(-10, -10, vw + 20, vh + 20);
 		}
+		c.save();
+		c.translate(vw / 2 - this.camX, 0);
 		drawTexts(c, this.texts);
+		c.restore();
 		c.restore();
 
 		this.drawHud(c);
 	}
 
+	/** Compact HUD pinned to the top centre of the window. */
 	private drawHud(c: CanvasRenderingContext2D) {
+		const cx = this.vw / 2;
+		const top = 12;
+		const w = 300;
 		c.fillStyle = 'rgba(12,26,51,.84)';
-		rrect(c, 10, H - 50, W - 20, 40, 12);
+		rrect(c, cx - w / 2, top, w, 40, 12);
 		c.fill();
-		label(c, String(this.score()), 24, H - 30, 20, COLORS.snow, 'left', null);
+		label(c, String(this.score()), cx - w / 2 + 14, top + 20, 20, COLORS.snow, 'left', null);
 		c.font = `600 11px ${FONT}`;
 		c.fillStyle = '#93abcd';
 		c.textAlign = 'center';
-		c.fillText('AVALANCHE', W / 2, H - 39);
+		c.textBaseline = 'alphabetic';
+		c.fillText('AVALANCHE', cx, top + 15);
 		const pct = clamp(this.gap / GAP_MAX, 0, 1);
 		c.fillStyle = COLORS.night2;
-		rrect(c, W / 2 - 60, H - 30, 120, 9, 4.5);
+		rrect(c, cx - 60, top + 21, 120, 9, 4.5);
 		c.fill();
 		c.fillStyle = pct > 0.5 ? '#7fe0b0' : pct > 0.25 ? COLORS.gold : COLORS.ember;
 		if (pct > 0) {
-			rrect(c, W / 2 - 60, H - 30, Math.max(9, 120 * pct), 9, 4.5);
+			rrect(c, cx - 60, top + 21, Math.max(9, 120 * pct), 9, 4.5);
 			c.fill();
 		}
-		label(c, `✻ ${this.flakes}`, W - 24, H - 30, 17, COLORS.gold, 'right', null);
-		// active power-ups
-		let x = W - 18;
-		if (this.magnet > 0) {
-			label(c, `MAGNET ${Math.ceil(this.magnet)}`, x, 22, 13, COLORS.gold, 'right');
-			x -= 92;
-		}
-		if (this.shield) label(c, 'SHIELD', x, 22, 13, COLORS.lofi, 'right');
+		label(c, `✻ ${this.flakes}`, cx + w / 2 - 14, top + 20, 17, COLORS.gold, 'right', null);
+		// active power ups, just under the HUD
+		const ups: [string, string][] = [];
+		if (this.magnet > 0) ups.push([`MAGNET ${Math.ceil(this.magnet)}`, COLORS.gold]);
+		if (this.shield) ups.push(['SHIELD', COLORS.lofi]);
+		ups.forEach(([txt, col], i) => label(c, txt, cx + (i - (ups.length - 1) / 2) * 100, top + 58, 13, col));
 	}
 }

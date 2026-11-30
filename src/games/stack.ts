@@ -1,4 +1,4 @@
-import { COLORS, FONT, Snowfall, clamp, drawLofi, drawTexts, ell, label, rand, updateTexts, type FloatText } from './draw';
+import { COLORS, FONT, Snowfall, clamp, drawLofi, drawTexts, ell, label, mod, rand, updateTexts, type FloatText } from './draw';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Ball {
@@ -25,7 +25,13 @@ const GRAVITY = 1500;
 const GOLDEN_EVERY = 7;
 const GOLDEN_BONUS = 3;
 
-const stars = Array.from({ length: 70 }, () => ({ x: rand(0, W), y: rand(0, H * 1.6), r: rand(0.5, 1.6), tw: rand(0, 6) }));
+/** Stars as fractions of the view, so they fill any window size. */
+const stars = Array.from({ length: 320 }, () => ({ x: Math.random(), y: Math.random(), r: rand(0.5, 1.6), tw: rand(0, 6) }));
+
+/**
+ * Gameplay runs in a fixed 360 wide world (the swing width never changes, so scores stay fair
+ * on every screen). Only the scenery around it stretches to fill the window.
+ */
 
 export class SnowballStack implements Game {
 	readonly id = 'stack' as const;
@@ -49,9 +55,21 @@ export class SnowballStack implements Game {
 	private t = 0;
 	private wind = 0;
 	private snow = new Snowfall();
+	private vw = W;
+	private vh = H;
 
 	constructor(private host: GameHost) {
 		this.reset();
+	}
+
+	resize(w: number, h: number) {
+		this.vw = w;
+		this.vh = h;
+	}
+
+	/** Shift from world space to screen space: centre the tower and keep the ground near the bottom. */
+	private offset() {
+		return { ox: this.vw / 2 - W / 2, oy: this.vh - H };
 	}
 
 	reset() {
@@ -153,7 +171,8 @@ export class SnowballStack implements Game {
 				b.vx *= 0.97;
 			}
 		}
-		const camTarget = Math.min(0, this.top().y - 300);
+		// keep the top of the tower about 300px from the top of the window
+		const camTarget = Math.min(0, this.top().y + this.offset().oy - 300);
 		this.cam += (camTarget - this.cam) * Math.min(1, dt * 4);
 		if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt * 1.2);
 		this.texts = updateTexts(this.texts, dt);
@@ -296,16 +315,22 @@ export class SnowballStack implements Game {
 
 	draw(c: CanvasRenderingContext2D, t: number, dt: number) {
 		const cam = this.cam;
-		const sky = c.createLinearGradient(0, 0, 0, H);
+		const vw = this.vw;
+		const vh = this.vh;
+		const { ox, oy } = this.offset();
+		const sky = c.createLinearGradient(0, 0, 0, vh);
 		sky.addColorStop(0, '#081329');
 		sky.addColorStop(1, '#25467a');
 		c.fillStyle = sky;
-		c.fillRect(0, 0, W, H);
-		for (const s of stars) {
-			const y = (((s.y - cam * 0.25) % (H * 1.6)) + H * 1.6) % (H * 1.6) - H * 0.3;
+		c.fillRect(0, 0, vw, vh);
+		const span = vh * 1.6;
+		const nStars = Math.min(stars.length, Math.round((70 * vw * vh) / (W * H)));
+		for (let i = 0; i < nStars; i++) {
+			const s = stars[i];
+			const y = mod(s.y * span - cam * 0.25, span) - vh * 0.3;
 			c.globalAlpha = 0.5 + 0.5 * Math.sin(t * 2 + s.tw);
 			c.fillStyle = '#ffffff';
-			ell(c, s.x, y, s.r, s.r);
+			ell(c, s.x * vw, y, s.r, s.r);
 		}
 		c.globalAlpha = 1;
 
@@ -321,49 +346,54 @@ export class SnowballStack implements Game {
 			c.fillStyle = ag;
 			c.beginPath();
 			c.moveTo(0, baseY + 40);
-			for (let x = 0; x <= W; x += 12) c.lineTo(x, baseY + Math.sin(x / 50 + t * 0.5 + k * 2) * 18);
-			c.lineTo(W, baseY + 40);
+			for (let x = 0; x <= vw + 12; x += 12) c.lineTo(x, baseY + Math.sin(x / 50 + t * 0.5 + k * 2) * 18);
+			c.lineTo(vw + 12, baseY + 40);
 			c.closePath();
 			c.fill();
 		}
 		c.restore();
 
-		// mountains
-		const my = G - cam * 0.5;
-		c.fillStyle = '#1d3a66';
-		c.beginPath();
-		c.moveTo(0, my);
-		c.lineTo(0, my - 90);
-		c.lineTo(70, my - 160);
-		c.lineTo(130, my - 100);
-		c.lineTo(200, my - 190);
-		c.lineTo(280, my - 110);
-		c.lineTo(W, my - 150);
-		c.lineTo(W, my);
-		c.closePath();
-		c.fill();
-		c.fillStyle = '#dce8f7';
-		c.beginPath();
-		c.moveTo(52, my - 138);
-		c.lineTo(70, my - 160);
-		c.lineTo(88, my - 142);
-		c.lineTo(76, my - 146);
-		c.closePath();
-		c.fill();
-		c.beginPath();
-		c.moveTo(178, my - 164);
-		c.lineTo(200, my - 190);
-		c.lineTo(224, my - 162);
-		c.lineTo(206, my - 168);
-		c.closePath();
-		c.fill();
+		// mountains, a 360 wide range repeated across the window (it starts and ends at the same height)
+		const my = G + oy - cam * 0.5;
+		for (let mx = mod(ox, W) - W; mx < vw; mx += W) {
+			c.save();
+			c.translate(mx, 0);
+			c.fillStyle = '#1d3a66';
+			c.beginPath();
+			c.moveTo(0, my);
+			c.lineTo(0, my - 150);
+			c.lineTo(70, my - 160);
+			c.lineTo(130, my - 100);
+			c.lineTo(200, my - 190);
+			c.lineTo(280, my - 110);
+			c.lineTo(W, my - 150);
+			c.lineTo(W, my);
+			c.closePath();
+			c.fill();
+			c.fillStyle = '#dce8f7';
+			c.beginPath();
+			c.moveTo(52, my - 138);
+			c.lineTo(70, my - 160);
+			c.lineTo(88, my - 142);
+			c.lineTo(76, my - 146);
+			c.closePath();
+			c.fill();
+			c.beginPath();
+			c.moveTo(178, my - 164);
+			c.lineTo(200, my - 190);
+			c.lineTo(224, my - 162);
+			c.lineTo(206, my - 168);
+			c.closePath();
+			c.fill();
+			c.restore();
+		}
 
 		c.save();
-		c.translate(0, -cam);
+		c.translate(ox, oy - cam);
 		c.fillStyle = '#e8f1fc';
-		c.fillRect(0, G, W, H + 400);
+		c.fillRect(-ox - 10, G, vw + 20, vh + 400);
 		c.fillStyle = '#c9dbf0';
-		c.fillRect(0, G, W, 4);
+		c.fillRect(-ox - 10, G, vw + 20, 4);
 
 		// height markers
 		c.setLineDash([4, 6]);
@@ -373,12 +403,12 @@ export class SnowballStack implements Game {
 		c.fillStyle = 'rgba(207,230,255,.6)';
 		c.textAlign = 'left';
 		c.textBaseline = 'bottom';
-		for (let m = 1; G - m * 100 > cam - 20; m++) {
+		for (let m = 1; G - m * 100 > cam - oy - 20; m++) {
 			const y = G - m * 100;
-			if (y > cam + H) continue;
+			if (y > cam - oy + vh) continue;
 			c.beginPath();
-			c.moveTo(0, y);
-			c.lineTo(W, y);
+			c.moveTo(-ox, y);
+			c.lineTo(vw - ox, y);
 			c.stroke();
 			c.fillText(`${m} m`, 6, y - 3);
 		}
@@ -419,17 +449,17 @@ export class SnowballStack implements Game {
 		drawTexts(c, this.texts);
 		c.restore();
 
-		this.snow.draw(c, t, dt, 0, 'rgba(255,255,255,.75)');
+		this.snow.draw(c, t, dt, 0, 'rgba(255,255,255,.75)', vw, vh);
 
-		label(c, String(this.score), W / 2, 40, 42, COLORS.snow);
-		if (this.streak > 1) label(c, `streak ×${this.streak}`, W / 2, 72, 14, COLORS.gold);
+		label(c, String(this.score), vw / 2, 40, 42, COLORS.snow);
+		if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);
 		if (Math.abs(this.wind) > 15 && this.state === 'play') {
 			const dir = Math.sign(this.wind);
 			const len = clamp(Math.abs(this.wind) / 2, 12, 40);
 			c.strokeStyle = COLORS.ice;
 			c.lineWidth = 3;
 			c.lineCap = 'round';
-			const x0 = W - 40;
+			const x0 = vw / 2 + 150;
 			c.beginPath();
 			c.moveTo(x0 - (dir * len) / 2, 30);
 			c.lineTo(x0 + (dir * len) / 2, 30);
