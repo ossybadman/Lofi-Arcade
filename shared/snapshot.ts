@@ -46,6 +46,6 @@ export function emptySnapshot(network: string, packageId: string, arcadeId: stri
 		cursor: null,
 		eventsProcessed: 0,
 		previousBlobId: null,
-		games: { runner: emptyGame(), stack: emptyGame() },
+		games: { runner: emptyGame(), stack: emptyGame(), hop: emptyGame(), slide: emptyGame(), glide: emptyGame() },
 	};
 }

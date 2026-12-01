@@ -44,6 +44,26 @@ test('plausibility caps scale with time', () => {
 	assert.ok(maxPlausibleScore('runner', 2_000) < 1_000);
 	assert.ok(maxPlausibleScore('stack', 30_000) >= 300);
 	assert.ok(maxPlausibleScore('stack', 2_000) < 60);
+	assert.ok(maxPlausibleScore('hop', 60_000) >= 1_000);
+	assert.ok(maxPlausibleScore('hop', 2_000) < 60);
+	// Slippery Slope is a 90 s round, so its cap stops growing after that
+	assert.equal(maxPlausibleScore('slide', 200_000), maxPlausibleScore('slide', 95_000));
+	assert.ok(maxPlausibleScore('slide', 90_000) >= 300);
+	assert.ok(maxPlausibleScore('glide', 60_000) >= 2_500);
+	assert.ok(maxPlausibleScore('glide', 2_000) < 200);
+});
+
+test('every new game has a snapshot slot and maps from its on-chain id', () => {
+	const s = applyEvents(emptySnapshot('testnet', '0xpkg', ARCADE), [
+		{ player: PLAYER, game: 2, score: 40, timestampMs: 1 },
+		{ player: PLAYER, game: 3, score: 22, timestampMs: 2 },
+		{ player: PLAYER, game: 4, score: 900, timestampMs: 3 },
+		{ player: PLAYER, game: 9, score: 1, timestampMs: 4 },
+	]);
+	assert.equal(s.games.hop.topScore, 40);
+	assert.equal(s.games.slide.topScore, 22);
+	assert.equal(s.games.glide.topScore, 900);
+	assert.equal(s.games.runner.plays, 0);
 });
 
 test('snapshot merges bests, counts and ranks', () => {

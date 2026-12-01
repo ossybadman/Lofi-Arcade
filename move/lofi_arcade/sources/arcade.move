@@ -1,5 +1,6 @@
 /// Lofi Snow Arcade: on-chain high scores, play counts and badges for the
-/// Lofi the Yeti mini-games (Avalanche Run and Snowball Stack).
+/// Lofi the Yeti mini-games (Avalanche Run, Snowball Stack, Iceberg Hop,
+/// Slippery Slope and Blizzard Glide).
 ///
 /// Scores are submitted with a ticket signed by the game server (ed25519).
 /// The server checks that a run is plausible before it signs, and every
@@ -31,8 +32,8 @@ const EBadTiers: u64 = 8;
 // === Constants ===
 
 const VERSION: u64 = 1;
-/// 0 = Avalanche Run, 1 = Snowball Stack
-const GAME_COUNT: u8 = 2;
+/// 0 = Avalanche Run, 1 = Snowball Stack, 2 = Iceberg Hop, 3 = Slippery Slope, 4 = Blizzard Glide
+const GAME_COUNT: u8 = 5;
 const TICKET_DOMAIN: vector<u8> = b"LOFI_ARCADE_SCORE_V1";
 
 // === Structs ===
@@ -151,8 +152,14 @@ fun init(otw: ARCADE, ctx: &mut TxContext) {
         version: VERSION,
         signer_public_key: vector[],
         operator: ctx.sender(),
-        games: vector[empty, empty],
-        badge_tiers: vector[vector[500, 1500, 3000], vector[10, 25, 50]],
+        games: vector[empty, empty, empty, empty, empty],
+        badge_tiers: vector[
+            vector[500, 1500, 3000], // Avalanche Run
+            vector[10, 25, 50], // Snowball Stack
+            vector[15, 40, 80], // Iceberg Hop
+            vector[15, 35, 60], // Slippery Slope
+            vector[300, 700, 1200], // Blizzard Glide
+        ],
         bests: table::new(ctx),
         badges_claimed: table::new(ctx),
         used_tickets: table::new(ctx),
@@ -345,8 +352,14 @@ fun mint_badge(
 ) {
     let (game_name, game_slug) = if (game == 0) {
         (b"Avalanche Run", b"runner")
-    } else {
+    } else if (game == 1) {
         (b"Snowball Stack", b"stack")
+    } else if (game == 2) {
+        (b"Iceberg Hop", b"hop")
+    } else if (game == 3) {
+        (b"Slippery Slope", b"slide")
+    } else {
+        (b"Blizzard Glide", b"glide")
     };
     let tier_name = if (tier == 0) b"Bronze" else if (tier == 1) b"Silver" else b"Gold";
     let tier_slug = if (tier == 0) b"bronze" else if (tier == 1) b"silver" else b"gold";

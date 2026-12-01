@@ -4,10 +4,11 @@ import { GameStage, type Phase } from './components/GameStage';
 import { Leaderboard } from './components/Leaderboard';
 import { ConnectDialog, WalletButton } from './components/Wallet';
 import { NETWORK, ON_CHAIN } from './config';
-import { type GameId } from './games/types';
+import { GAME_IDS, type GameId } from './games/types';
 
 function gameFromHash(): GameId {
-	return window.location.hash === '#stack' ? 'stack' : 'runner';
+	const h = window.location.hash.slice(1);
+	return (GAME_IDS as string[]).includes(h) ? (h as GameId) : 'runner';
 }
 
 export function App() {
@@ -79,7 +80,7 @@ export function App() {
 						<div>
 							<h2>Code like a yeti</h2>
 							<p>
-								Two quick games starring Lofi. Play as a guest, or connect to keep your best runs on Sui and climb the
+								Five quick games starring Lofi. Play as a guest, or connect to keep your best runs on Sui and climb the
 								Walrus-backed leaderboard. Hit score milestones to collect Bronze, Silver and Gold badges.
 							</p>
 						</div>

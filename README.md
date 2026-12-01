@@ -1,9 +1,12 @@
 # Lofi Snow Arcade
 
-Two browser mini-games starring **Lofi the Yeti**, built for **CLAY Hackathon III** on Sui.
+Five browser mini-games starring **Lofi the Yeti**, built for **CLAY Hackathon III** on Sui.
 
 - **Avalanche Run**: Lofi snowboards downhill ahead of an avalanche. Dodge trees, rocks and rolling snowballs. Collect Sui ice coins, hit ramps for big air, and grab ice shields and coin magnets.
 - **Snowball Stack**: drop snowballs to build the tallest tower you can. Land off-centre and the tower leans, then topples. Perfect drops build streaks, golden snowballs give bonus points, and wind picks up as you climb.
+- **Iceberg Hop**: hold to charge, release to jump between drifting ice floes. Centre landings build a combo. Grab fish, and get off cracked ice before it sinks.
+- **Slippery Slope**: an ice-slide puzzle. Lofi slides until he hits a rock or the edge. Reach the cave in as few moves as possible, and solve as many generated puzzles as you can in 90 seconds.
+- **Blizzard Glide**: hold to climb and release to dive as Lofi kites through a narrowing ice cave full of icicles.
 
 Anyone can play as a guest. Connect a Sui wallet, or **sign in with Google (zkLogin)**, and your runs are saved on Sui. There you climb a leaderboard stored on **Walrus** and earn **Bronze, Silver and Gold badge NFTs**.
 
@@ -56,7 +59,15 @@ A browser game can't fully stop cheating, but this setup makes it hard to post f
 | `set_signer`, `set_operator`, `set_badge_tiers`, `set_asset_base_url`, `migrate` | `AdminCap` | Configuration. |
 | `best_of`, `plays`, `players`, `top_score`, `top_player`, `has_badge`, `leaderboard_blob_id` | anyone | Read-only getters. |
 
-Badge thresholds: Avalanche Run 500 / 1,500 / 3,000 points; Snowball Stack 10 / 25 / 50 points.
+Badge thresholds (bronze / silver / gold):
+
+| Game | Id | Thresholds |
+| --- | --- | --- |
+| Avalanche Run | 0 | 500 / 1,500 / 3,000 |
+| Snowball Stack | 1 | 10 / 25 / 50 |
+| Iceberg Hop | 2 | 15 / 40 / 80 |
+| Slippery Slope | 3 | 15 / 35 / 60 |
+| Blizzard Glide | 4 | 300 / 700 / 1,200 |
 
 **Deployed (testnet):** Package ID `TBD` · Arcade `TBD`
 
@@ -106,7 +117,7 @@ A shared test vector checks that the TypeScript ticket encoding (`shared/ticket.
 api/                 Vercel functions: run tokens, ticket signing, sponsorship, Walrus snapshots
 move/lofi_arcade/    Sui Move package and unit tests
 shared/              Code used by both browser and server (ticket encoding, score limits, snapshot format)
-src/games/           The two canvas games, Lofi sprite and sound effects (no game engine)
+src/games/           The five canvas games, Lofi sprite and sound effects (no game engine)
 src/components/      Game stage, wallet / zkLogin dialog, leaderboard
 scripts/             Key generation, publish and configure
 public/              Lofi art, badge images, logo

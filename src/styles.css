@@ -181,7 +181,7 @@ kbd {
 .hero-card img { width: 110px; height: auto; }
 .hero-card p { margin: 6px 0 0; color: var(--ice); font-size: 15px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.seg { display: flex; gap: 4px; background: var(--night); padding: 3px; border-radius: 10px; }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; background: var(--night); padding: 3px; border-radius: 10px; }
 .seg button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 5px 10px; border-radius: 8px; font-weight: 700; font-size: 13px; }
 .seg button[aria-selected='true'] { background: var(--night-3); color: var(--snow); }
 

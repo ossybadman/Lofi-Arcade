@@ -1,4 +1,4 @@
-import type { GameKey } from './games.js';
+import { GAME_KEYS } from './games.js';
 import { emptyGame, type LeaderboardSnapshot } from './snapshot.js';
 
 export interface ScoreEvent {
@@ -15,7 +15,8 @@ const DAYS_KEPT = 120;
 export function applyEvents(prev: LeaderboardSnapshot, events: ScoreEvent[]): LeaderboardSnapshot {
 	const snap: LeaderboardSnapshot = structuredClone(prev);
 	for (const ev of events) {
-		const key: GameKey = ev.game === 0 ? 'runner' : 'stack';
+		const key = GAME_KEYS[ev.game];
+		if (!key) continue;
 		const g = (snap.games[key] ??= emptyGame());
 		g.plays += 1;
 		const day = new Date(ev.timestampMs || Date.now()).toISOString().slice(0, 10);

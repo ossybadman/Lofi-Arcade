@@ -125,6 +125,32 @@ fun rejects_expired_ticket() {
     abort 99
 }
 
+#[test]
+fun new_games_have_counters_and_badges() {
+    let mut sc = setup();
+    sc.next_tx(ALICE);
+    {
+        let mut a = sc.take_shared<Arcade>();
+        // Iceberg Hop tiers are 15 / 40 / 80
+        arcade::record_for_testing(&mut a, ALICE, 2, 45, sc.ctx());
+        // Blizzard Glide tiers are 300 / 700 / 1200
+        arcade::record_for_testing(&mut a, ALICE, 4, 1300, sc.ctx());
+        assert!(a.plays(2) == 1);
+        assert!(a.plays(3) == 0);
+        assert!(a.plays(4) == 1);
+        assert!(a.has_badge(ALICE, 2, 1));
+        assert!(!a.has_badge(ALICE, 2, 2));
+        assert!(a.has_badge(ALICE, 4, 2));
+        ts::return_shared(a);
+    };
+    sc.next_tx(ALICE);
+    {
+        let ids = ts::ids_for_address<Badge>(ALICE);
+        assert!(ids.length() == 5);
+    };
+    sc.end();
+}
+
 #[test, expected_failure(abort_code = arcade::EUnknownGame)]
 fun rejects_unknown_game() {
     let mut sc = setup();

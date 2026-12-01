@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ON_CHAIN, explorerTx } from '../config';
 import { Sfx } from '../games/audio';
 import { preloadArt } from '../games/draw';
+import { BlizzardGlide } from '../games/glide';
+import { IcebergHop } from '../games/hop';
 import { AvalancheRun } from '../games/runner';
+import { SlipperySlope } from '../games/slide';
 import { SnowballStack } from '../games/stack';
 import { GAME_IDS, GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
 import { finishRun, requestSnapshot, startRun } from '../lib/api';
@@ -24,10 +27,22 @@ const INTRO: Record<GameId, { text: string; controls: string }> = {
 		text: 'Help Lofi build the tallest snow tower. Drop each snowball onto the one below. Land off-centre and the tower leans. Watch for wind higher up.',
 		controls: 'Tap, click or press Space to drop.',
 	},
+	hop: {
+		text: 'Help Lofi cross the icy sea. Hold to charge a jump, let go to leap. Land in the middle of a floe for a Perfect. Grab fish, and get off cracked ice fast.',
+		controls: 'Hold the screen, mouse button or Space to charge. The power bar rises and falls, so time your release.',
+	},
+	slide: {
+		text: 'Lofi slides until he hits a rock or the edge. Reach the cave in as few moves as you can, and solve as many puzzles as possible in 90 seconds.',
+		controls: 'Swipe, use the arrow keys / WASD, or tap beside Lofi. R restarts a puzzle.',
+	},
+	glide: {
+		text: 'Lofi rides the blizzard on a kite through an ice cave. Hold to climb, let go to dive. Collect golden flakes and stay off the walls and icicles.',
+		controls: 'Hold the screen, mouse button or Space to climb. Let go to dive.',
+	},
 };
 
 const TIER_NAMES = ['Bronze', 'Silver', 'Gold'];
-const GAME_SLUGS = ['runner', 'stack'];
+const GAME_SLUGS = ['runner', 'stack', 'hop', 'slide', 'glide'];
 
 function readBest(id: GameId) {
 	try {
@@ -112,7 +127,13 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 
 	if (!gamesRef.current) {
 		const host = { sfx: sfxRef.current, onOver: (r: RunResult) => onOverRef.current(r) };
-		gamesRef.current = { runner: new AvalancheRun(host), stack: new SnowballStack(host) };
+		gamesRef.current = {
+			runner: new AvalancheRun(host),
+			stack: new SnowballStack(host),
+			hop: new IcebergHop(host),
+			slide: new SlipperySlope(host),
+			glide: new BlizzardGlide(host),
+		};
 	}
 	const game = gamesRef.current[gameId];
 
@@ -351,7 +372,10 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 						const p = toLocal(e);
 						game.pointerMove(p.x, p.y);
 					}}
-					onPointerUp={() => game.pointerUp()}
+					onPointerUp={(e) => {
+						const p = toLocal(e);
+						game.pointerUp(p.x, p.y);
+					}}
 					onPointerCancel={() => game.pointerUp()}
 				/>
 

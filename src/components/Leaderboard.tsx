@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { GAME_ID, type GameKey } from '../../shared/games';
 import { ARCADE_ID, ON_CHAIN, PACKAGE_ID, explorerAccount, explorerObject, walrusBlobUrl } from '../config';
-import { GAME_NAMES } from '../games/types';
+import { GAME_IDS, GAME_NAMES } from '../games/types';
 import { fetchArcade, fetchSnapshot, shortAddress } from '../lib/leaderboard';
 
 function timeAgo(ms: number) {
@@ -54,7 +54,7 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 			<div className="panel-head">
 				<h2 id="lb-title">Leaderboard</h2>
 				<div className="seg" role="tablist" aria-label="Leaderboard game">
-					{(['runner', 'stack'] as GameKey[]).map((g) => (
+					{(GAME_IDS as GameKey[]).map((g) => (
 						<button key={g} role="tab" aria-selected={game === g} onClick={() => setGame(g)}>
 							{GAME_NAMES[g]}
 						</button>

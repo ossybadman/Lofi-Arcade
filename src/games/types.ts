@@ -1,9 +1,15 @@
 import type { Sfx } from './audio';
 
-export type GameId = 'runner' | 'stack';
-export const GAME_INDEX: Record<GameId, number> = { runner: 0, stack: 1 };
-export const GAME_IDS: GameId[] = ['runner', 'stack'];
-export const GAME_NAMES: Record<GameId, string> = { runner: 'Avalanche Run', stack: 'Snowball Stack' };
+export type GameId = 'runner' | 'stack' | 'hop' | 'slide' | 'glide';
+export const GAME_INDEX: Record<GameId, number> = { runner: 0, stack: 1, hop: 2, slide: 3, glide: 4 };
+export const GAME_IDS: GameId[] = ['runner', 'stack', 'hop', 'slide', 'glide'];
+export const GAME_NAMES: Record<GameId, string> = {
+	runner: 'Avalanche Run',
+	stack: 'Snowball Stack',
+	hop: 'Iceberg Hop',
+	slide: 'Slippery Slope',
+	glide: 'Blizzard Glide',
+};
 
 /**
  * Smallest logical view. The canvas fills the window and is scaled so the view is
@@ -43,7 +49,7 @@ export interface Game {
 	draw(c: CanvasRenderingContext2D, t: number, dt: number): void;
 	pointerDown(x: number, y: number): void;
 	pointerMove(x: number, y: number): void;
-	pointerUp(): void;
+	pointerUp(x?: number, y?: number): void;
 	/** Returns true when the key was used by the game. */
 	keyDown(key: string): boolean;
 	keyUp(key: string): void;
