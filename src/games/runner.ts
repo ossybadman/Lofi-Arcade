@@ -20,6 +20,7 @@ import {
 	drawLofiTree,
 	drawPoles,
 	drawSkis,
+	drawSnowGlobe,
 	drawSnowball,
 	drawTrampoline,
 	drawWhiteTree,
@@ -40,6 +41,10 @@ interface Obj {
 	hit?: boolean;
 	/** Moved by the coin magnet, so no longer where it was placed. */
 	pulled?: boolean;
+	/** Caught by the magnet: homes in on Lofi until collected, whatever happens next. */
+	locked?: boolean;
+	/** Seconds since it locked on; the pull speeds up over time so it always catches Lofi. */
+	lock?: number;
 	gone?: boolean;
 }
 
@@ -65,11 +70,11 @@ const LOOK_DANGER = 180;
 const COIN_R = 9;
 const COIN_REACH = 22;
 /**
- * Coins sit on a tidy grid: rows COIN_DY apart, columns COIN_DX apart. Columns are more than twice
- * Lofi's pickup reach apart, so one pass collects one column, never two.
+ * Coins sit on a tidy grid: rows COIN_DY apart, columns COIN_DX apart. Columns are closer than twice
+ * Lofi's pickup reach, so riding the line between two columns collects both.
  */
-const COIN_DX = 48;
-const COIN_DY = 34;
+const COIN_DX = 22;
+const COIN_DY = 26;
 /**
  * Distance Lofi must travel between coin blocks, for the original 360 wide view. Wider views divide it
  * by spanScale so coin blocks per area stay the same on every screen.
@@ -82,7 +87,6 @@ const grid = (cols: number, rows: number) => {
 };
 /** Coin blocks and how often each appears: columns, small blocks, and wide walls you pick a lane through. */
 const COIN_PATTERNS: [(readonly [number, number])[], number][] = [
-	[grid(1, 4), 3],
 	[grid(2, 3), 3],
 	[grid(3, 3), 2.5],
 	[grid(3, 2), 2],
@@ -100,7 +104,12 @@ const GAP_MAX = 170;
 const PAD = 10;
 const POINTS_FLAKE = 25;
 const POINTS_JUMP = 50;
+/** Air time at JUMP_REF_SPEED; faster riders fly longer, slower ones shorter. */
 const AIR_TIME = 0.8;
+const JUMP_REF_SPEED = 360;
+const airTimeFor = (speed: number) => AIR_TIME * clamp(speed / JUMP_REF_SPEED, 0.75, 1.75);
+/** How far the coin magnet reaches. */
+const MAGNET_RANGE = 190;
 /** Width of the spawn band in the original 360 wide game. Spawns scale with view width to keep the same density. */
 const BASE_SPAN = W - 52;
 
@@ -138,6 +147,8 @@ export class AvalancheRun implements Game {
 	private magnet = 0;
 	private shield = false;
 	private air = 0;
+	/** Length of the current jump, set from speed at take off. */
+	private airMax = AIR_TIME;
 	private squash = 0;
 	private dying = 0;
 	/** Current distance from Lofi to the bottom edge; eases toward lookTarget(). */
@@ -186,7 +197,8 @@ export class AvalancheRun implements Game {
 			case 'roller':
 				return [x - 18 * s, y - 36 * s, x + 18 * s, y + 4];
 			case 'flake':
-				return [x - 13, y - 31, x + 13, y - 5];
+				// the drawn coin (radius 9 plus its bob), so tightly packed coin grids still fit
+				return [x - 10, y - 28, x + 10, y - 8];
 			case 'ice':
 				return [x - 31, y - 14, x + 31, y + 14];
 			case 'ramp':
@@ -426,19 +438,29 @@ export class AvalancheRun implements Game {
 		const dy = this.speed * dt;
 		this.dist += dy;
 		for (const o of this.objs) {
+			// a coin the magnet has caught is locked on: it flies to Lofi and no longer scrolls with the slope
+			if (o.locked) {
+				const dx = this.px - o.x;
+				const dyy = this.py - 18 - o.y;
+				const d = Math.hypot(dx, dyy);
+				o.lock = (o.lock ?? 0) + dt;
+				const step = Math.min(d, (380 + o.lock * 900) * dt);
+				if (d > 0.5) {
+					o.x += (dx / d) * step;
+					o.y += (dyy / d) * step;
+				}
+				continue;
+			}
 			o.y -= dy;
 			if (o.type === 'roller') {
 				o.x += o.vx * dt;
 				o.rot += (o.vx * dt) / 18;
 			}
 			// the magnet only pulls coins still ahead of Lofi; ones already passed would bunch up behind
+			// once caught it stays locked on, even after the magnet runs out or Lofi steers away
 			if (o.type === 'flake' && this.magnet > 0 && o.y > this.py - 30) {
-				const dx = this.px - o.x;
-				const dyy = this.py - 18 - o.y;
-				const d = Math.hypot(dx, dyy);
-				if (d < 150 && d > 1) {
-					o.x += (dx / d) * 320 * dt;
-					o.y += (dyy / d) * 320 * dt;
+				if (Math.hypot(this.px - o.x, this.py - 18 - o.y) < MAGNET_RANGE) {
+					o.locked = true;
 					o.pulled = true;
 				}
 			}
@@ -483,7 +505,8 @@ export class AvalancheRun implements Game {
 		this.spawnD += dy;
 		if (this.spawnD >= this.nextSpawn) {
 			this.spawnD = 0;
-			this.nextSpawn = rand(60, 120) * Math.max(0.58, 1 - this.t / 110);
+			// sparse like Edge Surf: open water between small groups, tightening slowly over a run
+			this.nextSpawn = rand(105, 175) * Math.max(0.65, 1 - this.t / 150);
 			// wider views spawn more objects so the density per area matches the original game
 			this.spawnCarry += this.spanScale();
 			while (this.spawnCarry >= 1) {
@@ -525,7 +548,9 @@ export class AvalancheRun implements Game {
 				case 'ramp':
 					if (!o.used && this.air <= 0 && Math.abs(dx) < 30 && Math.abs(dy) < 14) {
 						o.used = true;
-						this.air = AIR_TIME;
+						// the faster Lofi hits the trampoline, the longer the jump
+						this.airMax = airTimeFor(this.speed);
+						this.air = this.airMax;
 						sfx.jump();
 					}
 					break;
@@ -666,46 +691,38 @@ export class AvalancheRun implements Game {
 				const y = o.y - 16 + Math.sin(t * 4 + o.rot) * 3;
 				c.fillStyle = 'rgba(98,182,255,.25)';
 				ell(c, o.x, y, 20, 20);
-				c.beginPath();
-				for (let i = 0; i < 6; i++) {
-					const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-					const px = o.x + Math.cos(a) * 13;
-					const py = y + Math.sin(a) * 13;
-					if (i === 0) c.moveTo(px, py);
-					else c.lineTo(px, py);
-				}
-				c.closePath();
-				c.fillStyle = COLORS.lofi;
-				c.fill();
-				c.strokeStyle = COLORS.outline;
-				c.lineWidth = 2;
-				c.stroke();
-				c.fillStyle = '#ffffff';
-				ell(c, o.x - 3, y - 4, 4, 3);
+				this.drawShieldIcon(c, o.x, y, 1);
 				break;
 			}
 			case 'magnet': {
-				const y = o.y - 16 + Math.sin(t * 4 + o.rot) * 3;
-				c.fillStyle = 'rgba(255,207,92,.25)';
+				// the coin magnet is a snow globe with a swirling coin vortex
+				const y = o.y - 18 + Math.sin(t * 4 + o.rot) * 3;
+				c.fillStyle = 'rgba(185,166,255,.3)';
 				ell(c, o.x, y, 20, 20);
-				c.lineCap = 'butt';
-				c.strokeStyle = COLORS.outline;
-				c.lineWidth = 10;
-				c.beginPath();
-				c.arc(o.x, y - 2, 9, Math.PI, 0, false);
-				c.lineTo(o.x + 9, y + 8);
-				c.moveTo(o.x - 9, y - 2);
-				c.lineTo(o.x - 9, y + 8);
-				c.stroke();
-				c.strokeStyle = COLORS.ember;
-				c.lineWidth = 7;
-				c.stroke();
-				c.fillStyle = '#e8eef7';
-				c.fillRect(o.x - 12.5, y + 4, 7, 6);
-				c.fillRect(o.x + 5.5, y + 4, 7, 6);
+				drawSnowGlobe(c, o.x, y, 1.15, t + o.rot);
 				break;
 			}
 		}
+	}
+
+	/** The ice shield gem: a blue hexagon with a shine. Used for the pickup and over Lofi's head. */
+	private drawShieldIcon(c: CanvasRenderingContext2D, x: number, y: number, s: number) {
+		c.beginPath();
+		for (let i = 0; i < 6; i++) {
+			const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+			const px = x + Math.cos(a) * 13 * s;
+			const py = y + Math.sin(a) * 13 * s;
+			if (i === 0) c.moveTo(px, py);
+			else c.lineTo(px, py);
+		}
+		c.closePath();
+		c.fillStyle = COLORS.lofi;
+		c.fill();
+		c.strokeStyle = COLORS.outline;
+		c.lineWidth = 2 * s;
+		c.stroke();
+		c.fillStyle = '#ffffff';
+		ell(c, x - 3 * s, y - 4 * s, 4 * s, 3 * s);
 	}
 
 	draw(c: CanvasRenderingContext2D, t: number, dt: number) {
@@ -762,7 +779,8 @@ export class AvalancheRun implements Game {
 		c.globalAlpha = 1;
 
 		// Lofi on green skis
-		const lift = this.air > 0 ? Math.sin((1 - this.air / AIR_TIME) * Math.PI) * 46 : 0;
+		// longer jumps also fly higher
+		const lift = this.air > 0 ? Math.sin((1 - this.air / this.airMax) * Math.PI) * 46 * Math.sqrt(this.airMax / AIR_TIME) : 0;
 		const blink = this.inv > 0 && Math.floor(t * 14) % 2 === 1;
 		const tilt = this.lean + (this.air > 0 ? Math.sin(t * 10) * 0.15 : 0);
 		c.fillStyle = 'rgba(20,45,90,.22)';
@@ -785,13 +803,30 @@ export class AvalancheRun implements Game {
 		c.globalAlpha = blink ? 0.45 : 1;
 		drawPoles(c, this.px, this.py - 3 - lift, 1, this.lean, this.air > 0 ? 1 : 0);
 		c.restore();
-		if (this.shield) {
-			c.strokeStyle = `rgba(98,182,255,${0.55 + 0.25 * Math.sin(t * 6)})`;
-			c.lineWidth = 3;
+		// active power ups ride above Lofi's head, side by side when both are on;
+		// the magnet's globe blinks in its last 2 seconds
+		const ups: ((x: number, y: number) => void)[] = [];
+		// same order as the labels in the top bar; a blinking globe keeps its slot, so the shield doesn't jump
+		if (this.magnet > 0) ups.push((x, y) => (this.magnet > 2 || Math.floor(t * 8) % 2 === 0) && drawSnowGlobe(c, x, y, 0.9, t));
+		if (this.shield) ups.push((x, y) => this.drawShieldIcon(c, x, y, 0.85));
+		const headY = this.py - 88 - lift + (reduceMotion ? 0 : Math.sin(t * 3) * 1.5);
+		ups.forEach((d, i) => d(this.px + (i - (ups.length - 1) / 2) * 26, headY));
+		c.save();
+		c.strokeStyle = 'rgba(155,134,255,.45)';
+		c.lineWidth = 2;
+		c.lineCap = 'round';
+		for (const o of this.objs) {
+			if (!o.locked || o.gone) continue;
+			const dx = this.px - o.x;
+			const dyy = this.py - 18 - o.y;
+			const d = Math.hypot(dx, dyy);
+			if (d < 4) continue;
 			c.beginPath();
-			c.arc(this.px, this.py - 36 - lift, 42, 0, Math.PI * 2);
+			c.moveTo(o.x, o.y - 18);
+			c.lineTo(o.x - (dx / d) * 14, o.y - 18 - (dyy / d) * 14);
 			c.stroke();
 		}
+		c.restore();
 
 		for (const o of sorted) if (o.y > this.py) this.drawObj(c, o, t);
 		c.restore();

@@ -641,3 +641,53 @@ export function drawTrampoline(
 	label(c, 'JUMP', 0, -28, 10, '#ffffff');
 	c.restore();
 }
+
+/**
+ * The coin magnet: a snow globe on a purple base with Sui coins swirling inside.
+ * Drawn centred on the glass; `s` scales it (1 is pickup size on the slope).
+ */
+export function drawSnowGlobe(c: CanvasRenderingContext2D, x: number, y: number, s: number, t: number) {
+	c.save();
+	c.translate(x, y);
+	c.scale(s, s);
+	c.lineJoin = 'round';
+	// base
+	c.fillStyle = '#7b5cff';
+	c.strokeStyle = '#111a2b';
+	c.lineWidth = 1.6;
+	c.beginPath();
+	c.moveTo(-9, 8);
+	c.lineTo(9, 8);
+	c.lineTo(11, 13);
+	c.lineTo(-11, 13);
+	c.closePath();
+	c.fill();
+	c.stroke();
+	// glass
+	c.fillStyle = 'rgba(207,230,255,.8)';
+	c.beginPath();
+	c.arc(0, -2, 11, 0, Math.PI * 2);
+	c.fill();
+	c.stroke();
+	// snow settled at the bottom of the glass
+	c.fillStyle = '#ffffff';
+	c.beginPath();
+	c.ellipse(0, 6, 8, 2.4, 0, Math.PI, 0, true);
+	c.fill();
+	// the coin vortex
+	for (let i = 0; i < 4; i++) {
+		const a = t * 3 + (i * Math.PI) / 2;
+		const r = 5 + Math.sin(t * 2 + i) * 1.5;
+		c.fillStyle = '#4da2ff';
+		c.beginPath();
+		c.arc(Math.cos(a) * r, -2 + Math.sin(a) * r * 0.6, 2, 0, Math.PI * 2);
+		c.fill();
+	}
+	// glass shine
+	c.strokeStyle = 'rgba(255,255,255,.9)';
+	c.lineWidth = 1.4;
+	c.beginPath();
+	c.arc(0, -2, 8, Math.PI * 1.1, Math.PI * 1.45);
+	c.stroke();
+	c.restore();
+}

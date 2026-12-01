@@ -187,10 +187,10 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		canvasRef.current?.focus({ preventScroll: true });
 	}, [gameId]);
 
-	/** Leave a paused run and go back to the game menu. The run is not scored. */
+	/** Leave a paused run (not scored) or the game over screen and go back to the game menu. */
 	const quit = useCallback(() => {
 		const g = gamesRef.current![gameId];
-		if (phaseRef.current !== 'paused') return;
+		if (phaseRef.current !== 'paused' && phaseRef.current !== 'over') return;
 		g.state = 'idle';
 		g.reset();
 		tokenRef.current = null;
@@ -240,7 +240,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 				else if (p === 'paused') resume();
 				return;
 			}
-			if (p === 'paused' && (e.key === 'q' || e.key === 'Q')) {
+			if ((p === 'paused' || p === 'over') && (e.key === 'q' || e.key === 'Q')) {
 				quit();
 				return;
 			}
@@ -443,8 +443,13 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 						<button className="btn" onClick={begin}>
 							Play again
 						</button>
+						<div className="pause-actions">
+							<button className="link-btn" onClick={quit}>
+								Quit to menu
+							</button>
+						</div>
 						<p className="keys">
-							<kbd>Space</kbd> play again
+							<kbd>Space</kbd> play again <span aria-hidden="true">·</span> <kbd>Q</kbd> quit
 						</p>
 					</div>
 				)}
