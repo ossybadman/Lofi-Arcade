@@ -7,3 +7,7 @@ dist
 move/lofi_arcade/build
 *.log
 .DS_Store
+
+# Throwaway design previews, never commit
+public/*preview*
+*-preview.html
