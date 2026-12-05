@@ -18,27 +18,13 @@ export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 /** Camera zoom for both games: 0.85 draws the world 15% smaller than a tight fit. */
 const ZOOM = 0.85;
 
+/** Menu copy. Same shape for every game: one short goal line, one short controls line. */
 const INTRO: Record<GameId, { text: string; controls: string }> = {
-	runner: {
-		text: 'An avalanche is right behind Lofi. Dodge trees, rocks and rolling snowballs. Grab Sui ice coins, hit ramps for big air and pick up shields and magnets.',
-		controls: 'Steer with ← → or A / D, or drag left and right. Space pauses.',
-	},
-	stack: {
-		text: 'Help Lofi build the tallest snow tower. Drop each snowball onto the one below. Land off-centre and the tower leans. Watch for wind higher up.',
-		controls: 'Tap, click or press Space to drop.',
-	},
-	hop: {
-		text: 'Help Lofi cross the icy sea. Hold to charge a jump, let go to leap. Land in the middle of a floe for a Perfect. Grab fish, and get off cracked ice fast.',
-		controls: 'Hold the screen, mouse button or Space to charge. The power bar rises and falls, so time your release.',
-	},
-	slide: {
-		text: 'Lofi slides until he hits a rock or the edge. Reach the cave in as few moves as you can, and solve as many puzzles as possible in 90 seconds.',
-		controls: 'Swipe, use the arrow keys / WASD, or tap beside Lofi. R restarts a puzzle.',
-	},
-	glide: {
-		text: 'Lofi rides the blizzard on a kite through an ice cave. Hold to climb, let go to dive. Collect golden flakes and stay off the walls and icicles.',
-		controls: 'Hold the screen, mouse button or Space to climb. Let go to dive.',
-	},
+	runner: { text: 'Outrun the avalanche and grab the coins.', controls: 'Steer with ← → or drag' },
+	hop: { text: 'Hop across the floes before the ice cracks.', controls: 'Hold to charge, release to jump' },
+	glide: { text: 'Fly your kite through the ice cave.', controls: 'Hold to climb, release to dive' },
+	stack: { text: 'Build the tallest snowball tower.', controls: 'Tap or press Space to drop' },
+	slide: { text: 'Slide to the cave in the fewest moves.', controls: 'Swipe or use the arrow keys' },
 };
 
 const TIER_NAMES = ['Bronze', 'Silver', 'Gold'];
@@ -392,34 +378,33 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 
 				{phase === 'menu' && (
 					<div className="overlay menu">
-						<div className="picker">
-							<button className="arrow" onClick={() => step(-1)} aria-label="Previous game">
-								‹
+						<div className="menu-card">
+							<div className="picker">
+								<button className="arrow" onClick={() => step(-1)} aria-label="Previous game">
+									‹
+								</button>
+								<h2>{GAME_NAMES[gameId]}</h2>
+								<button className="arrow" onClick={() => step(1)} aria-label="Next game">
+									›
+								</button>
+							</div>
+							<div className="dots" aria-hidden="true">
+								{GAME_IDS.map((g) => (
+									<span key={g} className={g === gameId ? 'on' : undefined} />
+								))}
+							</div>
+							<p className="menu-goal">{intro.text}</p>
+							<p className="menu-controls">{intro.controls}</p>
+							<div className="menu-best">{best > 0 ? `Best ${best}` : ' '}</div>
+							<button className="btn" onClick={begin}>
+								Play
 							</button>
-							<h2>{GAME_NAMES[gameId]}</h2>
-							<button className="arrow" onClick={() => step(1)} aria-label="Next game">
-								›
-							</button>
+							{ON_CHAIN && !account && (
+								<button className="link-btn small" onClick={onRequestConnect}>
+									Connect to save scores on Sui
+								</button>
+							)}
 						</div>
-						<div className="dots" aria-hidden="true">
-							{GAME_IDS.map((g) => (
-								<span key={g} className={g === gameId ? 'on' : undefined} />
-							))}
-						</div>
-						<p>{intro.text}</p>
-						<p className="muted small">{intro.controls}</p>
-						{best > 0 && <div className="stat-line">Your best: {best}</div>}
-						<button className="btn" onClick={begin}>
-							Play
-						</button>
-						<p className="keys">
-							<kbd>Space</kbd> to start <span aria-hidden="true">·</span> <kbd>←</kbd> <kbd>→</kbd> to switch game
-						</p>
-						{ON_CHAIN && !account && (
-							<button className="link-btn" onClick={onRequestConnect}>
-								Connect first to save scores on Sui
-							</button>
-						)}
 					</div>
 				)}
 

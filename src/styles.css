@@ -118,7 +118,22 @@ kbd {
 	display: inline-block; min-width: 26px; padding: 2px 8px; border-radius: 6px;
 	border: 1px solid var(--ice); color: var(--snow); font: 700 12px var(--body); text-transform: uppercase; letter-spacing: 0.04em;
 }
-.overlay.menu h2 { min-width: 9ch; }
+.overlay.menu h2 { min-width: 9ch; white-space: nowrap; }
+/* Same layout for every game, so switching games never shifts anything */
+.menu-card {
+	width: min(560px, 100%); box-sizing: border-box;
+	display: flex; flex-direction: column; align-items: center; gap: 10px;
+}
+.menu-card .picker { width: 100%; justify-content: space-between; }
+.menu-card .arrow { flex: none; }
+.overlay.menu .menu-card h2 { flex: 1; min-width: 0; }
+@media (max-width: 480px) {
+	/* long names wrap on phones, in a fixed two line slot so nothing jumps */
+	.overlay.menu .menu-card h2 { white-space: normal; min-height: 2.1em; display: flex; align-items: center; justify-content: center; }
+}
+.menu-goal { min-height: 2.8em; display: flex; align-items: center; justify-content: center; text-wrap: balance; }
+.menu-controls { font-size: 13px; color: var(--muted) !important; }
+.menu-best { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--gold); min-height: 1.3em; }
 .pause-actions { display: flex; gap: 18px; justify-content: center; }
 .score-big { font-family: var(--display); font-weight: 800; font-size: 64px; line-height: 1; color: var(--gold); }
 .stat-line { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--gold); }
