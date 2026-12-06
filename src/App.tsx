@@ -16,6 +16,7 @@ export function App() {
 	const [connectOpen, setConnectOpen] = useState(false);
 	const [boardOpen, setBoardOpen] = useState(false);
 	const [playing, setPlaying] = useState(false);
+	const [phase, setPhase] = useState<Phase>('menu');
 	const queryClient = useQueryClient();
 
 	useEffect(() => {
@@ -33,6 +34,7 @@ export function App() {
 	const onPhaseChange = useCallback((p: Phase) => {
 		const live = p === 'playing';
 		setPlaying(live);
+		setPhase(p);
 		if (live) setBoardOpen(false);
 	}, []);
 
@@ -43,7 +45,7 @@ export function App() {
 	const closeConnect = useCallback(() => setConnectOpen(false), []);
 
 	return (
-		<div className="app" data-playing={playing ? '' : undefined}>
+		<div className="app" data-playing={playing ? '' : undefined} data-phase={phase}>
 			<main>
 				<GameStage
 					gameId={gameId}

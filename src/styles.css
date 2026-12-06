@@ -38,6 +38,13 @@ button { font: inherit; }
 
 /* The game is the page: a full window canvas with small floating controls on top. */
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+/* Phones: no grey flash on every tap, no text selection or callout menu when holding to charge */
+html {
+	-webkit-tap-highlight-color: transparent;
+	-webkit-user-select: none; user-select: none;
+	-webkit-touch-callout: none;
+}
+input, textarea { -webkit-user-select: text; user-select: text; }
 .app { position: fixed; inset: 0; }
 .app[data-playing] .chrome { display: none; }
 
@@ -264,4 +271,10 @@ kbd {
 	.net-pill { display: none; }
 	.hero-card { grid-template-columns: 80px minmax(0, 1fr); }
 	.hero-card img { width: 80px; }
+	/* the top bar sits right over each game's score bar on a phone: fade the game out behind it,
+	   and hide it while paused so the score shows */
+	.topbar { background: linear-gradient(rgba(12, 26, 51, 0.95) 55%, rgba(12, 26, 51, 0)); padding-bottom: 22px; }
+	.app[data-phase='paused'] .chrome { display: none; }
+	/* the leaderboard covers the screen on a phone, so the menu behind it doesn't show through the gaps */
+	.drawer { left: 12px; right: 12px; width: auto; bottom: 12px; padding: 10px; border-radius: 20px; background: rgba(8, 18, 36, 0.96); }
 }

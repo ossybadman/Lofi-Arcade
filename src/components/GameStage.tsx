@@ -18,14 +18,15 @@ export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 /** Camera zoom for both games: 0.85 draws the world 15% smaller than a tight fit. */
 const ZOOM = 0.85;
 
-/** Menu copy. Same shape for every game: one short goal line, one short controls line. */
-const INTRO: Record<GameId, { text: string; controls: string }> = {
-	runner: { text: 'Outrun the avalanche and grab the coins.', controls: 'Steer with ← → or drag' },
-	hop: { text: 'Hop across the floes before the ice cracks.', controls: 'Hold to charge, release to jump' },
-	glide: { text: 'Fly your kite through the ice cave.', controls: 'Hold to climb, release to dive' },
-	stack: { text: 'Build the tallest snowball tower.', controls: 'Tap or press Space to drop' },
-	slide: { text: 'Grab every coin, then slide into the cave.', controls: 'Swipe or use the arrow keys' },
+/** Menu copy. Same shape for every game: one short goal line, one short controls line (touch wording on phones). */
+const INTRO: Record<GameId, { text: string; controls: string; touch: string }> = {
+	runner: { text: 'Outrun the avalanche and grab the coins.', controls: 'Steer with ← → or drag', touch: 'Drag to steer' },
+	hop: { text: 'Hop across the floes before the ice cracks.', controls: 'Hold to charge, release to jump', touch: 'Hold to charge, release to jump' },
+	glide: { text: 'Fly your kite through the ice cave.', controls: 'Hold to climb, release to dive', touch: 'Hold to climb, release to dive' },
+	stack: { text: 'Build the tallest snowball tower.', controls: 'Tap or press Space to drop', touch: 'Tap to drop' },
+	slide: { text: 'Grab every coin, then slide into the cave.', controls: 'Swipe or use the arrow keys', touch: 'Swipe to slide' },
 };
+const TOUCH = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
 const TIER_NAMES = ['Bronze', 'Silver', 'Gold'];
 const GAME_SLUGS = ['runner', 'stack', 'hop', 'slide', 'glide'];
@@ -399,7 +400,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 								))}
 							</div>
 							<p className="menu-goal">{intro.text}</p>
-							<p className="menu-controls">{intro.controls}</p>
+							<p className="menu-controls">{TOUCH ? intro.touch : intro.controls}</p>
 							<div className="menu-best">{best > 0 ? `Best ${best}` : ' '}</div>
 							<button className="btn" onClick={begin}>
 								Play
