@@ -138,9 +138,12 @@ kbd {
 .pause-actions { display: flex; gap: 18px; justify-content: center; }
 .score-big { font-family: var(--display); font-weight: 800; font-size: 64px; line-height: 1; color: var(--gold); }
 .stat-line { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--gold); }
-.run-stats { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 18px; margin: 4px 0; }
-.run-stats div { display: flex; flex-direction: column; }
-.run-stats dt { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+/* Game over: same quiet layout as the menu */
+.end-card { width: min(720px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.end-card .btn { margin-top: 18px; }
+.run-stats { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 26px; margin: 8px 0 0; }
+.run-stats div { display: flex; flex-direction: column; gap: 2px; }
+.run-stats dt { font-size: 13px; color: var(--muted); }
 .run-stats dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { .run-stats { grid-template-columns: repeat(2, auto); } }
 

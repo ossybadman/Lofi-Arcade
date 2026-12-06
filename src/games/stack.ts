@@ -220,7 +220,8 @@ export class SnowballStack implements Game {
 		}
 		this.swingSpeed = Math.min(3.8, 1.6 + n * 0.09);
 		if (n >= 12 && n % 5 === 2) {
-			const strength = Math.min(90, (n - 10) * 5);
+			// ramps to 90 by ball 28, then keeps creeping up so even a perfect run ends eventually
+			const strength = Math.min(90, (n - 10) * 5) + Math.max(0, n - 28) * 3;
 			this.wind = rand(-1, 1) * strength;
 			if (Math.abs(this.wind) > 15) this.text(this.wind > 0 ? 'Wind → ' : ' ← Wind', W / 2, 120, COLORS.ice, 16);
 		}

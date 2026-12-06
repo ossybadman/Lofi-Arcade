@@ -74,6 +74,7 @@ export class Sfx {
 	over() { [523, 440, 349, 262].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.25, undefined, i * 0.14)); }
 	splash() { this.noise(0.5, 0.5, 700); this.tone(300, 0.4, 'sine', 0.15, 80); }
 	crack() { this.noise(0.12, 0.4, 3000); }
+	warn() { this.tone(440, 0.09, 'square', 0.14); this.tone(330, 0.12, 'square', 0.14, undefined, 0.12); }
 	whoosh() { this.noise(0.1, 0.18, 2500); }
 	newBest() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.3, undefined, i * 0.1)); }
 }

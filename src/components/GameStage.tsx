@@ -24,7 +24,7 @@ const INTRO: Record<GameId, { text: string; controls: string }> = {
 	hop: { text: 'Hop across the floes before the ice cracks.', controls: 'Hold to charge, release to jump' },
 	glide: { text: 'Fly your kite through the ice cave.', controls: 'Hold to climb, release to dive' },
 	stack: { text: 'Build the tallest snowball tower.', controls: 'Tap or press Space to drop' },
-	slide: { text: 'Slide to the cave in the fewest moves.', controls: 'Swipe or use the arrow keys' },
+	slide: { text: 'Grab every coin, then slide into the cave.', controls: 'Swipe or use the arrow keys' },
 };
 
 const TIER_NAMES = ['Bronze', 'Silver', 'Gold'];
@@ -251,6 +251,11 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 				quit();
 				return;
 			}
+			// R starts the run over from the pause or game over screen (in play, games may use R themselves)
+			if ((p === 'paused' || p === 'over') && (e.key === 'r' || e.key === 'R')) {
+				if (!e.repeat) begin();
+				return;
+			}
 			if (p === 'menu' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
 				e.preventDefault();
 				const i = GAME_IDS.indexOf(gameId);
@@ -422,44 +427,38 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 								Quit to menu
 							</button>
 						</div>
-						<p className="keys">
-							<kbd>Space</kbd> resume <span aria-hidden="true">·</span> <kbd>Q</kbd> quit
-						</p>
 					</div>
 				)}
 
 				{phase === 'over' && result && (
 					<div className="overlay">
-						<h2>{result.headline}</h2>
-						<div className="score-big">{result.score}</div>
-						{isNewBest ? <div className="stat-line">New best!</div> : <div className="muted small">Your best: {best}</div>}
-						<dl className="run-stats">
-							{result.stats.map((s) => (
-								<div key={s.label}>
-									<dt>{s.label}</dt>
-									<dd>{s.value}</dd>
-								</div>
-							))}
-						</dl>
-						<SavePanel
-							save={save}
-							account={account?.address ?? null}
-							runPlayer={runPlayer}
-							score={result.score}
-							onSave={saveScore}
-							onConnect={onRequestConnect}
-						/>
-						<button className="btn" onClick={begin}>
-							Play again
-						</button>
-						<div className="pause-actions">
-							<button className="link-btn" onClick={quit}>
+						<div className="end-card">
+							<h2>{result.headline}</h2>
+							<div className="score-big">{result.score}</div>
+							<div className="menu-best">{isNewBest ? 'New best!' : `Best ${best}`}</div>
+							<dl className="run-stats">
+								{result.stats.map((s) => (
+									<div key={s.label}>
+										<dt>{s.label}</dt>
+										<dd>{s.value}</dd>
+									</div>
+								))}
+							</dl>
+							<SavePanel
+								save={save}
+								account={account?.address ?? null}
+								runPlayer={runPlayer}
+								score={result.score}
+								onSave={saveScore}
+								onConnect={onRequestConnect}
+							/>
+							<button className="btn" onClick={begin}>
+								Play again
+							</button>
+							<button className="link-btn small" onClick={quit}>
 								Quit to menu
 							</button>
 						</div>
-						<p className="keys">
-							<kbd>Space</kbd> play again <span aria-hidden="true">·</span> <kbd>Q</kbd> quit
-						</p>
 					</div>
 				)}
 			</div>
@@ -476,12 +475,11 @@ function SavePanel(props: {
 	onConnect: () => void;
 }) {
 	const { save, account, runPlayer, score } = props;
-	if (!ON_CHAIN) return <p className="muted small">Saving scores on Sui is not switched on for this site yet.</p>;
-	if (score <= 0) return null;
+	if (!ON_CHAIN || score <= 0) return null;
 	if (!account)
 		return (
-			<button className="link-btn" onClick={props.onConnect}>
-				Connect a wallet or sign in with Google to save your next run on Sui
+			<button className="link-btn small" onClick={props.onConnect}>
+				Connect to save your next run on Sui
 			</button>
 		);
 	if (runPlayer !== account) return <p className="muted small">You connected during this run. Your next run can be saved on Sui.</p>;

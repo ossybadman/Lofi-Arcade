@@ -10,7 +10,9 @@ export const GAME_ID: Record<GameKey, number> = { runner: 0, stack: 1, hop: 2, s
  * Avalanche Run: at most ~37 m/s of distance, a few flakes (25) and one jump (50) per second.
  * Snowball Stack: a drop takes at least ~0.35 s and is worth at most 1 + 3 (perfect) + 3 (golden).
  * Iceberg Hop: a jump takes 0.62 s and is worth at most ~3 floes + 5 combo + 5 fish.
- * Slippery Slope: a 90 s round; a puzzle takes at least ~0.85 s and is worth at most 5 + 2 flakes.
+ * Slippery Slope: no clock; a puzzle takes at least ~0.85 s (one slide plus the win hop) and is worth
+ *   at most (3 solve + 2 par + 3 coins) times the multiplier (x1 for puzzles 1 to 10, rising to x4),
+ *   plus a streak bonus of up to 5.
  * Blizzard Glide: at most 33 m/s plus roughly one flake (10) per second.
  */
 export function maxPlausibleScore(game: GameKey, elapsedMs: number): number {
@@ -22,8 +24,12 @@ export function maxPlausibleScore(game: GameKey, elapsedMs: number): number {
 			return Math.floor((s / 0.35) * 7 + 10);
 		case 'hop':
 			return Math.floor((s / 0.6) * 14 + 10);
-		case 'slide':
-			return Math.floor(Math.min((s / 0.85) * 7, (95 / 0.85) * 7) + 10);
+		case 'slide': {
+			const puzzles = Math.floor(s / 0.85) + 1;
+			let max = 10;
+			for (let i = 0; i < puzzles; i++) max += 8 * Math.min(4, 1 + Math.floor(i / 10)) + 5;
+			return max;
+		}
 		case 'glide':
 			return Math.floor(50 * s + 50);
 	}

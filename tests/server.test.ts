@@ -46,9 +46,10 @@ test('plausibility caps scale with time', () => {
 	assert.ok(maxPlausibleScore('stack', 2_000) < 60);
 	assert.ok(maxPlausibleScore('hop', 60_000) >= 1_000);
 	assert.ok(maxPlausibleScore('hop', 2_000) < 60);
-	// Slippery Slope is a 90 s round, so its cap stops growing after that
-	assert.equal(maxPlausibleScore('slide', 200_000), maxPlausibleScore('slide', 95_000));
+	// Slippery Slope has no clock any more: the run lasts as long as the move budget
+	assert.ok(maxPlausibleScore('slide', 200_000) > maxPlausibleScore('slide', 95_000));
 	assert.ok(maxPlausibleScore('slide', 90_000) >= 300);
+	assert.ok(maxPlausibleScore('slide', 2_000) < 60);
 	assert.ok(maxPlausibleScore('glide', 60_000) >= 2_500);
 	assert.ok(maxPlausibleScore('glide', 2_000) < 200);
 });
