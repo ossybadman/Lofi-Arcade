@@ -52,6 +52,22 @@ function readMuted() {
 		return false;
 	}
 }
+/** Music is on unless turned off. Players who had muted sound before music existed start with it off too. */
+function readMusicOn() {
+	try {
+		const v = localStorage.getItem('lofi-music');
+		return v === null ? localStorage.getItem('lofi-muted') !== '1' : v === '1';
+	} catch {
+		return true;
+	}
+}
+function store(key: string, value: string) {
+	try {
+		localStorage.setItem(key, value);
+	} catch {
+		/* storage unavailable */
+	}
+}
 
 type SaveState =
 	| { kind: 'idle' }
@@ -80,10 +96,13 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 	const [best, setBest] = useState(() => readBest(gameId));
 	const [isNewBest, setIsNewBest] = useState(false);
 	const [muted, setMuted] = useState(readMuted);
+	const [musicOn, setMusicOn] = useState(readMusicOn);
+	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [save, setSave] = useState<SaveState>({ kind: 'idle' });
 	const [runPlayer, setRunPlayer] = useState<string | null>(null);
 
-	const sfxRef = useRef(new Sfx(readMuted()));
+	const sfxRef = useRef<Sfx>(null!);
+	if (!sfxRef.current) sfxRef.current = new Sfx(readMuted(), readMusicOn());
 	const phaseRef = useRef<Phase>('menu');
 	const tokenRef = useRef<Promise<string | null> | null>(null);
 	const gamesRef = useRef<Record<GameId, Game> | null>(null);
@@ -162,6 +181,23 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 	}, []);
 
 	useEffect(() => onPhaseChange(phase), [phase, onPhaseChange]);
+
+	// music: one song for every game, muffled while paused or on the results screen
+	useEffect(() => sfxRef.current.duck(phase === 'paused' || phase === 'over'), [phase]);
+	// browsers only allow audio after a tap or key press, so start the music on the first one anywhere
+	useEffect(() => {
+		const go = () => {
+			sfxRef.current.unlock();
+			window.removeEventListener('pointerdown', go);
+			window.removeEventListener('keydown', go);
+		};
+		window.addEventListener('pointerdown', go);
+		window.addEventListener('keydown', go);
+		return () => {
+			window.removeEventListener('pointerdown', go);
+			window.removeEventListener('keydown', go);
+		};
+	}, []);
 
 	// switching games resets to the menu
 	useEffect(() => {
@@ -350,16 +386,44 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		}
 	}, [phase, result, isZkLogin, runPlayer, account?.address, save.kind, saveScore]);
 
-	const toggleMute = () => {
+	const toggleSound = () => {
 		const m = !muted;
 		setMuted(m);
 		sfxRef.current.muted = m;
-		try {
-			localStorage.setItem('lofi-muted', m ? '1' : '0');
-		} catch {
-			/* ignore */
-		}
+		store('lofi-muted', m ? '1' : '0');
 	};
+	const toggleMusic = () => {
+		const on = !musicOn;
+		setMusicOn(on);
+		sfxRef.current.unlock();
+		sfxRef.current.musicOn = on;
+		store('lofi-music', on ? '1' : '0');
+	};
+
+	// opening settings mid run pauses the game; a click outside or Escape closes the panel
+	const openSettings = () => {
+		if (!settingsOpen) pause();
+		setSettingsOpen((o) => !o);
+	};
+	const settingsRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!settingsOpen) return;
+		const away = (e: PointerEvent) => {
+			if (!settingsRef.current?.contains(e.target as Node)) setSettingsOpen(false);
+		};
+		const esc = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.stopPropagation();
+				setSettingsOpen(false);
+			}
+		};
+		window.addEventListener('pointerdown', away);
+		window.addEventListener('keydown', esc, true);
+		return () => {
+			window.removeEventListener('pointerdown', away);
+			window.removeEventListener('keydown', esc, true);
+		};
+	}, [settingsOpen]);
 
 	const intro = INTRO[gameId];
 
@@ -400,9 +464,34 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 							❚❚
 						</button>
 					)}
-					<button className="icon-btn" onClick={toggleMute} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
-						{muted ? 'Sound off' : 'Sound on'}
-					</button>
+					<div className="settings" ref={settingsRef}>
+						<button
+							className="icon-btn gear"
+							onClick={openSettings}
+							aria-label="Settings"
+							aria-expanded={settingsOpen}
+							aria-controls="settings-panel"
+						>
+							<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+								<path
+									fill="currentColor"
+									d="M19.14 12.94a7.07 7.07 0 0 0 .06-.94 7.07 7.07 0 0 0-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.36 7.36 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.71 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.4 7.4 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.05.24.25.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7.36 7.36 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"
+								/>
+							</svg>
+						</button>
+						{settingsOpen && (
+							<div className="settings-panel" id="settings-panel" role="group" aria-label="Settings">
+								<button className="toggle-row" role="switch" aria-checked={!muted} onClick={toggleSound}>
+									<span>Sound</span>
+									<span className="switch" />
+								</button>
+								<button className="toggle-row" role="switch" aria-checked={musicOn} onClick={toggleMusic}>
+									<span>Music</span>
+									<span className="switch" />
+								</button>
+							</div>
+						)}
+					</div>
 				</div>
 
 				{phase === 'menu' && (

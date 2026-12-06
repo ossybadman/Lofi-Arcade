@@ -117,7 +117,7 @@ A shared test vector checks that the TypeScript ticket encoding (`shared/ticket.
 api/                 Vercel functions: run tokens, ticket signing, sponsorship, Walrus snapshots
 move/lofi_arcade/    Sui Move package and unit tests
 shared/              Code used by both browser and server (ticket encoding, score limits, snapshot format)
-src/games/           The five canvas games, Lofi sprite and sound effects (no game engine)
+src/games/           The five canvas games, Lofi sprite, sound effects and generated lofi music (no game engine, no audio files)
 src/components/      Game stage, wallet / zkLogin dialog, leaderboard
 scripts/             Key generation, publish and configure
 public/              Lofi art, badge images, logo

@@ -1,14 +1,37 @@
-/** Small synthesized sound effects, so the game ships no audio files. */
+import { Music } from './music';
+
+/** Small synthesized sound effects and background music, so the game ships no audio files. */
 export class Sfx {
 	private ctx: AudioContext | null = null;
 	private master: GainNode | null = null;
+	private music: Music | null = null;
+	private ducked = false;
+	/** Sound effects off. */
 	muted = false;
+	private _musicOn = true;
 
-	constructor(muted = false) {
+	constructor(muted = false, musicOn = true) {
 		this.muted = muted;
+		this._musicOn = musicOn;
+		// stop the music while the page is hidden, and pick it up again on return
+		document.addEventListener('visibilitychange', () => {
+			if (!this.ctx) return;
+			if (document.hidden) void this.ctx.suspend();
+			else void this.ctx.resume();
+		});
 	}
 
-	/** Must be called from a user gesture before sounds can play. */
+	get musicOn() {
+		return this._musicOn;
+	}
+
+	set musicOn(on: boolean) {
+		this._musicOn = on;
+		if (on) this.music?.start();
+		else this.music?.stop();
+	}
+
+	/** Must be called from a user gesture before sounds can play. Starts the music on first call. */
 	unlock() {
 		if (!this.ctx) {
 			const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -17,8 +40,17 @@ export class Sfx {
 			this.master = this.ctx.createGain();
 			this.master.gain.value = 0.35;
 			this.master.connect(this.ctx.destination);
+			this.music = new Music(this.ctx, this.ctx.destination);
+			this.music.duck(this.ducked);
+			if (this._musicOn) this.music.start();
 		}
 		if (this.ctx.state === 'suspended') void this.ctx.resume();
+	}
+
+	/** Muffle the music while paused or on the results screen. */
+	duck(on: boolean) {
+		this.ducked = on;
+		this.music?.duck(on);
 	}
 
 	private tone(freq: number, dur: number, type: OscillatorType = 'sine', vol = 0.5, slideTo?: number, delay = 0) {
