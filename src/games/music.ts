@@ -113,6 +113,10 @@ const GROOVES = {
 } as const;
 const FILL = new Set([12, 13, 14, 15]);
 
+/** Music volume after the compressor, and the normal brightness of the mix. */
+const LEVEL = 1.2;
+const BRIGHT = 4500;
+
 const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
 export class Music {
@@ -136,8 +140,15 @@ export class Music {
 		this.out.gain.value = 0;
 		this.tone = ctx.createBiquadFilter();
 		this.tone.type = 'lowpass';
-		this.tone.frequency.value = 3200;
-		this.tone.connect(this.out).connect(dest);
+		this.tone.frequency.value = BRIGHT;
+		// a gentle compressor evens the mix out, so it can be turned up without the loud hits clipping
+		const comp = ctx.createDynamicsCompressor();
+		comp.threshold.value = -30;
+		comp.knee.value = 12;
+		comp.ratio.value = 4;
+		comp.attack.value = 0.01;
+		comp.release.value = 0.25;
+		this.tone.connect(comp).connect(this.out).connect(dest);
 		this.bus = ctx.createGain();
 		this.bus.connect(this.tone);
 
@@ -186,7 +197,7 @@ export class Music {
 	duck(on: boolean) {
 		const t = this.ctx.currentTime;
 		this.tone.frequency.cancelScheduledValues(t);
-		this.tone.frequency.setTargetAtTime(on ? 700 : 3200, t, 0.25);
+		this.tone.frequency.setTargetAtTime(on ? 700 : BRIGHT, t, 0.25);
 		if (this.playing) this.fade(on ? 0.6 : 1, 0.5);
 	}
 
@@ -195,7 +206,7 @@ export class Music {
 		const t = this.ctx.currentTime;
 		g.cancelScheduledValues(t);
 		g.setValueAtTime(g.value, t);
-		g.linearRampToValueAtTime(to * 0.7, t + secs);
+		g.linearRampToValueAtTime(to * LEVEL, t + secs);
 	}
 
 	private schedule() {
@@ -425,7 +436,7 @@ export class Music {
 		const f = this.ctx.createBiquadFilter();
 		f.type = 'lowpass';
 		f.frequency.setValueAtTime(2200, t);
-		f.frequency.exponentialRampToValueAtTime(700, t + dur);
+		f.frequency.exponentialRampToValueAtTime(900, t + dur);
 		const g = this.env(t, vol, dur, 0.02);
 		f.connect(g).connect(this.bus);
 		notes.forEach((m, i) => {
@@ -456,6 +467,14 @@ export class Music {
 		o.connect(g).connect(this.bus);
 		o.start(t);
 		o.stop(t + dur + 0.05);
+		// a soft upper layer an octave up, so the bass line still comes through small phone speakers
+		const up = this.ctx.createOscillator();
+		up.type = 'triangle';
+		up.frequency.value = hz(m + 12);
+		const ug = this.env(t, vol * 0.3, dur * 0.8, attack);
+		up.connect(ug).connect(this.bus);
+		up.start(t);
+		up.stop(t + dur + 0.05);
 	}
 
 	private lead(m: number, t: number, dur: number) {
@@ -531,7 +550,7 @@ export class Music {
 		f.frequency.value = 2500;
 		f.Q.value = 0.6;
 		const g = this.ctx.createGain();
-		g.gain.value = 0.5;
+		g.gain.value = 0.35 / LEVEL; // same crackle level as before the music was turned up
 		src.connect(f).connect(g).connect(this.out);
 		src.start();
 		this.crackle = src;
