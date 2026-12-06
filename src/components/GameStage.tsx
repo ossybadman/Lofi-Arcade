@@ -227,17 +227,19 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		preloadArt();
 		let raf = 0;
 		let last = performance.now();
+		let avg = 1 / 60;
 		const frame = (now: number) => {
-			// a slow phone may only manage 20 to 30 frames a second: run the game in small fixed steps to catch up,
-			// so it keeps real speed instead of slowing down (a long stall, like a background tab, is dropped)
-			const dt = Math.min(0.1, (now - last) / 1000);
+			// Phone frame times jitter by a millisecond or two, which shows as stutter. Steady frames use a
+			// running average; a genuinely slow frame keeps its real length, so the game keeps real speed.
+			// A long stall (background tab, big hitch) is capped so nothing jumps far.
+			const raw = Math.min(0.05, (now - last) / 1000);
 			last = now;
+			avg += (raw - avg) * 0.1;
+			const dt = Math.abs(raw - avg) < avg * 0.3 ? avg : raw;
 			const g = gamesRef.current![gameId];
-			for (let left = dt; left > 1e-4 && (g.state === 'play' || g.state === 'ending'); ) {
-				const step = Math.min(left, 1 / 60);
-				g.update(step);
-				left -= step;
-			}
+			// split into equal steps of at most about 1/60 s, never a tiny leftover step
+			const n = Math.max(1, Math.round(dt * 60));
+			for (let i = 0; i < n && (g.state === 'play' || g.state === 'ending'); i++) g.update(dt / n);
 			g.draw(ctx, now / 1000, g.state === 'paused' ? 0 : dt);
 			raf = requestAnimationFrame(frame);
 		};
