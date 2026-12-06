@@ -94,7 +94,8 @@ export class SnowballStack implements Game {
 	}
 
 	start() {
-		this.reset();
+		// the menu shows a freshly built world that never updates while idle: play that one instead of rolling a new one
+		if (this.state !== 'idle') this.reset();
 		this.state = 'play';
 	}
 

@@ -465,7 +465,7 @@ export class SlipperySlope implements Game {
 			stats: [
 				{ label: 'Puzzles', value: String(this.solved) },
 				{ label: 'At par', value: String(this.parHits) },
-				{ label: 'Coins', value: String(this.coinsGot) },
+				{ label: 'Sui coins', value: String(this.coinsGot) },
 				{ label: 'Reached', value: `Puzzle ${this.level + 1}` },
 			],
 		});

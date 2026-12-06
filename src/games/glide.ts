@@ -1,5 +1,6 @@
 import { COLORS, clamp, drawLofi, drawTexts, ell, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
 import { H, W, type Game, type GameHost, type GameState } from './types';
+import { drawSuiCoin } from './sui-coin';
 
 interface Spike {
 	type: 'spike';
@@ -96,7 +97,8 @@ export class BlizzardGlide implements Game {
 	}
 
 	start() {
-		this.reset();
+		// the menu shows a freshly built world that never updates while idle: play that one instead of rolling a new one
+		if (this.state !== 'idle') this.reset();
 		this.state = 'play';
 	}
 
@@ -201,7 +203,7 @@ export class BlizzardGlide implements Game {
 				if (!it.got && Math.hypot(sx - LX, it.y - this.y) < 22) {
 					it.got = true;
 					this.flakes++;
-					this.text('+10', sx, it.y - 18, COLORS.gold, 15);
+					this.text('+10', sx, it.y - 18, COLORS.lofi, 15);
 					this.host.sfx.flake();
 				}
 			} else if (this.hitsSpike(it)) {
@@ -250,7 +252,7 @@ export class BlizzardGlide implements Game {
 			headline: 'Lofi hit the ice',
 			stats: [
 				{ label: 'Distance', value: `${this.metres()} m` },
-				{ label: 'Flakes', value: String(this.flakes) },
+				{ label: 'Sui coins', value: String(this.flakes) },
 				{ label: 'Time', value: `${this.t.toFixed(1)} s` },
 			],
 		});
@@ -348,27 +350,8 @@ export class BlizzardGlide implements Game {
 				c.lineTo(sx - 1, (base + tip) / 2);
 				c.stroke();
 			} else if (!it.got) {
-				c.save();
-				c.translate(sx, it.y);
-				c.rotate(t * 2);
-				c.lineCap = 'round';
-				c.fillStyle = 'rgba(255,207,92,.25)';
-				ell(c, 0, 0, 15, 15);
-				for (const [col, lw] of [
-					['#9a6a0c', 5],
-					[COLORS.gold, 3],
-				] as const) {
-					c.strokeStyle = col;
-					c.lineWidth = lw;
-					c.beginPath();
-					for (let i = 0; i < 3; i++) {
-						const a = (i * Math.PI) / 3;
-						c.moveTo(Math.cos(a) * 10, Math.sin(a) * 10);
-						c.lineTo(-Math.cos(a) * 10, -Math.sin(a) * 10);
-					}
-					c.stroke();
-				}
-				c.restore();
+				// the same Sui ice coin as Avalanche Run and Slippery Slope
+				drawSuiCoin(c, sx, it.y + Math.sin(t * 4 + it.x) * 1.2, 12, t, it.x);
 			}
 		}
 
