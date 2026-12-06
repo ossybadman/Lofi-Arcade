@@ -133,7 +133,8 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 			const ch = Math.max(1, canvas.clientHeight);
 			// ZOOM below 1 draws everything a little smaller and shows more of the world around it
 			const scale = Math.min(cw / W, ch / H) * ZOOM;
-			const dpr = Math.min(2, window.devicePixelRatio || 1);
+			// phones have dense screens but weak GPUs: 1.5x pixels look just as sharp in motion and cost about half of 2x
+			const dpr = Math.min(TOUCH ? 1.5 : 2, window.devicePixelRatio || 1);
 			canvas.width = Math.round(cw * dpr);
 			canvas.height = Math.round(ch * dpr);
 			ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
@@ -143,7 +144,21 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		fit();
 		const ro = new ResizeObserver(fit);
 		ro.observe(canvas);
-		return () => ro.disconnect();
+		// iOS shows its glass magnifier on a long press (Glide and Hop are hold games) and zooms on double tap.
+		// Cancelling the raw touch events stops both; pointer events still fire, so the games still get input.
+		const block = (e: Event) => e.preventDefault();
+		const opts = { passive: false } as const;
+		canvas.addEventListener('touchstart', block, opts);
+		canvas.addEventListener('touchmove', block, opts);
+		canvas.addEventListener('touchend', block, opts);
+		canvas.addEventListener('contextmenu', block);
+		return () => {
+			ro.disconnect();
+			canvas.removeEventListener('touchstart', block);
+			canvas.removeEventListener('touchmove', block);
+			canvas.removeEventListener('touchend', block);
+			canvas.removeEventListener('contextmenu', block);
+		};
 	}, []);
 
 	useEffect(() => onPhaseChange(phase), [phase, onPhaseChange]);
@@ -213,10 +228,16 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		let raf = 0;
 		let last = performance.now();
 		const frame = (now: number) => {
-			const dt = Math.min(0.033, (now - last) / 1000);
+			// a slow phone may only manage 20 to 30 frames a second: run the game in small fixed steps to catch up,
+			// so it keeps real speed instead of slowing down (a long stall, like a background tab, is dropped)
+			const dt = Math.min(0.1, (now - last) / 1000);
 			last = now;
 			const g = gamesRef.current![gameId];
-			if (g.state === 'play' || g.state === 'ending') g.update(dt);
+			for (let left = dt; left > 1e-4 && (g.state === 'play' || g.state === 'ending'); ) {
+				const step = Math.min(left, 1 / 60);
+				g.update(step);
+				left -= step;
+			}
 			g.draw(ctx, now / 1000, g.state === 'paused' ? 0 : dt);
 			raf = requestAnimationFrame(frame);
 		};

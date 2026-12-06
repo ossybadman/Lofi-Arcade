@@ -336,9 +336,8 @@ export class SnowballStack implements Game {
 		}
 		c.globalAlpha = 1;
 
-		// aurora
+		// aurora (plain blending: the additive 'lighter' mode was a heavy full width pass on phone GPUs)
 		c.save();
-		c.globalCompositeOperation = 'lighter';
 		for (let k = 0; k < 2; k++) {
 			const baseY = 90 + k * 40 - cam * 0.15;
 			const ag = c.createLinearGradient(0, baseY - 50, 0, baseY + 40);

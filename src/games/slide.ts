@@ -29,6 +29,11 @@ const GR = 9;
 const CELL = 44;
 const GX = (W - GC * CELL) / 2;
 const GY = 104;
+// board frame bounds, used for the cached board image
+const BX = GX - 8;
+const BY = GY - 8;
+const BW = GC * CELL + 16;
+const BH = GR * CELL + 16;
 const DIRS: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
 /**
@@ -210,6 +215,10 @@ export class SlipperySlope implements Game {
 	/** true while the budget is close to what this puzzle still needs; flashT pulses the counter */
 	private low = false;
 	private flashT = 0;
+	private board: HTMLCanvasElement | null = null;
+	private boardP: Puzzle | null = null;
+	private boardTheme = -1;
+	private boardScale = 0;
 
 	constructor(private host: GameHost) {
 		this.reset();
@@ -559,6 +568,48 @@ export class SlipperySlope implements Game {
 	}
 
 	/** A chevron pointing dir, centred on (cx, cy). */
+	private renderBoard(scale: number, tileA: string, tileB: string, frame: string) {
+		const cv = document.createElement('canvas');
+		cv.width = Math.ceil(BW * scale);
+		cv.height = Math.ceil(BH * scale);
+		const c = cv.getContext('2d')!;
+		c.scale(scale, scale);
+		c.translate(-BX, -BY);
+		c.fillStyle = frame;
+		rrect(c, BX, BY, BW, BH, 14);
+		c.fill();
+		for (let y = 0; y < GR; y++) {
+			for (let x = 0; x < GC; x++) {
+				const px = GX + x * CELL;
+				const py = GY + y * CELL;
+				c.fillStyle = (x + y) % 2 ? tileB : tileA;
+				c.fillRect(px, py, CELL, CELL);
+				c.strokeStyle = 'rgba(255,255,255,.7)';
+				c.lineWidth = 1.5;
+				c.beginPath();
+				c.moveTo(px + 8, py + 12);
+				c.lineTo(px + 18, py + 8);
+				c.stroke();
+				if (this.p.grid[y][x] === 'rock') {
+					const cx = px + CELL / 2;
+					const cy = py + CELL / 2 + 3;
+					c.fillStyle = 'rgba(20,40,70,.25)';
+					ell(c, cx + 2, py + CELL - 8, 17, 5);
+					c.fillStyle = '#7f8ba0';
+					ell(c, cx, cy, 18, 15);
+					c.strokeStyle = COLORS.outline;
+					c.lineWidth = 2;
+					c.beginPath();
+					c.ellipse(cx, cy, 18, 15, 0, 0, Math.PI * 2);
+					c.stroke();
+					c.fillStyle = '#ffffff';
+					ell(c, cx - 2, cy - 11, 12, 5);
+				}
+			}
+		}
+		return cv;
+	}
+
 	private chevron(c: CanvasRenderingContext2D, cx: number, cy: number, dir: Dir, size: number) {
 		const a = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[dir];
 		c.save();
@@ -584,38 +635,20 @@ export class SlipperySlope implements Game {
 		c.translate(ox, oy);
 
 		const coinsLeft = this.p.coins.length - [...this.p.coins.keys()].filter((i) => this.mask & (1 << i)).length;
-		c.fillStyle = frame;
-		rrect(c, GX - 8, GY - 8, GC * CELL + 16, GR * CELL + 16, 14);
-		c.fill();
+		// the frame, tiles and rocks only change per puzzle, so they are drawn once into a cached canvas
+		const scale = Math.abs(c.getTransform().a) || 1;
+		const theme = Math.floor(this.level / 10) % THEMES.length;
+		if (!this.board || this.boardP !== this.p || this.boardTheme !== theme || this.boardScale !== scale) {
+			this.board = this.renderBoard(scale, tileA, tileB, frame);
+			this.boardP = this.p;
+			this.boardTheme = theme;
+			this.boardScale = scale;
+		}
+		c.drawImage(this.board, BX, BY, BW, BH);
 		for (let y = 0; y < GR; y++) {
 			for (let x = 0; x < GC; x++) {
-				const px = GX + x * CELL;
-				const py = GY + y * CELL;
-				const cell = this.p.grid[y][x];
-				c.fillStyle = (x + y) % 2 ? tileB : tileA;
-				c.fillRect(px, py, CELL, CELL);
-				c.strokeStyle = 'rgba(255,255,255,.7)';
-				c.lineWidth = 1.5;
-				c.beginPath();
-				c.moveTo(px + 8, py + 12);
-				c.lineTo(px + 18, py + 8);
-				c.stroke();
-				if (cell === 'rock') {
-					const cx = px + CELL / 2;
-					const cy = py + CELL / 2 + 3;
-					c.fillStyle = 'rgba(20,40,70,.25)';
-					ell(c, cx + 2, py + CELL - 8, 17, 5);
-					c.fillStyle = '#7f8ba0';
-					ell(c, cx, cy, 18, 15);
-					c.strokeStyle = COLORS.outline;
-					c.lineWidth = 2;
-					c.beginPath();
-					c.ellipse(cx, cy, 18, 15, 0, 0, Math.PI * 2);
-					c.stroke();
-					c.fillStyle = '#ffffff';
-					ell(c, cx - 2, cy - 11, 12, 5);
-				} else if (cell === 'exit') {
-					this.drawCave(c, px + CELL / 2, py + CELL / 2 + 4, coinsLeft === 0, t, coinsLeft);
+				if (this.p.grid[y][x] === 'exit') {
+					this.drawCave(c, GX + x * CELL + CELL / 2, GY + y * CELL + CELL / 2 + 4, coinsLeft === 0, t, coinsLeft);
 				}
 			}
 		}
