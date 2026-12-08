@@ -4,7 +4,7 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Ed25519PublicKey } from '@mysten/sui/keypairs/ed25519';
 import { fromBase64, toHex } from '@mysten/sui/utils';
 import { applyEvents } from '../shared/build-snapshot.js';
-import { maxPlausibleScore } from '../shared/games.js';
+import { GAME_KEYS, maxPlausibleScore } from '../shared/games.js';
 import { emptySnapshot } from '../shared/snapshot.js';
 import { ticketMessage } from '../shared/ticket.js';
 import { issueRunToken, verifyRunToken } from '../api/_lib/token.js';
@@ -37,6 +37,12 @@ test('run tokens verify and reject tampering', () => {
 	const forged = Buffer.from(JSON.stringify({ ...claims, t: 0 })).toString('base64url');
 	assert.equal(verifyRunToken('secret', `${forged}.${sig}`), null);
 	assert.equal(verifyRunToken('secret', body), null);
+});
+
+test('run tokens verify for every game', () => {
+	for (const game of GAME_KEYS) {
+		assert.equal(verifyRunToken('secret', issueRunToken('secret', game, PLAYER, 1000))?.g, game);
+	}
 });
 
 test('plausibility caps scale with time', () => {

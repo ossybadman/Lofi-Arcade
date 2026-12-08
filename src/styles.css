@@ -243,36 +243,25 @@ kbd {
 .seg button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 5px 10px; border-radius: 8px; font-weight: 700; font-size: 13px; }
 .seg button[aria-selected='true'] { background: var(--night-3); color: var(--snow); }
 
-.counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
-.counters div { display: flex; flex-direction: column; background: var(--night); border-radius: 12px; padding: 10px; }
-.counters .num { font-family: var(--display); font-weight: 800; font-size: 24px; font-variant-numeric: tabular-nums; color: var(--snow); }
-.counters .lbl { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.leaderboard .seg { margin-top: 12px; }
+.lb-meta { font-size: 13px; color: var(--muted); }
+.lb-note { margin: 12px 0 0; font-size: 14px; }
+.lb-foot { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
+.lb-foot a { color: var(--muted); }
 
-.lb-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.lb-rows { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; }
 .lb-rows li {
-	display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px;
-	padding: 7px 10px; border-radius: 10px; background: rgba(12, 26, 51, 0.55);
+	display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+	padding: 8px 4px; border-bottom: 1px solid var(--line);
 }
+.lb-rows li:last-child { border-bottom: 0; }
 .lb-rows li:nth-child(-n + 3) .rank { color: var(--gold); }
-.lb-rows li.me { box-shadow: inset 0 0 0 1px var(--lofi); }
+.lb-rows li.me .who, .lb-rows li.me .pts { color: var(--lofi); }
 .lb-rows .rank { font-family: var(--display); font-weight: 800; text-align: center; color: var(--muted); }
 .lb-rows .who { color: var(--snow); text-decoration: none; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
 .lb-rows .pts { font-weight: 800; font-variant-numeric: tabular-nums; }
-.lb-empty { margin: 4px 0 0; }
-.lb-you {
-	margin: 10px 0 0; padding: 7px 10px; border-radius: 10px; font-size: 14px; color: var(--ice);
-	background: rgba(12, 26, 51, 0.55); box-shadow: inset 0 0 0 1px var(--line);
-}
-.activity { margin: 14px 0 0; }
-.activity .bars { display: flex; align-items: flex-end; gap: 3px; height: 40px; }
-.activity .bars span { flex: 1; border-radius: 3px 3px 0 0; background: var(--lofi); }
-.activity .bars span.zero { background: var(--line); }
-.activity figcaption { margin-top: 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-.provenance .net { text-transform: uppercase; letter-spacing: 0.06em; color: var(--gold); }
 /* below this width the centered game HUD runs into the pill */
 @media (max-width: 1200px) { .net-pill { display: none; } }
-.provenance { margin-top: 14px; font-size: 13px; color: var(--muted); }
-.provenance p { margin: 4px 0; }
 
 /* ---------- connect dialog ---------- */
 .connect-dialog {

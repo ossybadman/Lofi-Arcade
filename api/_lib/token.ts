@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { GameKey } from '../../shared/games.js';
+import { GAME_KEYS, type GameKey } from '../../shared/games.js';
 
 /** A run token proves when a run started and who played it. It is signed, not stored. */
 export interface RunClaims {
@@ -35,7 +35,7 @@ export function verifyRunToken(secret: string, token: string): RunClaims | null 
 	if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
 	try {
 		const claims = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as RunClaims;
-		if ((claims.g !== 'runner' && claims.g !== 'stack') || typeof claims.p !== 'string' || typeof claims.t !== 'number' || !/^\d+$/.test(claims.n)) return null;
+		if (!GAME_KEYS.includes(claims.g) || typeof claims.p !== 'string' || typeof claims.t !== 'number' || !/^\d+$/.test(claims.n)) return null;
 		return claims;
 	} catch {
 		return null;
