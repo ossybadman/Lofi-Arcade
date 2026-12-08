@@ -137,11 +137,11 @@ fun init(otw: ARCADE, ctx: &mut TxContext) {
         operator: ctx.sender(),
         games: vector[empty, empty, empty, empty, empty],
         badge_tiers: vector[
-            vector[500, 1500, 3000], // Avalanche Run
-            vector[10, 25, 50], // Snowball Stack
-            vector[15, 40, 80], // Iceberg Hop
-            vector[15, 35, 60], // Slippery Slope
-            vector[300, 700, 1200], // Blizzard Glide
+            vector[5000, 15000, 40000], // Avalanche Run
+            vector[30, 75, 150], // Snowball Stack
+            vector[100, 250, 500], // Iceberg Hop
+            vector[100, 250, 500], // Slippery Slope
+            vector[1000, 2500, 5000], // Blizzard Glide
         ],
         bests: table::new(ctx),
         badges_claimed: table::new(ctx),

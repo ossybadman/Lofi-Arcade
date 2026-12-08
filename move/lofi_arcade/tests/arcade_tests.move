@@ -62,9 +62,9 @@ fun mints_each_badge_once() {
     sc.next_tx(ALICE);
     {
         let mut a = sc.take_shared<Arcade>();
-        // Stack tiers are 10 / 25 / 50: a 30 earns bronze and silver.
-        arcade::record_for_testing(&mut a, ALICE, 1, 30, sc.ctx());
-        arcade::record_for_testing(&mut a, ALICE, 1, 40, sc.ctx());
+        // Stack tiers are 30 / 75 / 150: an 80 earns bronze and silver.
+        arcade::record_for_testing(&mut a, ALICE, 1, 80, sc.ctx());
+        arcade::record_for_testing(&mut a, ALICE, 1, 100, sc.ctx());
         assert!(a.has_badge(ALICE, 1, 0));
         assert!(a.has_badge(ALICE, 1, 1));
         assert!(!a.has_badge(ALICE, 1, 2));
@@ -131,10 +131,10 @@ fun new_games_have_counters_and_badges() {
     sc.next_tx(ALICE);
     {
         let mut a = sc.take_shared<Arcade>();
-        // Iceberg Hop tiers are 15 / 40 / 80
-        arcade::record_for_testing(&mut a, ALICE, 2, 45, sc.ctx());
-        // Blizzard Glide tiers are 300 / 700 / 1200
-        arcade::record_for_testing(&mut a, ALICE, 4, 1300, sc.ctx());
+        // Iceberg Hop tiers are 100 / 250 / 500
+        arcade::record_for_testing(&mut a, ALICE, 2, 300, sc.ctx());
+        // Blizzard Glide tiers are 1000 / 2500 / 5000
+        arcade::record_for_testing(&mut a, ALICE, 4, 5200, sc.ctx());
         assert!(a.plays(2) == 1);
         assert!(a.plays(3) == 0);
         assert!(a.plays(4) == 1);

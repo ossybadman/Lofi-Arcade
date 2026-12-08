@@ -63,11 +63,11 @@ Badge thresholds (bronze / silver / gold):
 
 | Game | Id | Thresholds |
 | --- | --- | --- |
-| Avalanche Run | 0 | 500 / 1,500 / 3,000 |
-| Snowball Stack | 1 | 10 / 25 / 50 |
-| Iceberg Hop | 2 | 15 / 40 / 80 |
-| Slippery Slope | 3 | 15 / 35 / 60 |
-| Blizzard Glide | 4 | 300 / 700 / 1,200 |
+| Avalanche Run | 0 | 5,000 / 15,000 / 40,000 |
+| Snowball Stack | 1 | 30 / 75 / 150 |
+| Iceberg Hop | 2 | 100 / 250 / 500 |
+| Slippery Slope | 3 | 100 / 250 / 500 |
+| Blizzard Glide | 4 | 1,000 / 2,500 / 5,000 |
 
 **Deployed (testnet):** Package [`0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380`](https://suiscan.xyz/testnet/object/0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380) (original) · Latest [`0x81e8d97cd4543c52b0d1ea7353ea8e19656f7dcf20047f86574bd41c7b60102b`](https://suiscan.xyz/testnet/object/0x81e8d97cd4543c52b0d1ea7353ea8e19656f7dcf20047f86574bd41c7b60102b) · Arcade [`0x099e88db847ac323b8871666691b4233676e9a599b7de2a87e7e006066d592f9`](https://suiscan.xyz/testnet/object/0x099e88db847ac323b8871666691b4233676e9a599b7de2a87e7e006066d592f9)
 

@@ -38,7 +38,7 @@ const DIRS: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [
 
 /**
  * Points: solving a puzzle, matching par, and each coin, all times the puzzle's multiplier,
- * plus a bonus for a streak of par solves in a row. Badge tiers are 15 / 35 / 60.
+ * plus a bonus for a streak of par solves in a row. Badge tiers are 100 / 250 / 500.
  */
 const SOLVE_PTS = 3;
 const PAR_PTS = 2;
