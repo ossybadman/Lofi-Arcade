@@ -2,6 +2,8 @@ export type Network = 'testnet' | 'mainnet';
 
 export const NETWORK: Network = import.meta.env.VITE_SUI_NETWORK === 'mainnet' ? 'mainnet' : 'testnet';
 export const PACKAGE_ID = import.meta.env.VITE_PACKAGE_ID ?? '';
+/** The first published package. It stays fixed across upgrades. */
+export const ORIGINAL_PACKAGE_ID = import.meta.env.VITE_ORIGINAL_PACKAGE_ID ?? '';
 export const ARCADE_ID = import.meta.env.VITE_ARCADE_ID ?? '';
 export const ENOKI_API_KEY = import.meta.env.VITE_ENOKI_API_KEY ?? '';
 export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';

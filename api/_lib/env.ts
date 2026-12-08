@@ -6,7 +6,10 @@ export function env() {
 	return {
 		network,
 		grpcUrl: network === 'mainnet' ? 'https://fullnode.mainnet.sui.io:443' : 'https://fullnode.testnet.sui.io:443',
+		/** The latest package version: Move calls go here. Changes with every upgrade. */
 		packageId: process.env.PACKAGE_ID ?? process.env.VITE_PACKAGE_ID ?? '',
+		/** The first published package: event and object types keep this id across upgrades. */
+		originalPackageId: process.env.ORIGINAL_PACKAGE_ID || process.env.PACKAGE_ID || process.env.VITE_PACKAGE_ID || '',
 		arcadeId: process.env.ARCADE_ID ?? process.env.VITE_ARCADE_ID ?? '',
 		/** suiprivkey… ed25519 key. Signs score tickets and publishes leaderboard snapshots. */
 		signerSecret: process.env.ARCADE_SIGNER_SECRET ?? '',

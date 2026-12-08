@@ -11,7 +11,6 @@ module lofi_arcade::arcade;
 use std::string::String;
 use sui::bcs;
 use sui::clock::Clock;
-use sui::display;
 use sui::ed25519;
 use sui::event;
 use sui::package;
@@ -123,27 +122,11 @@ public struct LeaderboardUpdated has copy, drop {
 // === Init ===
 
 fun init(otw: ARCADE, ctx: &mut TxContext) {
+    // The Publisher proves ownership of the Badge type. The badge Display is created from it right
+    // after publishing (scripts/publish.ts), because Display V2 lives in the shared DisplayRegistry,
+    // which `init` cannot reach.
     let publisher = package::claim(otw, ctx);
-    let mut badge_display = display::new_with_fields<Badge>(
-        &publisher,
-        vector[
-            b"name".to_string(),
-            b"description".to_string(),
-            b"image_url".to_string(),
-            b"project_url".to_string(),
-        ],
-        vector[
-            b"{name}".to_string(),
-            b"Earned with a score of {score} in the Lofi Snow Arcade.".to_string(),
-            b"{image_url}".to_string(),
-            b"https://lofitheyeti.com".to_string(),
-        ],
-        ctx,
-    );
-    badge_display.update_version();
-
     transfer::public_transfer(publisher, ctx.sender());
-    transfer::public_transfer(badge_display, ctx.sender());
     transfer::public_transfer(AdminCap { id: object::new(ctx) }, ctx.sender());
 
     let empty = GameStats { plays: 0, players: 0, top_score: 0, top_player: @0x0 };

@@ -69,7 +69,7 @@ Badge thresholds (bronze / silver / gold):
 | Slippery Slope | 3 | 15 / 35 / 60 |
 | Blizzard Glide | 4 | 300 / 700 / 1,200 |
 
-**Deployed (testnet):** Package ID `TBD` · Arcade `TBD`
+**Deployed (testnet):** Package [`0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380`](https://suiscan.xyz/testnet/object/0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380) (original) · Latest [`0x81e8d97cd4543c52b0d1ea7353ea8e19656f7dcf20047f86574bd41c7b60102b`](https://suiscan.xyz/testnet/object/0x81e8d97cd4543c52b0d1ea7353ea8e19656f7dcf20047f86574bd41c7b60102b) · Arcade [`0x099e88db847ac323b8871666691b4233676e9a599b7de2a87e7e006066d592f9`](https://suiscan.xyz/testnet/object/0x099e88db847ac323b8871666691b4233676e9a599b7de2a87e7e006066d592f9)
 
 ## Run it locally
 
@@ -86,7 +86,17 @@ sui move test --path move/lofi_arcade
 npx tsx scripts/publish.ts --site https://your-site.vercel.app
 ```
 
-`publish.ts` writes `PACKAGE_ID`, `ARCADE_ID` and `ADMIN_CAP_ID` to `.env.local`, sets the ticket signer key on chain, and sets the badge image URL.
+`publish.ts` writes `PACKAGE_ID`, `ORIGINAL_PACKAGE_ID`, `UPGRADE_CAP_ID`, `ARCADE_ID` and `ADMIN_CAP_ID` to `.env.local`, sets the ticket signer key on chain, sets the badge image URL, and creates the badge Display.
+
+### Upgrading the contract
+
+The package is upgradeable (compatible policy). After changing the Move code:
+
+```bash
+npx tsx scripts/upgrade.ts             # add --migrate if you bumped VERSION
+```
+
+`upgrade.ts` publishes the new version with the `UpgradeCap` and writes the new `PACKAGE_ID` to `.env.local`. Move calls go to the latest package. Event and object types keep `ORIGINAL_PACKAGE_ID`, so the leaderboard snapshot keeps reading every past score. Update `PACKAGE_ID` and `VITE_PACKAGE_ID` in Vercel and redeploy.
 
 ### zkLogin and gas sponsorship
 

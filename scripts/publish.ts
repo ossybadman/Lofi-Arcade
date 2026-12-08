@@ -2,7 +2,8 @@
  * Builds and publishes the Move package with the arcade signer key, then configures it:
  *   - set_signer: the signer's public key verifies score tickets
  *   - set_asset_base_url: badge images are served from SITE_URL/badges/
- * Writes PACKAGE_ID, ARCADE_ID, ADMIN_CAP_ID (and the VITE_ copies) to .env.local.
+ * Writes PACKAGE_ID, ORIGINAL_PACKAGE_ID, UPGRADE_CAP_ID, ARCADE_ID, ADMIN_CAP_ID (and the VITE_ copies)
+ * to .env.local. Later versions go out with scripts/upgrade.ts.
  *
  * Needs the Sui CLI on PATH (for `sui move build`) and testnet SUI on the signer address.
  *   npx tsx scripts/publish.ts --site https://your-site.vercel.app
@@ -47,20 +48,27 @@ await client.waitForTransaction({ digest });
 let packageId = '';
 let arcadeId = '';
 let adminCapId = '';
+let publisherId = '';
+let upgradeCapId = '';
 for (const o of effects.changedObjects) {
 	if (o.outputState === 'PackageWrite') packageId = o.objectId;
 	if (o.idOperation !== 'Created') continue;
 	const type = objectTypes[o.objectId] ?? '';
 	if (type.endsWith('::arcade::Arcade')) arcadeId = o.objectId;
 	if (type.endsWith('::arcade::AdminCap')) adminCapId = o.objectId;
+	if (type.endsWith('::package::Publisher')) publisherId = o.objectId;
+	if (type.endsWith('::package::UpgradeCap')) upgradeCapId = o.objectId;
 }
 if (!packageId || !arcadeId || !adminCapId) throw new Error(`Could not find the new objects in ${digest}`);
 console.log(`Package  ${packageId}\nArcade   ${arcadeId}\nAdminCap ${adminCapId}`);
 updateEnvFile({
 	PACKAGE_ID: packageId,
+	ORIGINAL_PACKAGE_ID: packageId,
+	UPGRADE_CAP_ID: upgradeCapId,
 	ARCADE_ID: arcadeId,
 	ADMIN_CAP_ID: adminCapId,
 	VITE_PACKAGE_ID: packageId,
+	VITE_ORIGINAL_PACKAGE_ID: packageId,
 	VITE_ARCADE_ID: arcadeId,
 	...(site ? { SITE_URL: site } : {}),
 });
@@ -79,3 +87,34 @@ if (site) {
 const res2 = await client.signAndExecuteTransaction({ transaction: setup, signer });
 if (res2.FailedTransaction) throw new Error(`Configure failed: ${res2.FailedTransaction.status.error?.message}`);
 console.log(`Configured the arcade (${res2.Transaction.digest}). Values saved to .env.local.`);
+
+// Badge NFT display (Display V2). It lives in the shared DisplayRegistry at 0xd, which the contract's
+// init cannot reach, so it is created here with the Publisher. A separate transaction, so a display
+// problem never blocks the arcade itself.
+if (publisherId) {
+	const badge = `${packageId}::arcade::Badge`;
+	const fields: [string, string][] = [
+		['name', '{name}'],
+		['description', 'Earned with a score of {score} in the Lofi Snow Arcade.'],
+		['image_url', '{image_url}'],
+		['project_url', 'https://lofitheyeti.com'],
+	];
+	const dtx = new Transaction();
+	const [display, cap] = dtx.moveCall({
+		target: '0x2::display_registry::new_with_publisher',
+		typeArguments: [badge],
+		arguments: [dtx.object('0xd'), dtx.object(publisherId)],
+	});
+	for (const [k, v] of fields) {
+		dtx.moveCall({
+			target: '0x2::display_registry::set',
+			typeArguments: [badge],
+			arguments: [display, cap, dtx.pure.string(k), dtx.pure.string(v)],
+		});
+	}
+	dtx.moveCall({ target: '0x2::display_registry::share', typeArguments: [badge], arguments: [display] });
+	dtx.transferObjects([cap], sender);
+	const res3 = await client.signAndExecuteTransaction({ transaction: dtx, signer });
+	if (res3.FailedTransaction) console.log(`Badge display failed: ${res3.FailedTransaction.status.error?.message}`);
+	else console.log(`Created the badge display (${res3.Transaction.digest}).`);
+} else console.log('No Publisher found, so the badge display was not created.');

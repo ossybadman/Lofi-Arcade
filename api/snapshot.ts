@@ -40,7 +40,8 @@ async function handle(request: Request) {
 	base ??= emptySnapshot(e.network, e.packageId, e.arcadeId);
 
 	const client = suiClient();
-	const eventType = `${e.packageId}::arcade::ScoreSubmitted`;
+	// event types always carry the original package id, even after upgrades
+	const eventType = `${e.originalPackageId}::arcade::ScoreSubmitted`;
 	const events: ScoreEvent[] = [];
 	let cursor = base.cursor;
 	for (let i = 0; i < MAX_PAGES; i++) {
