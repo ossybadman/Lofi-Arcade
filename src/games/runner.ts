@@ -75,6 +75,11 @@ const airTimeFor = (speed: number) => AIR_TIME * clamp(speed / JUMP_REF_SPEED, 0
 /** Width of the spawn band in the original 360 wide game. Spawns scale with view width to keep the same density. */
 const BASE_SPAN = W - 52;
 
+/** Soft shaded hollows on the slope, tiled every W across and scrolling with it. */
+const HOLLOWS = Array.from({ length: 6 }, () => ({ x: rand(0, W), y: rand(0, H + 300), w: rand(70, 140) }));
+/** Faint downhill streaks in the snow; they stretch as the run speeds up. */
+const STREAKS = Array.from({ length: 10 }, () => ({ x: rand(0, W), y: rand(0, H + 200), len: rand(0.7, 1) }));
+
 /** Background bumps, tiled every W across the slope. */
 const bumps = Array.from({ length: 18 }, () => ({ x: rand(0, W), y: rand(0, H + 80), w: rand(14, 34) }));
 
@@ -122,6 +127,9 @@ export class AvalancheRun implements Game {
 	private crouch = 0.25;
 	private reach = 0;
 	private lastRamp = -999;
+	/** The slope's snow grain texture, and the canvas it was made for. */
+	private grain: CanvasPattern | null = null;
+	private grainFor: CanvasRenderingContext2D | null = null;
 
 	constructor(private host: GameHost) {
 		this.reset();
@@ -386,7 +394,7 @@ export class AvalancheRun implements Game {
 				this.jumps++;
 				this.squash = 1;
 				this.text(`+${POINTS_JUMP} Big air!`, this.px, this.py - 90, COLORS.lofi);
-				this.burst(this.px, this.py, '#ffffff', 14, 140);
+				this.burst(this.px, this.py, '#ffffff', 10, 80);
 				sfx.land();
 			}
 		}
@@ -424,10 +432,10 @@ export class AvalancheRun implements Game {
 			this.parts.push({
 				x: this.px - Math.sign(this.vx) * 20,
 				y: this.py,
-				vx: -this.vx * 0.3 + rand(-30, 30),
-				vy: rand(-90, -30),
-				life: 0.45,
-				max: 0.45,
+				vx: -this.vx * 0.15 + rand(-15, 15),
+				vy: rand(-45, -15),
+				life: 0.6,
+				max: 0.6,
 				color: '#ffffff',
 				r: 3,
 			});
@@ -694,6 +702,7 @@ export class AvalancheRun implements Game {
 		c.fillStyle = g;
 		c.fillRect(-10, -10, vw + 20, vh + 20);
 		const shift = mod(vw / 2 - this.camX, W);
+		this.drawHollows(c, shift);
 		for (let ox = shift - W; ox < vw + W; ox += W) {
 			// every other bump becomes a drift; all of them reads as clutter
 			for (let i = 0; i < bumps.length; i += 2) {
@@ -702,12 +711,17 @@ export class AvalancheRun implements Game {
 				drawDrift(c, ox + b.x, y, b.w);
 			}
 		}
+		this.drawSlope(c, shift);
 
 		// world layer: everything that lives on the slope
 		c.save();
 		c.translate(vw / 2 - this.camX, 0);
 		if (this.trail.length > 1) {
-			c.strokeStyle = 'rgba(120,160,210,.45)';
+			// the tracks follow Lofi's path and fade out further back up the slope
+			const tg = c.createLinearGradient(0, this.py - 280, 0, this.py);
+			tg.addColorStop(0, 'rgba(120,160,210,0)');
+			tg.addColorStop(1, 'rgba(120,160,210,.45)');
+			c.strokeStyle = tg;
 			c.lineWidth = 3;
 			c.lineCap = 'round';
 			const spread = lofiFoot(LOFI_SCALE, {}, 1).x;
@@ -731,9 +745,29 @@ export class AvalancheRun implements Game {
 		for (const o of sorted) if (o.y <= this.py) this.drawObj(c, o, t);
 
 		for (const p of this.parts) {
-			c.globalAlpha = p.life / p.max;
-			c.fillStyle = p.color;
-			ell(c, p.x, p.y, p.r, p.r);
+			const k = p.life / p.max;
+			if (p.color !== '#ffffff') {
+				c.globalAlpha = k;
+				c.fillStyle = p.color;
+				ell(c, p.x, p.y, p.r, p.r);
+				continue;
+			}
+			// white powder is a soft wisp of mist: stretched along its path, no outline, spreading
+			// out and fading as it settles
+			const spread = 1 + (1 - k) * 1.6;
+			c.save();
+			c.globalAlpha = k * 0.8;
+			c.translate(p.x, p.y);
+			c.rotate(Math.atan2(p.vy - this.speed * 0.2, p.vx));
+			c.scale(p.r * 3 * spread, p.r * 1.3 * spread);
+			const mist = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+			mist.addColorStop(0, 'rgba(255,255,255,.95)');
+			mist.addColorStop(1, 'rgba(255,255,255,0)');
+			c.fillStyle = mist;
+			c.beginPath();
+			c.arc(0, 0, 1, 0, Math.PI * 2);
+			c.fill();
+			c.restore();
 		}
 		c.globalAlpha = 1;
 
@@ -800,6 +834,7 @@ export class AvalancheRun implements Game {
 		const k = Math.max(0, vh - LOOK_SAFE - 110) / GAP_MAX;
 		const front = this.py - 80 - (this.gap > 0 ? this.gap * k : this.gap);
 		this.drawAvalanche(c, front, vw, t);
+
 		if (this.gap < 60 && this.state === 'play') {
 			c.fillStyle = `rgba(255,90,60,${(1 - this.gap / 60) * 0.2 * (0.6 + 0.4 * Math.sin(t * 10))})`;
 			c.fillRect(-10, -10, vw + 20, vh + 20);
@@ -866,6 +901,77 @@ export class AvalancheRun implements Game {
 		c.beginPath();
 		trace(0);
 		c.stroke();
+	}
+
+	/** Soft blue hollows on the slope, giving the snow some shape. */
+	private drawHollows(c: CanvasRenderingContext2D, shift: number) {
+		// each hollow is a soft oval that fades out at its edges, so it reads as shading, not a shape
+		for (let ox = shift - W; ox < this.vw + W; ox += W) {
+			for (const h of HOLLOWS) {
+				const y = mod(h.y - this.dist, this.vh + 300) - 150;
+				c.save();
+				c.translate(ox + h.x, y);
+				c.scale(1, 0.35);
+				const g = c.createRadialGradient(0, 0, 0, 0, 0, h.w);
+				g.addColorStop(0, 'rgba(150,180,225,.08)');
+				g.addColorStop(1, 'rgba(150,180,225,0)');
+				c.fillStyle = g;
+				c.beginPath();
+				c.arc(0, 0, h.w, 0, Math.PI * 2);
+				c.fill();
+				c.restore();
+			}
+		}
+	}
+
+	/** Snow grain and downhill streaks that stretch with speed. */
+	private drawSlope(c: CanvasRenderingContext2D, shift: number) {
+		const grain = this.slopeGrain(c);
+		if (grain) {
+			grain.setTransform(new DOMMatrix().translateSelf(shift, -mod(this.dist, 120)));
+			c.fillStyle = grain;
+			c.fillRect(-10, -10, this.vw + 20, this.vh + 20);
+		}
+		const fast = clamp((this.speed - 240) / 300, 0, 1);
+		// short, faint streaks that fade out at both ends and stretch only a little with speed
+		const peak = (0.05 + fast * 0.05).toFixed(3);
+		c.lineWidth = 1.2;
+		c.lineCap = 'round';
+		for (let ox = shift - W; ox < this.vw + W; ox += W) {
+			for (const s of STREAKS) {
+				const x = ox + s.x;
+				if (x < -10 || x > this.vw + 10) continue;
+				const y = mod(s.y - this.dist, this.vh + 200) - 100;
+				const len = s.len * (12 + fast * 14);
+				const g = c.createLinearGradient(0, y, 0, y + len);
+				g.addColorStop(0, 'rgba(140,170,215,0)');
+				g.addColorStop(0.5, `rgba(140,170,215,${peak})`);
+				g.addColorStop(1, 'rgba(140,170,215,0)');
+				c.strokeStyle = g;
+				c.beginPath();
+				c.moveTo(x, y);
+				c.lineTo(x, y + len);
+				c.stroke();
+			}
+		}
+	}
+
+	/** A tile of tiny pale blue and white specks, made once and repeated over the slope. */
+	private slopeGrain(c: CanvasRenderingContext2D) {
+		if (this.grain && this.grainFor === c) return this.grain;
+		const tile = document.createElement('canvas');
+		tile.width = tile.height = 120;
+		const g = tile.getContext('2d');
+		if (!g) return null;
+		for (let i = 0; i < 220; i++) {
+			const blue = Math.random() < 0.6;
+			g.fillStyle = blue ? `rgba(120,150,200,${rand(0.03, 0.06).toFixed(3)})` : 'rgba(255,255,255,.8)';
+			const s = Math.random() < 0.85 ? 1 : 2;
+			g.fillRect(Math.floor(rand(0, 120)), Math.floor(rand(0, 120)), s, s);
+		}
+		this.grain = c.createPattern(tile, 'repeat');
+		this.grainFor = c;
+		return this.grain;
 	}
 
 	/** Compact HUD pinned to the top centre of the window. */
