@@ -480,8 +480,13 @@ export function drawLofiArt(c: CanvasRenderingContext2D, x: number, y: number, s
 	const hy = b.hipY + r.drop;
 	const cy = b.crotchY + r.drop;
 	const lx = -hw + leg * 0.2 + r.stride, rx = hw - leg * 0.2 - r.stride;
-	// knees push outward as they bend
-	const knee = r.crouch * 4;
+	// knees push outward as they bend; in a turn both knees swing the same way, into the turn
+	const turn = clamp(pose.turn ?? 0, -1, 1);
+	const splay = r.crouch * 4 * (1 - Math.abs(turn));
+	const kneeR = splay + turn * 7;
+	const kneeL = -splay + turn * 7;
+	// toes point outward when riding straight, and both the way of the turn when turning
+	const toes = (side: number) => (Math.abs(turn) > 0.15 ? Math.sign(turn) : side);
 	const ky = (hy + ay) / 2;
 	const kiy = (cy + ay) / 2;
 	const drawArm = (side: number) => {
@@ -494,13 +499,13 @@ export function drawLofiArt(c: CanvasRenderingContext2D, x: number, y: number, s
 		c.restore();
 	};
 	// feet under the legs
-	bigFoot(c, lx - 2, ay + 3, b.footW, -1);
-	bigFoot(c, rx + 2, ay + 3, b.footW, 1);
+	bigFoot(c, lx - 2, ay + 3, b.footW, toes(-1));
+	bigFoot(c, rx + 2, ay + 3, b.footW, toes(1));
 	// torso and legs as one silhouette, clockwise
 	const body: Pt[] = [
 		[-sw + 2, sy - 3], [sw - 2, sy - 3], [sw + 1, (sy + hy) / 2], [hw, hy],
-		[rx + leg / 2 + knee, ky], [rx + leg / 2, ay], [rx - leg / 2, ay], [rx - leg / 2 + knee, kiy], [2, cy],
-		[-2, cy], [lx + leg / 2 - knee, kiy], [lx + leg / 2, ay], [lx - leg / 2, ay], [lx - leg / 2 - knee, ky],
+		[rx + leg / 2 + kneeR, ky], [rx + leg / 2, ay], [rx - leg / 2, ay], [rx - leg / 2 + kneeR, kiy], [2, cy],
+		[-2, cy], [lx + leg / 2 + kneeL, kiy], [lx + leg / 2, ay], [lx - leg / 2, ay], [lx - leg / 2 + kneeL, ky],
 		[-hw, hy], [-sw - 1, (sy + hy) / 2],
 	];
 	fur(c, body, b.fringe, 3, 3, sw * 0.35);

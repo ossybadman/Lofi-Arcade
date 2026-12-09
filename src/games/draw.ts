@@ -90,6 +90,8 @@ export interface LofiPose {
 	crouch?: number;
 	/** Raise one arm for balance, -1..1: negative lifts the left arm, positive the right. */
 	reach?: number;
+	/** Turning on skis, -1..1 (negative left): both knees and both feet point the way of the turn. */
+	turn?: number;
 	alpha?: number;
 	/** Draw the ground shadow under the feet (default true). */
 	shadow?: boolean;

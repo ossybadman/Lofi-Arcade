@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { GameStage, type Phase } from './components/GameStage';
+import { HowToPlay } from './components/HowToPlay';
 import { Leaderboard } from './components/Leaderboard';
 import { ConnectDialog, WalletButton } from './components/Wallet';
 import { GAME_IDS, type GameId } from './games/types';
@@ -64,7 +65,7 @@ export function App() {
 				</a>
 				<div className="topbar-right">
 					<button className="ghost-btn" onClick={() => setBoardOpen((o) => !o)} aria-expanded={boardOpen} aria-controls="board">
-						Leaderboard
+						About
 					</button>
 					<WalletButton onOpen={openConnect} />
 				</div>
@@ -72,7 +73,7 @@ export function App() {
 
 			{boardOpen && (
 				<aside id="board" className="drawer chrome" aria-label="Leaderboard and about">
-					<button className="icon-btn drawer-close" onClick={() => setBoardOpen(false)} aria-label="Close leaderboard">
+					<button className="icon-btn drawer-close" onClick={() => setBoardOpen(false)} aria-label="Close about">
 						✕
 					</button>
 					<section className="panel hero-card">
@@ -85,6 +86,7 @@ export function App() {
 							</p>
 						</div>
 					</section>
+					<HowToPlay gameId={gameId} />
 					<Leaderboard initialGame={gameId} />
 				</aside>
 			)}

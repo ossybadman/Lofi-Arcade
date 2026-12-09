@@ -684,6 +684,8 @@ export class AvalancheRun implements Game {
 			ski: true,
 			crouch: this.crouch,
 			reach: this.air > 0 ? 0 : this.reach,
+			// eased with the lean, so the legs swing round smoothly
+			turn: this.air > 0 ? 0 : this.lean / 0.35,
 			// Lofi looks the way he is steering
 			flip: this.vx < -60,
 			squash: this.squash,

@@ -233,6 +233,8 @@ kbd {
 .hero-card { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: center; }
 .hero-card img { width: 110px; height: auto; }
 .hero-card p { margin: 6px 0 0; color: var(--ice); font-size: 15px; }
+.how-to ol { margin: 8px 0 0; padding-left: 20px; color: var(--ice); font-size: 15px; }
+.how-to li + li { margin-top: 4px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .seg { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 2px; }
 .seg button {
