@@ -170,16 +170,16 @@ export function drawIceBlock(c: CanvasRenderingContext2D, x: number, y: number, 
  * Green skis pointing down the slope toward the viewer, one under each foot. Drawn before Lofi.
  * `feet` are the left and right foot centres (from lofiFoot), so each binding sits right under its
  * boot. `heading` turns the tips the way Lofi is travelling (positive points them left); `air` lifts
- * the tips while jumping.
+ * the tips while jumping; `splay` scissors the tips apart (or crossed when negative), as in a stumble.
  */
-export function drawSkis(c: CanvasRenderingContext2D, feet: { x: number; y: number }[], heading: number, air = false) {
+export function drawSkis(c: CanvasRenderingContext2D, feet: { x: number; y: number }[], heading: number, air = false, splay = 0) {
 	feet.forEach((f, i) => {
 		const side = i === 0 ? -1 : 1;
 		c.save();
 		// each ski turns around its own boot, so it never slides out from under the foot
 		c.translate(f.x, f.y);
 		// a slight snowplough when riding, tips crossing a little in the air
-		c.rotate(heading + side * (air ? 0.05 : -0.04));
+		c.rotate(heading + side * ((air ? 0.05 : -0.04) + splay));
 		// binding centre (6 units below the ski's origin) under the boot
 		c.translate(0, 6);
 		// ski: tail sticking out behind the foot, long body toward the viewer, curled tip
@@ -401,7 +401,7 @@ interface Build {
 }
 
 /** Tall and lanky, like the standing, walking and torch art. */
-const TALL: Build = { head: 42, headY: -90, sw: 15, hw: 14, shoulderY: -70, hipY: -40, crotchY: -32, ankleY: -7, leg: 10, arm: 8.5, armLen: 34, hand: 6, footW: 11, fringe: 1.8 };
+const TALL: Build = { head: 42, headY: -96, sw: 15, hw: 14, shoulderY: -76, hipY: -46, crotchY: -38, ankleY: -7, leg: 10, arm: 8.5, armLen: 34, hand: 6, footW: 11, fringe: 1.8 };
 
 /** Shared pose maths for drawLofiArt and lofiHand, so props always line up with the drawing. */
 function rig(pose: LofiPose) {

@@ -38,6 +38,8 @@ interface Obj {
 	rot: number;
 	used?: boolean;
 	hit?: boolean;
+	/** Seconds left of the shake after Lofi crashes into it. */
+	shakeT?: number;
 	gone?: boolean;
 }
 
@@ -60,6 +62,8 @@ interface Particle {
 const LOOK_SAFE = 330;
 const LOOK_DANGER = 180;
 const GAP_MAX = 170;
+/** How long Lofi stumbles after a crash. */
+const STUMBLE = 0.8;
 /** Lofi's drawing scale on the slope. */
 const LOFI_SCALE = 0.62;
 /** Extra space kept clear around every object when placing new ones. */
@@ -100,6 +104,10 @@ export class AvalancheRun implements Game {
 	private spawnD = 0;
 	private nextSpawn = 90;
 	private inv = 0;
+	/** Seconds left of Lofi's stumble after a crash: knocked sideways, wobbling, no steering at first. */
+	private stumble = 0;
+	/** A split second freeze on impact, so the crash lands. */
+	private hitPause = 0;
 	private shake = 0;
 	private boost = 0;
 	private shield = false;
@@ -202,6 +210,8 @@ export class AvalancheRun implements Game {
 		this.spawnD = 0;
 		this.nextSpawn = 90;
 		this.inv = 0;
+		this.stumble = 0;
+		this.hitPause = 0;
 		this.shake = 0;
 		this.boost = 0;
 		this.shield = false;
@@ -310,8 +320,13 @@ export class AvalancheRun implements Game {
 
 	update(dt: number) {
 		if (this.state !== 'play' && this.state !== 'ending') return;
+		if (this.hitPause > 0) {
+			this.hitPause -= dt;
+			return;
+		}
 		const sfx = this.host.sfx;
 		this.t += dt;
+		if (this.stumble > 0) this.stumble = Math.max(0, this.stumble - dt);
 		if (this.boost > 0) this.boost -= dt;
 		if (this.squash > 0) this.squash = Math.max(0, this.squash - dt * 4);
 		// the slope speeds up gently, reaching top speed after about 70 s; the avalanche ramps the same way
@@ -344,7 +359,10 @@ export class AvalancheRun implements Game {
 		this.look += (lookTo - this.look) * Math.min(1, dt * (lookTo < this.look ? 2.5 : 0.6));
 
 		// steering
-		if (this.dying <= 0) {
+		if (this.stumble > STUMBLE - 0.35) {
+			// just knocked: the push away from the obstacle plays out before steering comes back
+			this.vx *= 1 - Math.min(1, dt * 3);
+		} else if (this.dying <= 0) {
 			// pointer steering works like a joystick: hold left or right of Lofi to carve that way
 			if (this.target != null) this.vx = clamp((this.target - this.sx(this.px)) * 9, -400, 400);
 			else {
@@ -380,6 +398,7 @@ export class AvalancheRun implements Game {
 		this.dist += dy;
 		for (const o of this.objs) {
 			o.y -= dy;
+			if (o.shakeT) o.shakeT = Math.max(0, o.shakeT - dt);
 			if (o.type === 'roller') {
 				o.x += o.vx * dt;
 				o.rot += (o.vx * dt) / 18;
@@ -489,6 +508,25 @@ export class AvalancheRun implements Game {
 						const big = o.type !== 'rock';
 						this.inv = 1;
 						this.shake = 0.35;
+						this.stumble = STUMBLE;
+						if (!reduceMotion) this.hitPause = 0.07;
+						// knocked away from whatever Lofi hit
+						const away = -Math.sign(dx) || (Math.random() < 0.5 ? -1 : 1);
+						this.vx = away * (big ? 260 : 190);
+						this.squash = 0.6;
+						if (o.type === 'roller') {
+							// the snowball bursts into powder
+							o.gone = true;
+							this.burst(o.x, o.y - 16 * o.s, '#ffffff', 18, 170);
+						} else if (o.type === 'tree') {
+							// the tree shakes and drops snow off its branches
+							o.shakeT = 0.5;
+							this.burst(o.x, o.y - 40 * o.s, '#ffffff', 14, 110);
+						} else {
+							// ice chips fly off the block
+							o.shakeT = 0.35;
+							this.burst(o.x, o.y - 10 * o.s, '#bfe8ff', 10, 140);
+						}
 						this.speed *= big ? 0.4 : 0.65;
 						this.gap -= big ? 28 : 14;
 						this.text(big ? 'Oof!' : 'Bonk!', this.px, this.py - 80, COLORS.ember, 20);
@@ -547,7 +585,16 @@ export class AvalancheRun implements Game {
 	}
 
 	// ---------- drawing ----------
+	/** Draw an object, shaking it for a moment after Lofi crashes into it. */
 	private drawObj(c: CanvasRenderingContext2D, o: Obj, t: number) {
+		if (!o.shakeT || reduceMotion) return this.drawObjBody(c, o, t);
+		c.save();
+		c.translate(Math.sin(o.shakeT * 70) * 3.5 * Math.min(1, o.shakeT / 0.3), 0);
+		this.drawObjBody(c, o, t);
+		c.restore();
+	}
+
+	private drawObjBody(c: CanvasRenderingContext2D, o: Obj, t: number) {
 		switch (o.type) {
 			case 'tree':
 				// a mix of green pines and snow buried white ones (about 2 in 5 are white)
@@ -592,6 +639,30 @@ export class AvalancheRun implements Game {
 				break;
 			}
 		}
+	}
+
+	/** Three little stars orbiting over Lofi's head after a crash. */
+	private drawDizzy(c: CanvasRenderingContext2D, x: number, y: number, t: number, alpha: number) {
+		c.save();
+		c.globalAlpha = alpha;
+		for (let i = 0; i < 3; i++) {
+			const a = (reduceMotion ? 0 : t * 6) + (i * Math.PI * 2) / 3;
+			const sx = x + Math.cos(a) * 18;
+			const sy = y + Math.sin(a) * 5;
+			c.beginPath();
+			for (let j = 0; j < 10; j++) {
+				const r = j % 2 ? 2.4 : 5.5;
+				const b = (j / 10) * Math.PI * 2 - Math.PI / 2;
+				c.lineTo(sx + Math.cos(b) * r, sy + Math.sin(b) * r);
+			}
+			c.closePath();
+			c.fillStyle = COLORS.gold;
+			c.fill();
+			c.lineWidth = 1.2;
+			c.strokeStyle = COLORS.outline;
+			c.stroke();
+		}
+		c.restore();
 	}
 
 	/** The ice shield gem: a blue hexagon with a shine. Used for the pickup and over Lofi's head. */
@@ -674,18 +745,21 @@ export class AvalancheRun implements Game {
 		const blink = this.inv > 0 && Math.floor(t * 14) % 2 === 1;
 		c.fillStyle = 'rgba(20,45,90,.22)';
 		ell(c, this.px, this.py + 2, 24 - lift * 0.2, 7 - lift * 0.05);
-		// straight riding: arms low with the poles; air: arms up; a hit: arms flail for a moment
-		const flail = this.inv > 0.5 && !this.shield ? 0.35 + Math.sin(t * 28) * 0.25 : 0;
+		// straight riding: arms low with the poles; air: arms up; after a crash Lofi stumbles: he wobbles,
+		// flails his arms, sinks at the knees and his skis scissor, fading out as he recovers
+		const stum = this.stumble / STUMBLE;
+		const wob = reduceMotion ? 0 : Math.sin(t * 5) * stum;
+		const flail = stum > 0.25 ? 0.35 + (reduceMotion ? 0 : Math.sin(t * 7) * 0.3) : 0;
 		const lofiPose = {
 			t,
-			lean: this.lean,
+			lean: this.lean + wob * 0.3,
 			arms: this.air > 0 ? 0.8 : flail || (this.boost > 0 ? 0.02 : 0.12),
 			bob: this.state === 'play',
 			ski: true,
-			crouch: this.crouch,
-			reach: this.air > 0 ? 0 : this.reach,
+			crouch: Math.max(this.crouch, 0.6 * stum),
+			reach: this.air > 0 ? 0 : stum > 0 ? (reduceMotion ? 0 : Math.sin(t * 5)) * stum : this.reach,
 			// eased with the lean, so the legs swing round smoothly
-			turn: this.air > 0 ? 0 : this.lean / 0.35,
+			turn: this.air > 0 ? 0 : clamp(this.lean / 0.35 + wob, -1, 1),
 			// Lofi looks the way he is steering
 			flip: this.vx < -60,
 			squash: this.squash,
@@ -704,16 +778,18 @@ export class AvalancheRun implements Game {
 		});
 		c.save();
 		c.globalAlpha = blink ? 0.45 : 1;
-		drawSkis(c, feet, heading, this.air > 0);
+		drawSkis(c, feet, heading + wob * 0.2, this.air > 0, wob * 0.25);
 		c.restore();
 		drawLofiArt(c, this.px, feetY, LOFI_SCALE, lofiPose);
 		c.save();
 		c.globalAlpha = blink ? 0.45 : 1;
 		drawPoles(c, this.px, feetY, 1, LOFI_SCALE, lofiPose, this.air > 0 ? 1 : 0);
 		c.restore();
+		// dizzy stars circle Lofi's head while he stumbles
+		if (stum > 0) this.drawDizzy(c, this.px, feetY - 78, t, Math.min(1, stum * 2));
 		// the active shield rides above Lofi's head
 		if (this.shield) {
-			const headY = this.py - 88 - lift + (reduceMotion ? 0 : Math.sin(t * 3) * 1.5);
+			const headY = this.py - 92 - lift + (reduceMotion ? 0 : Math.sin(t * 3) * 1.5);
 			this.drawShieldIcon(c, this.px, headY, 0.85);
 		}
 
