@@ -2,18 +2,9 @@ import { useCurrentAccount } from '@mysten/dapp-kit-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { GAME_ID, type GameKey } from '../../shared/games';
-import { ARCADE_ID, ON_CHAIN, explorerAccount, explorerObject, walrusBlobUrl } from '../config';
+import { ON_CHAIN, explorerAccount } from '../config';
 import { GAME_IDS, GAME_NAMES } from '../games/types';
 import { fetchArcade, fetchSnapshot, shortAddress } from '../lib/leaderboard';
-
-function timeAgo(ms: number) {
-	if (!ms) return 'never';
-	const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-	if (s < 60) return 'just now';
-	if (s < 3600) return `${Math.round(s / 60)} min ago`;
-	if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-	return `${Math.round(s / 86400)} d ago`;
-}
 
 export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 	const [game, setGame] = useState<GameKey>(initialGame);
@@ -61,8 +52,8 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 			</div>
 			<div className="seg" role="tablist" aria-label="Leaderboard game">
 				{(GAME_IDS as GameKey[]).map((g) => (
-					<button key={g} role="tab" aria-selected={game === g} onClick={() => setGame(g)}>
-						{GAME_NAMES[g]}
+					<button key={g} role="tab" aria-selected={game === g} aria-label={GAME_NAMES[g]} onClick={() => setGame(g)}>
+						{GAME_NAMES[g].split(' ')[0]}
 					</button>
 				))}
 			</div>
@@ -90,22 +81,6 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 					You: #{myRank + 1} · {myBest.toLocaleString()}
 				</p>
 			)}
-
-			<p className="lb-foot">
-				<a href={explorerObject(ARCADE_ID)} target="_blank" rel="noreferrer">
-					Sui
-				</a>
-				{blobId && (
-					<>
-						{' · '}
-						<a href={walrusBlobUrl(blobId)} target="_blank" rel="noreferrer">
-							Walrus
-						</a>
-						{' · '}
-						{timeAgo(arcade.data?.updatedMs ?? 0)}
-					</>
-				)}
-			</p>
 		</section>
 	);
 }

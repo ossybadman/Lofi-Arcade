@@ -1,4 +1,5 @@
-import { COLORS, clamp, drawLofi, drawTexts, ell, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { COLORS, clamp, drawTexts, ell, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { drawLofiArt } from './lofi-art';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Floe {
@@ -201,7 +202,8 @@ export class IcebergHop implements Game {
 			this.ly = j.y0 - Math.sin(j.u * Math.PI) * j.h;
 			if (j.u >= 1) this.land();
 		} else if (this.sink > 0) {
-			this.ly += 60 * dt;
+			// sink to chin depth, so only his head and raised hands stay above the water
+			this.ly = Math.min(this.ly + 60 * dt, this.sea + 52);
 		} else {
 			const f = this.floes.find((fl) => fl.id === this.cur);
 			if (f) {
@@ -443,21 +445,24 @@ export class IcebergHop implements Game {
 		}
 
 		const x = this.lx - this.camX;
-		if (this.sink > 0) {
+		// once Lofi falls in he stays in the water, also behind the game over card
+		const inWater = this.sink > 0 || this.reason !== '';
+		if (inWater) {
 			c.save();
 			c.beginPath();
 			c.rect(0, 0, this.vw, this.sea + 4);
 			c.clip();
 		}
 		const air = this.jump !== null;
-		drawLofi(c, x, this.ly, 0.62, {
+		drawLofiArt(c, x, this.ly, 0.62, {
 			t,
 			squash: this.charging ? this.power() * 0.9 : this.squash * 0.6,
-			arms: air ? 0.9 : this.charging ? 0.15 : 0,
-			shadow: !air && !this.sink,
+			// in the water both hands go up, waving a little
+			arms: inWater ? 0.92 + (reduceMotion ? 0 : Math.sin(t * 14) * 0.08) : air ? 0.9 : this.charging ? 0.15 : 0,
+			shadow: !air && !inWater,
 			lean: this.jump ? (this.jump.u - 0.5) * 0.4 : 0,
 		});
-		if (this.sink > 0) c.restore();
+		if (inWater) c.restore();
 		for (const p of this.drops) {
 			c.globalAlpha = clamp(p.life / 0.4, 0, 1);
 			c.fillStyle = p.col;

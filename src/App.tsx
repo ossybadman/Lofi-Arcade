@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { GameStage, type Phase } from './components/GameStage';
 import { Leaderboard } from './components/Leaderboard';
 import { ConnectDialog, WalletButton } from './components/Wallet';
-import { NETWORK, ON_CHAIN } from './config';
 import { GAME_IDS, type GameId } from './games/types';
 
 function gameFromHash(): GameId {
@@ -64,7 +63,6 @@ export function App() {
 					</span>
 				</a>
 				<div className="topbar-right">
-					{ON_CHAIN && <span className="net-pill">{NETWORK}</span>}
 					<button className="ghost-btn" onClick={() => setBoardOpen((o) => !o)} aria-expanded={boardOpen} aria-controls="board">
 						Leaderboard
 					</button>
@@ -80,9 +78,9 @@ export function App() {
 					<section className="panel hero-card">
 						<img src="art/lofi-flag.png" alt="Lofi the Yeti holding a Sui flag on an iceberg" />
 						<div>
-							<h2>Code like a yeti</h2>
+							<h2>Play with Lofi</h2>
 							<p>
-								Five quick games starring Lofi. Play as a guest, or connect to keep your best runs on Sui and climb the
+								Five quick snowy games. Play as a guest, or connect to keep your best runs on Sui and climb the
 								Walrus-backed leaderboard. Hit score milestones to collect Bronze, Silver and Gold badges.
 							</p>
 						</div>

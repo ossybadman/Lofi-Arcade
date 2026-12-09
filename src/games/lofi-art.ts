@@ -2,7 +2,7 @@
  * Slope art in the style of the Lofi the Yeti illustrations: thick dark outlines, flat fills,
  * one darker shade per shape, and drooping snow caps.
  */
-import { COLORS, ell, img, label, reduceMotion, type LofiPose } from './draw';
+import { COLORS, clamp, ell, img, label, reduceMotion, type LofiPose } from './draw';
 
 const INK = COLORS.outline;
 
@@ -167,22 +167,26 @@ export function drawIceBlock(c: CanvasRenderingContext2D, x: number, y: number, 
 }
 
 /**
- * Green skis under Lofi's feet at (x, y), pointing down the slope toward the viewer. Drawn before Lofi.
- * `lean` tilts them with Lofi's carve; `air` lifts the tips while jumping.
+ * Green skis pointing down the slope toward the viewer, one under each foot. Drawn before Lofi.
+ * `feet` are the left and right foot centres (from lofiFoot), so each binding sits right under its
+ * boot. `heading` turns the tips the way Lofi is travelling (positive points them left); `air` lifts
+ * the tips while jumping.
  */
-export function drawSkis(c: CanvasRenderingContext2D, x: number, y: number, lean: number, air = false) {
-	c.save();
-	c.translate(x, y);
-	c.rotate(lean * 0.6);
-	for (const side of [-1, 1]) {
+export function drawSkis(c: CanvasRenderingContext2D, feet: { x: number; y: number }[], heading: number, air = false) {
+	feet.forEach((f, i) => {
+		const side = i === 0 ? -1 : 1;
 		c.save();
-		c.translate(side * 7, 0);
-		c.rotate(side * -0.06 + lean * 0.25);
-		// ski: tail tucked behind the foot, long body toward the viewer, curled tip
+		// each ski turns around its own boot, so it never slides out from under the foot
+		c.translate(f.x, f.y);
+		// a slight snowplough when riding, tips crossing a little in the air
+		c.rotate(heading + side * (air ? 0.05 : -0.04));
+		// binding centre (6 units below the ski's origin) under the boot
+		c.translate(0, 6);
+		// ski: tail sticking out behind the foot, long body toward the viewer, curled tip
 		const len = air ? 15 : 19;
 		c.beginPath();
-		c.moveTo(-3.2, -6);
-		c.lineTo(3.2, -6);
+		c.moveTo(-3.2, -14);
+		c.lineTo(3.2, -14);
 		c.lineTo(3.6, len - 4);
 		c.quadraticCurveTo(3.8, len + 2, 0, len + 3);
 		c.quadraticCurveTo(-3.8, len + 2, -3.6, len - 4);
@@ -192,28 +196,37 @@ export function drawSkis(c: CanvasRenderingContext2D, x: number, y: number, lean
 		c.save();
 		c.clip();
 		c.fillStyle = '#14802a';
-		c.fillRect(0.8, -8, 4, len + 12);
+		c.fillRect(0.8, -16, 4, len + 20);
 		c.fillStyle = 'rgba(255,255,255,.45)';
-		c.fillRect(-2.2, -5, 1.1, len - 4);
+		c.fillRect(-2.2, -13, 1.1, len + 4);
+		// binding under the boot
+		c.fillStyle = '#2b3a52';
+		c.fillRect(-3.4, -8, 6.8, 4);
 		c.restore();
 		c.lineWidth = 1.4;
 		c.strokeStyle = INK;
 		c.stroke();
 		c.restore();
-	}
-	c.restore();
+	});
 }
 
-/** Ski poles from Lofi's hands down to the snow. Drawn after Lofi so they sit in front of the hands. */
-export function drawPoles(c: CanvasRenderingContext2D, x: number, y: number, s: number, lean: number, plant = 0) {
+/**
+ * Ski poles held in Lofi's mittens, for Lofi drawn at (x, y) with scale `ls` and `pose`. Each pole
+ * keeps its length and points from the hand toward the snow. Drawn after Lofi so the poles sit in
+ * front of the hands.
+ */
+export function drawPoles(c: CanvasRenderingContext2D, x: number, y: number, s: number, ls: number, pose: LofiPose, plant = 0) {
 	c.save();
 	c.translate(x, y);
-	c.rotate(lean);
+	c.rotate(pose.lean ?? 0);
 	for (const side of [-1, 1]) {
-		const hx = side * 15 * s;
-		const hy = -33 * s;
-		const tx = side * (24 + plant * 4) * s;
-		const ty = 6 * s;
+		const { x: hx, y: hy } = lofiHand(ls, pose, side);
+		const gx = side * (24 + plant * 4) * s;
+		const gy = 6 * s;
+		const d = Math.hypot(gx - hx, gy - hy) || 1;
+		const len = 40 * s;
+		const tx = hx + ((gx - hx) / d) * len;
+		const ty = hy + ((gy - hy) / d) * len;
 		c.lineCap = 'round';
 		c.strokeStyle = INK;
 		c.lineWidth = 3.2 * s;
@@ -263,150 +276,245 @@ export function drawDrift(c: CanvasRenderingContext2D, x: number, y: number, w: 
 // ---------- Lofi in the art style ----------
 
 const FUR = '#ffffff';
-const FUR_SHADE = '#dbe3ee';
-const SKIN = '#6497d6';
-const SKIN_DARK = '#4a7bbf';
+const SHADE = '#d9dfe8';
+const SKIN = '#5f95d3';
+const SKIN_DARK = '#4677b8';
 
-/** A spiky fur outline: alternating long and short points, like the hand drawn fur in the art. */
-function spikyPath(c: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, tufts: number, seed: number) {
+type Pt = [number, number];
+
+/** Small seeded noise so the fringe looks hand drawn but never flickers between frames. */
+function noise(i: number, seed: number) {
+	const v = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453;
+	return v - Math.floor(v);
+}
+
+/** Walk a closed outline and zigzag it outward: the shaggy fur edge from the art. */
+function shaggyPath(c: CanvasRenderingContext2D, pts: Pt[], amp: number, step: number, seed: number) {
 	c.beginPath();
-	const n = tufts * 2;
-	for (let i = 0; i <= n; i++) {
-		const a = (i / n) * Math.PI * 2;
-		const out = i % 2 === 0 ? 1.13 + 0.06 * Math.sin(seed * 3 + i * 2.3) : 0.9;
-		const px = cx + Math.cos(a) * rx * out;
-		const py = cy + Math.sin(a) * ry * out;
-		if (i === 0) c.moveTo(px, py);
-		else c.lineTo(px, py);
+	let k = 0;
+	for (let i = 0; i < pts.length; i++) {
+		const [ax, ay] = pts[i];
+		const [bx, by] = pts[(i + 1) % pts.length];
+		const len = Math.hypot(bx - ax, by - ay);
+		const n = Math.max(1, Math.round(len / step));
+		// outward normal for a clockwise outline in screen space
+		const nx = (by - ay) / len, ny = -(bx - ax) / len;
+		for (let j = 0; j < n; j++) {
+			const f = j / n;
+			const tip = k % 2 === 0;
+			const out = tip ? amp * (0.5 + 0.7 * noise(k, seed)) : -amp * 0.1;
+			const px = ax + (bx - ax) * f + nx * out;
+			const py = ay + (by - ay) * f + ny * out;
+			if (k === 0) c.moveTo(px, py);
+			else c.lineTo(px, py);
+			k++;
+		}
 	}
 	c.closePath();
 }
 
-/** Fur shape with a grey shaded right side and an ink outline. */
-function furBlob(c: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, tufts: number, seed: number) {
-	spikyPath(c, cx, cy, rx, ry, tufts, seed);
+/** A fur shape: white fill, grey shade on the right, ink fringe outline. */
+function fur(c: CanvasRenderingContext2D, pts: Pt[], amp: number, step: number, seed: number, shadeX: number) {
+	shaggyPath(c, pts, amp, step, seed);
 	c.fillStyle = FUR;
 	c.fill();
 	c.save();
 	c.clip();
-	c.fillStyle = FUR_SHADE;
-	ell(c, cx + rx * 0.6, cy + ry * 0.2, rx * 0.55, ry * 0.95);
+	const xs = pts.map((p) => p[0]);
+	const ys = pts.map((p) => p[1]);
+	const x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+	const g = c.createLinearGradient(shadeX - 6, 0, x1 + 4, 0);
+	g.addColorStop(0, 'rgba(217,223,232,0)');
+	g.addColorStop(0.35, SHADE);
+	g.addColorStop(1, '#c7d0dd');
+	c.fillStyle = g;
+	c.beginPath();
+	c.moveTo(shadeX, y0 - 10);
+	c.quadraticCurveTo(shadeX - 4, (y0 + y1) / 2, shadeX + 2, y1 + 10);
+	c.lineTo(x1 + 20, y1 + 10);
+	c.lineTo(x1 + 20, y0 - 10);
+	c.closePath();
+	c.fill();
 	c.restore();
-	spikyPath(c, cx, cy, rx, ry, tufts, seed);
-	c.lineWidth = 2;
+	shaggyPath(c, pts, amp, step, seed);
+	c.lineWidth = 1.6;
 	c.strokeStyle = INK;
-	c.lineJoin = 'miter';
+	c.lineJoin = 'round';
 	c.stroke();
 }
 
-/** Blue hand: a mitten with a thumb, like the gloves in the art. */
-function hand(c: CanvasRenderingContext2D, x: number, y: number, side: number) {
+function mitten(c: CanvasRenderingContext2D, x: number, y: number, r: number, side: number) {
 	c.fillStyle = SKIN;
-	c.beginPath();
-	c.ellipse(x, y, 7, 6.5, 0, 0, Math.PI * 2);
-	c.fill();
-	c.lineWidth = 2;
 	c.strokeStyle = INK;
+	c.lineWidth = 1.6;
+	ell(c, x, y, r, r * 1.15);
 	c.stroke();
-	// thumb
 	c.beginPath();
-	c.ellipse(x - side * 6, y - 2, 3, 2.4, side * 0.6, 0, Math.PI * 2);
+	c.ellipse(x - side * r * 0.85, y - r * 0.35, r * 0.42, r * 0.32, side * 0.7, 0, Math.PI * 2);
 	c.fill();
 	c.stroke();
-	// finger creases
-	c.lineWidth = 1.2;
+	c.lineWidth = 1;
 	c.beginPath();
-	c.moveTo(x - 2.5, y + 2);
-	c.lineTo(x - 2.5, y + 5.5);
-	c.moveTo(x + 1, y + 2.5);
-	c.lineTo(x + 1, y + 6);
+	for (const dx of [-0.3, 0.15]) {
+		c.moveTo(x + dx * r, y + r * 0.2);
+		c.lineTo(x + dx * r, y + r * 0.85);
+	}
 	c.stroke();
 }
 
-/** Blue foot with three toes. */
-function foot(c: CanvasRenderingContext2D, x: number, y: number, side: number) {
+function bigFoot(c: CanvasRenderingContext2D, x: number, y: number, w: number, side: number) {
 	c.fillStyle = SKIN;
-	c.beginPath();
-	c.ellipse(x, y, 12, 6, 0, 0, Math.PI * 2);
-	c.fill();
-	c.lineWidth = 2;
 	c.strokeStyle = INK;
+	c.lineWidth = 1.6;
+	ell(c, x, y, w, w * 0.5);
 	c.stroke();
 	c.fillStyle = SKIN_DARK;
-	c.beginPath();
-	c.ellipse(x + side * 3, y + 1.5, 6, 2.5, 0, 0, Math.PI * 2);
-	c.fill();
-	for (let i = 0; i < 3; i++) {
-		const tx = x - side * 2 + (i - 1) * 5 * side + side * 6;
+	ell(c, x - side * w * 0.2, y + w * 0.1, w * 0.5, w * 0.18);
+	for (let i = 0; i < 4; i++) {
+		const tx = x + side * (w * 0.15 + i * w * 0.24);
 		c.fillStyle = SKIN;
 		c.beginPath();
-		c.arc(tx, y + 4.5, 2.4, 0, Math.PI * 2);
+		c.arc(tx, y + w * 0.38, w * 0.17, 0, Math.PI * 2);
 		c.fill();
-		c.lineWidth = 1.2;
+		c.lineWidth = 1;
 		c.stroke();
 	}
 }
 
+interface Build {
+	/** head art size and centre height */
+	head: number;
+	headY: number;
+	/** shoulder and hip half widths, shoulder/hip/crotch/ankle heights */
+	sw: number;
+	hw: number;
+	shoulderY: number;
+	hipY: number;
+	crotchY: number;
+	ankleY: number;
+	leg: number;
+	arm: number;
+	armLen: number;
+	hand: number;
+	footW: number;
+	fringe: number;
+}
+
+/** Tall and lanky, like the standing, walking and torch art. */
+const TALL: Build = { head: 42, headY: -90, sw: 15, hw: 14, shoulderY: -70, hipY: -40, crotchY: -32, ankleY: -7, leg: 10, arm: 8.5, armLen: 34, hand: 6, footW: 11, fringe: 1.8 };
+
+/** Shared pose maths for drawLofiArt and lofiHand, so props always line up with the drawing. */
+function rig(pose: LofiPose) {
+	const t = pose.t ?? 0;
+	const ski = !!pose.ski;
+	// walking: legs stride and arms swing; skiing: feet stay planted and the knees flex gently instead
+	const walking = !ski && !!pose.bob && !reduceMotion;
+	const flex = ski && pose.bob && !reduceMotion ? Math.sin(t * 6) * 0.06 : 0;
+	const crouch = clamp((pose.crouch ?? 0) + flex, 0, 1);
+	return {
+		walking,
+		crouch,
+		/** how far the hips, chest and head sink when the knees bend */
+		drop: crouch * 16,
+		stride: walking ? Math.sin(t * 9) * 4 : 0,
+		hop: walking ? -Math.abs(Math.sin(t * 9)) * 2 : 0,
+		armAngle(side: number) {
+			const swing = walking ? Math.sin(t * 9 + (side > 0 ? Math.PI : 0)) * 0.25 : 0;
+			const balance = Math.max(0, side * (pose.reach ?? 0)) * 0.95;
+			return -side * (0.18 + (pose.arms ?? 0) * 2.45 + balance) + swing;
+		},
+	};
+}
+
 /**
- * Lofi the Yeti in the art style, feet at (x, y). Same pose options and size as drawLofi, so it can
- * replace it directly. The head is the official Lofi head art.
+ * Centre of Lofi's foot on `side` (-1 left, 1 right) for drawLofiArt with the same scale and pose,
+ * relative to Lofi's origin, including the lean. Lets skis sit right under the boots.
+ */
+export function lofiFoot(s: number, pose: LofiPose, side: number) {
+	const b = TALL;
+	const squash = pose.squash ?? 0;
+	const r = rig(pose);
+	const fx = side * (b.hw - b.leg * 0.2 - r.stride + 2) * s * (1 + squash * 0.12);
+	const fy = (b.ankleY + 3 + r.hop) * s * (1 - squash * 0.15);
+	const a = pose.lean ?? 0;
+	return { x: fx * Math.cos(a) - fy * Math.sin(a), y: fx * Math.sin(a) + fy * Math.cos(a) };
+}
+
+/**
+ * Where the centre of Lofi's mitten on `side` (-1 left, 1 right) lands for drawLofiArt with the same
+ * scale and pose, relative to the feet and before the lean. Lets props sit in Lofi's hands.
+ */
+export function lofiHand(s: number, pose: LofiPose, side: number) {
+	const b = TALL;
+	const squash = pose.squash ?? 0;
+	const r = rig(pose);
+	const a = r.armAngle(side);
+	const len = b.armLen + b.hand * 0.6;
+	const hx = side * (b.sw + 1) - Math.sin(a) * len;
+	const hy = b.shoulderY + 3 + r.drop + Math.cos(a) * len + r.hop;
+	return { x: hx * s * (1 + squash * 0.12), y: hy * s * (1 - squash * 0.15) };
+}
+
+/**
+ * Lofi the Yeti in the art style, feet at (x, y): a tall white body with a shaggy fringe, long arms,
+ * blue mittens and big blue feet. The head is the official Lofi head art.
  */
 export function drawLofiArt(c: CanvasRenderingContext2D, x: number, y: number, s: number, pose: LofiPose = {}) {
-	const t = pose.t ?? 0;
-	const arms = pose.arms ?? 0;
+	const b = TALL;
 	const squash = pose.squash ?? 0;
+	const r = rig(pose);
 	c.save();
 	c.globalAlpha = pose.alpha ?? 1;
 	c.translate(x, y);
 	if (pose.shadow !== false) {
 		c.fillStyle = 'rgba(20,45,90,.22)';
-		ell(c, 0, 0, 30 * s, 7 * s);
+		ell(c, 0, 0, 28 * s, 6.5 * s);
 	}
 	if (pose.lean) c.rotate(pose.lean);
 	c.scale(s * (1 + squash * 0.12), s * (1 - squash * 0.15));
-	if (pose.bob && !reduceMotion) c.translate(0, Math.sin(t * 7) * 1.5);
+	if (r.hop) c.translate(0, r.hop);
 
-	// legs, knees slightly bent like the skiing pose
-	for (const side of [-1, 1]) furBlob(c, side * 11, -17, 9.5, 15, 7, side + 4);
-	for (const side of [-1, 1]) foot(c, side * 12, -3, side);
-	// body
-	furBlob(c, 0, -43, 24, 26, 13, 2);
-	// chest fur strokes
-	c.strokeStyle = 'rgba(17,26,43,.45)';
-	c.lineWidth = 1.2;
-	c.beginPath();
-	c.moveTo(-6, -50);
-	c.lineTo(-3, -44);
-	c.lineTo(0, -50);
-	c.lineTo(3, -44);
-	c.lineTo(6, -50);
-	c.stroke();
-	// arms
-	for (const side of [-1, 1]) {
+	const { sw, hw, ankleY: ay, leg } = b;
+	// bent knees lower everything above the ankles, so the feet stay put
+	const sy = b.shoulderY + r.drop;
+	const hy = b.hipY + r.drop;
+	const cy = b.crotchY + r.drop;
+	const lx = -hw + leg * 0.2 + r.stride, rx = hw - leg * 0.2 - r.stride;
+	// knees push outward as they bend
+	const knee = r.crouch * 4;
+	const ky = (hy + ay) / 2;
+	const kiy = (cy + ay) / 2;
+	const drawArm = (side: number) => {
 		c.save();
-		c.translate(side * 21, -56);
-		const swing = pose.bob && !reduceMotion ? Math.sin(t * 7 + side) * 0.08 : 0;
-		c.rotate(side * (0.35 + arms * 2.3) + swing);
-		furBlob(c, 0, 14, 8.5, 17, 7, side * 3 + 1);
-		hand(c, 0, 31, side);
+		c.translate(side * (sw + 1), sy + 3);
+		c.rotate(r.armAngle(side));
+		const w = b.arm / 2;
+		fur(c, [[-w, -2], [w, -2], [w * 0.9, b.armLen], [-w * 0.9, b.armLen]], b.fringe, 3, side + 9, w * 0.2);
+		mitten(c, 0, b.armLen + b.hand * 0.6, b.hand, side);
 		c.restore();
-	}
-	// fur collar under the head
-	furBlob(c, 0, -62, 17, 7, 9, 7);
-	// head (official art)
+	};
+	// feet under the legs
+	bigFoot(c, lx - 2, ay + 3, b.footW, -1);
+	bigFoot(c, rx + 2, ay + 3, b.footW, 1);
+	// torso and legs as one silhouette, clockwise
+	const body: Pt[] = [
+		[-sw + 2, sy - 3], [sw - 2, sy - 3], [sw + 1, (sy + hy) / 2], [hw, hy],
+		[rx + leg / 2 + knee, ky], [rx + leg / 2, ay], [rx - leg / 2, ay], [rx - leg / 2 + knee, kiy], [2, cy],
+		[-2, cy], [lx + leg / 2 - knee, kiy], [lx + leg / 2, ay], [lx - leg / 2, ay], [lx - leg / 2 - knee, ky],
+		[-hw, hy], [-sw - 1, (sy + hy) / 2],
+	];
+	fur(c, body, b.fringe, 3, 3, sw * 0.35);
+	drawArm(-1);
+	drawArm(1);
+	// fur ruff under the head
+	fur(c, [[-b.head * 0.32, sy - 6], [b.head * 0.32, sy - 6], [b.head * 0.26, sy + 2], [-b.head * 0.26, sy + 2]], b.fringe * 1.2, 3.5, 7, b.head * 0.1);
 	const head = img('art/lofi-head.png');
-	const hs = 62;
 	if (head) {
 		c.save();
-		c.translate(0, -71);
+		c.translate(0, b.headY + r.drop);
 		if (pose.flip) c.scale(-1, 1);
-		c.drawImage(head, -hs / 2 - 2, -hs / 2 - 4, hs, hs);
+		c.drawImage(head, -b.head / 2 - 1, -b.head / 2 - 2, b.head, b.head);
 		c.restore();
-	} else {
-		c.fillStyle = FUR;
-		ell(c, 0, -73, 26, 25);
-		c.fillStyle = SKIN;
-		ell(c, 4, -71, 16, 13);
 	}
 	c.restore();
 }
@@ -639,55 +747,5 @@ export function drawTrampoline(
 	c.ellipse(0, cy, rx + 1, ry + 1, 0, Math.PI * 1.15, Math.PI * 1.5);
 	c.stroke();
 	label(c, 'JUMP', 0, -28, 10, '#ffffff');
-	c.restore();
-}
-
-/**
- * The coin magnet: a snow globe on a purple base with Sui coins swirling inside.
- * Drawn centred on the glass; `s` scales it (1 is pickup size on the slope).
- */
-export function drawSnowGlobe(c: CanvasRenderingContext2D, x: number, y: number, s: number, t: number) {
-	c.save();
-	c.translate(x, y);
-	c.scale(s, s);
-	c.lineJoin = 'round';
-	// base
-	c.fillStyle = '#7b5cff';
-	c.strokeStyle = '#111a2b';
-	c.lineWidth = 1.6;
-	c.beginPath();
-	c.moveTo(-9, 8);
-	c.lineTo(9, 8);
-	c.lineTo(11, 13);
-	c.lineTo(-11, 13);
-	c.closePath();
-	c.fill();
-	c.stroke();
-	// glass
-	c.fillStyle = 'rgba(207,230,255,.8)';
-	c.beginPath();
-	c.arc(0, -2, 11, 0, Math.PI * 2);
-	c.fill();
-	c.stroke();
-	// snow settled at the bottom of the glass
-	c.fillStyle = '#ffffff';
-	c.beginPath();
-	c.ellipse(0, 6, 8, 2.4, 0, Math.PI, 0, true);
-	c.fill();
-	// the coin vortex
-	for (let i = 0; i < 4; i++) {
-		const a = t * 3 + (i * Math.PI) / 2;
-		const r = 5 + Math.sin(t * 2 + i) * 1.5;
-		c.fillStyle = '#4da2ff';
-		c.beginPath();
-		c.arc(Math.cos(a) * r, -2 + Math.sin(a) * r * 0.6, 2, 0, Math.PI * 2);
-		c.fill();
-	}
-	// glass shine
-	c.strokeStyle = 'rgba(255,255,255,.9)';
-	c.lineWidth = 1.4;
-	c.beginPath();
-	c.arc(0, -2, 8, Math.PI * 1.1, Math.PI * 1.45);
-	c.stroke();
 	c.restore();
 }

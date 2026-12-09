@@ -73,49 +73,6 @@ export function preloadArt() {
 	img('art/lofi-head.png');
 }
 
-/** A shaggy blob outline in the hand-drawn Lofi style. */
-function furPath(c: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, tufts: number, seed: number) {
-	c.beginPath();
-	const n = tufts * 2;
-	for (let i = 0; i <= n; i++) {
-		const a = (i / n) * Math.PI * 2;
-		const out = i % 2 === 0 ? 1.08 + 0.04 * Math.sin(seed + i * 1.7) : 0.94;
-		const x = cx + Math.cos(a) * rx * out;
-		const y = cy + Math.sin(a) * ry * out;
-		if (i === 0) c.moveTo(x, y);
-		else c.lineTo(x, y);
-	}
-	c.closePath();
-}
-
-function furShape(c: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, tufts: number, seed: number) {
-	furPath(c, cx, cy, rx, ry, tufts, seed);
-	c.fillStyle = COLORS.fur;
-	c.fill();
-	c.save();
-	c.clip();
-	c.fillStyle = COLORS.furShade;
-	ell(c, cx + rx * 0.55, cy + ry * 0.25, rx * 0.6, ry * 0.9);
-	c.restore();
-	furPath(c, cx, cy, rx, ry, tufts, seed);
-	c.lineWidth = 2;
-	c.strokeStyle = COLORS.outline;
-	c.lineJoin = 'round';
-	c.stroke();
-}
-
-function skinBlob(c: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rot = 0) {
-	c.fillStyle = COLORS.skin;
-	ell(c, x, y, rx, ry, rot);
-	c.lineWidth = 2;
-	c.strokeStyle = COLORS.outline;
-	c.beginPath();
-	c.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
-	c.stroke();
-	c.fillStyle = COLORS.skinLight;
-	ell(c, x - rx * 0.25, y - ry * 0.3, rx * 0.4, ry * 0.3, rot);
-}
-
 export interface LofiPose {
 	t?: number;
 	lean?: number;
@@ -127,76 +84,15 @@ export interface LofiPose {
 	flip?: boolean;
 	/** Squash on landing, 0..1 */
 	squash?: number;
+	/** Standing on skis: feet stay planted on the skis instead of walking. */
+	ski?: boolean;
+	/** Bend the knees and lower the body, 0..1 (a full ski tuck at 1). */
+	crouch?: number;
+	/** Raise one arm for balance, -1..1: negative lifts the left arm, positive the right. */
+	reach?: number;
 	alpha?: number;
 	/** Draw the ground shadow under the feet (default true). */
 	shadow?: boolean;
-}
-
-/**
- * Lofi the Yeti, drawn with the feet at (x, y). At scale 1 Lofi is about 100px tall.
- * The head is the official Lofi head art; the body is drawn to match it.
- */
-export function drawLofi(c: CanvasRenderingContext2D, x: number, y: number, s: number, pose: LofiPose = {}) {
-	const t = pose.t ?? 0;
-	const arms = pose.arms ?? 0;
-	const squash = pose.squash ?? 0;
-	c.save();
-	c.globalAlpha = pose.alpha ?? 1;
-	c.translate(x, y);
-	if (pose.shadow !== false) {
-		c.fillStyle = 'rgba(20,45,90,.22)';
-		ell(c, 0, 0, 30 * s, 7 * s);
-	}
-	if (pose.lean) c.rotate(pose.lean);
-	c.scale(s * (1 + squash * 0.12), s * (1 - squash * 0.15));
-	if (pose.bob && !reduceMotion) c.translate(0, Math.sin(t * 7) * 1.5);
-
-	// legs
-	for (const side of [-1, 1]) {
-		c.save();
-		c.translate(side * 11, -16);
-		furPath(c, 0, 0, 9, 15, 6, side);
-		c.fillStyle = COLORS.fur;
-		c.fill();
-		c.lineWidth = 2;
-		c.strokeStyle = COLORS.outline;
-		c.stroke();
-		c.restore();
-		skinBlob(c, side * 12, -3, 11, 6);
-	}
-	// body
-	furShape(c, 0, -42, 24, 26, 11, 2);
-	// arms
-	for (const side of [-1, 1]) {
-		c.save();
-		c.translate(side * 21, -55);
-		const swing = pose.bob && !reduceMotion ? Math.sin(t * 7 + side) * 0.08 : 0;
-		c.rotate(side * (0.35 + arms * 2.3) + swing);
-		furPath(c, 0, 14, 8, 17, 6, side * 3);
-		c.fillStyle = COLORS.fur;
-		c.fill();
-		c.lineWidth = 2;
-		c.strokeStyle = COLORS.outline;
-		c.stroke();
-		skinBlob(c, 0, 31, 7, 6);
-		c.restore();
-	}
-	// head (official art)
-	const head = img('art/lofi-head.png');
-	const hs = 62;
-	if (head) {
-		c.save();
-		c.translate(0, -70);
-		if (pose.flip) c.scale(-1, 1);
-		c.drawImage(head, -hs / 2 - 2, -hs / 2 - 4, hs, hs);
-		c.restore();
-	} else {
-		c.fillStyle = COLORS.fur;
-		ell(c, 0, -72, 26, 25);
-		c.fillStyle = COLORS.skin;
-		ell(c, 4, -70, 16, 13);
-	}
-	c.restore();
 }
 
 /** Ambient snowfall shared by both games. Positions are stored as fractions of the view so it fills any size. */

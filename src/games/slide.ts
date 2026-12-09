@@ -1,4 +1,5 @@
-import { COLORS, drawLofi, drawTexts, ell, label, rand, rrect, updateTexts, type FloatText } from './draw';
+import { COLORS, drawTexts, ell, label, rand, rrect, updateTexts, type FloatText } from './draw';
+import { drawLofiArt } from './lofi-art';
 import { drawSuiCoin } from './sui-coin';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
@@ -686,7 +687,7 @@ export class SlipperySlope implements Game {
 		const dir = this.anim?.dir;
 		const hopUp = this.winT > 0 ? Math.sin(((0.7 - this.winT) / 0.7) * Math.PI) * 14 : 0;
 		// small enough that on the top row his head stays inside the board's frame
-		drawLofi(c, lx, ly + 20 - hopUp, 0.34, {
+		drawLofiArt(c, lx, ly + 20 - hopUp, 0.34, {
 			t,
 			lean: dir === 'left' ? -0.25 : dir === 'right' ? 0.25 : 0,
 			arms: this.winT > 0 ? 1 : this.anim ? 0.5 : 0,

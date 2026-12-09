@@ -1,6 +1,6 @@
-import { COLORS, clamp, drawLofi, drawTexts, ell, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { COLORS, clamp, drawTexts, ell, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { drawLofiArt, lofiHand } from './lofi-art';
 import { H, W, type Game, type GameHost, type GameState } from './types';
-import { drawSuiCoin } from './sui-coin';
 
 interface Spike {
 	type: 'spike';
@@ -9,13 +9,7 @@ interface Spike {
 	len: number;
 	w: number;
 }
-interface Flake {
-	type: 'flake';
-	x: number;
-	y: number;
-	got: boolean;
-}
-type Item = Spike | Flake;
+type Item = Spike;
 
 interface Puff {
 	x: number;
@@ -46,7 +40,6 @@ export class BlizzardGlide implements Game {
 	private y = H / 2;
 	private vy = 0;
 	private holding = false;
-	private flakes = 0;
 	private texts: FloatText[] = [];
 	private puffs: Puff[] = [];
 	private trail: { x: number; y: number; life: number }[] = [];
@@ -80,7 +73,6 @@ export class BlizzardGlide implements Game {
 		this.y = H / 2;
 		this.vy = 0;
 		this.holding = false;
-		this.flakes = 0;
 		this.texts = [];
 		this.puffs = [];
 		this.trail = [];
@@ -120,8 +112,6 @@ export class BlizzardGlide implements Game {
 		if (x > this.nextObs) {
 			this.items.push({ type: 'spike', x, fromTop: Math.random() < 0.5, len: rand(0.25, 0.45) * gap, w: 26 });
 			this.nextObs = x + rand(220, 340) * Math.max(0.7, 1 - x / 12000);
-		} else if (x > 300 && Math.random() < 0.07) {
-			this.items.push({ type: 'flake', x, y: this.center + rand(-gap * 0.25, gap * 0.25), got: false });
 		}
 		this.genX += SEG;
 	}
@@ -135,10 +125,6 @@ export class BlizzardGlide implements Game {
 		const a2 = this.bot[i0] ?? this.bot[this.bot.length - 1];
 		const b2 = this.bot[i0 + 1] ?? a2;
 		return { top: a + (b - a) * f, bot: a2 + (b2 - a2) * f };
-	}
-
-	private text(txt: string, x: number, y: number, col: string, size = 18) {
-		this.texts.push({ txt, x, y, col, size, life: 1 });
 	}
 
 	private crashNow() {
@@ -198,15 +184,7 @@ export class BlizzardGlide implements Game {
 			return;
 		}
 		for (const it of this.items) {
-			if (it.type === 'flake') {
-				const sx = it.x - this.dist;
-				if (!it.got && Math.hypot(sx - LX, it.y - this.y) < 22) {
-					it.got = true;
-					this.flakes++;
-					this.text('+10', sx, it.y - 18, COLORS.lofi, 15);
-					this.host.sfx.flake();
-				}
-			} else if (this.hitsSpike(it)) {
+			if (this.hitsSpike(it)) {
 				this.crashNow();
 				return;
 			}
@@ -247,12 +225,11 @@ export class BlizzardGlide implements Game {
 		this.state = 'over';
 		this.host.onOver({
 			game: this.id,
-			score: this.metres() + this.flakes * 10,
+			score: this.metres(),
 			durationMs: Math.round(this.t * 1000),
 			headline: 'Lofi hit the ice',
 			stats: [
 				{ label: 'Distance', value: `${this.metres()} m` },
-				{ label: 'Sui coins', value: String(this.flakes) },
 				{ label: 'Time', value: `${this.t.toFixed(1)} s` },
 			],
 		});
@@ -330,29 +307,24 @@ export class BlizzardGlide implements Game {
 		for (const it of this.items) {
 			const sx = it.x - this.dist;
 			if (sx < -40 || sx > this.vw + 40) continue;
-			if (it.type === 'spike') {
-				const w = this.wallAt(it.x);
-				const base = it.fromTop ? w.top - 4 : w.bot + 4;
-				const tip = it.fromTop ? w.top + it.len : w.bot - it.len;
-				c.fillStyle = '#bfe3fb';
-				c.strokeStyle = COLORS.outline;
-				c.lineWidth = 2;
-				c.beginPath();
-				c.moveTo(sx - it.w / 2, base);
-				c.lineTo(sx + it.w / 2, base);
-				c.lineTo(sx, tip);
-				c.closePath();
-				c.fill();
-				c.stroke();
-				c.strokeStyle = 'rgba(255,255,255,.9)';
-				c.beginPath();
-				c.moveTo(sx - 4, base);
-				c.lineTo(sx - 1, (base + tip) / 2);
-				c.stroke();
-			} else if (!it.got) {
-				// the same Sui ice coin as Avalanche Run and Slippery Slope
-				drawSuiCoin(c, sx, it.y + Math.sin(t * 4 + it.x) * 1.2, 12, t, it.x);
-			}
+			const w = this.wallAt(it.x);
+			const base = it.fromTop ? w.top - 4 : w.bot + 4;
+			const tip = it.fromTop ? w.top + it.len : w.bot - it.len;
+			c.fillStyle = '#bfe3fb';
+			c.strokeStyle = COLORS.outline;
+			c.lineWidth = 2;
+			c.beginPath();
+			c.moveTo(sx - it.w / 2, base);
+			c.lineTo(sx + it.w / 2, base);
+			c.lineTo(sx, tip);
+			c.closePath();
+			c.fill();
+			c.stroke();
+			c.strokeStyle = 'rgba(255,255,255,.9)';
+			c.beginPath();
+			c.moveTo(sx - 4, base);
+			c.lineTo(sx - 1, (base + tip) / 2);
+			c.stroke();
 		}
 
 		for (const p of this.trail) {
@@ -367,13 +339,17 @@ export class BlizzardGlide implements Game {
 			c.save();
 			c.translate(LX, this.y);
 			c.rotate(tilt);
+			// Lofi hangs still under the parachute and tilts with it, holding a line in each hand
+			const hang = { arms: 0.95, shadow: false };
+			drawLofiArt(c, 0, 18, 0.42, hang);
 			c.strokeStyle = '#6b4a2b';
 			c.lineWidth = 1.5;
 			c.beginPath();
-			c.moveTo(-10, -26);
-			c.lineTo(0, -48);
-			c.moveTo(10, -26);
-			c.lineTo(0, -48);
+			for (const side of [-1, 1]) {
+				const h = lofiHand(0.42, hang, side);
+				c.moveTo(h.x, 18 + h.y);
+				c.lineTo(0, -48);
+			}
 			c.stroke();
 			c.fillStyle = COLORS.ember;
 			c.strokeStyle = COLORS.outline;
@@ -386,7 +362,6 @@ export class BlizzardGlide implements Game {
 			c.fill();
 			c.stroke();
 			c.restore();
-			drawLofi(c, LX, this.y + 18, 0.42, { t, lean: tilt, arms: 0.95, shadow: false });
 		}
 		for (const p of this.puffs) {
 			c.globalAlpha = clamp(p.life / 0.4, 0, 1);
@@ -396,7 +371,7 @@ export class BlizzardGlide implements Game {
 		c.globalAlpha = 1;
 		drawTexts(c, this.texts);
 		c.restore();
-		label(c, String(this.metres() + this.flakes * 10), this.vw / 2, 40, 38, COLORS.snow);
+		label(c, String(this.metres()), this.vw / 2, 40, 38, COLORS.snow);
 		label(c, `${this.metres()} m`, this.vw / 2, 70, 13, COLORS.ice);
 	}
 }

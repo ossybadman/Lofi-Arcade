@@ -20,7 +20,7 @@ const ZOOM = 0.85;
 
 /** Menu copy. Same shape for every game: one short goal line, one short controls line (touch wording on phones). */
 const INTRO: Record<GameId, { text: string; controls: string; touch: string }> = {
-	runner: { text: 'Outrun the avalanche and grab the coins.', controls: 'Steer with ← → or drag', touch: 'Drag to steer' },
+	runner: { text: 'Outrun the avalanche.', controls: 'Steer with ← → or drag', touch: 'Drag to steer' },
 	hop: { text: 'Hop across the floes before the ice cracks.', controls: 'Hold to charge, release to jump', touch: 'Hold to charge, release to jump' },
 	glide: { text: 'Fly your kite through the ice cave.', controls: 'Hold to climb, release to dive', touch: 'Hold to climb, release to dive' },
 	stack: { text: 'Build the tallest snowball tower.', controls: 'Tap or press Space to drop', touch: 'Tap to drop' },
@@ -568,6 +568,11 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 							<button className="btn" onClick={begin}>
 								Play again
 							</button>
+							{ON_CHAIN && result.score > 0 && !account && (
+								<button className="link-btn small" onClick={onRequestConnect}>
+									Connect to save your next run on Sui
+								</button>
+							)}
 							<button className="link-btn small" onClick={quit}>
 								Quit to menu
 							</button>
@@ -588,13 +593,8 @@ function SavePanel(props: {
 	onConnect: () => void;
 }) {
 	const { save, account, runPlayer, score } = props;
-	if (!ON_CHAIN || score <= 0) return null;
-	if (!account)
-		return (
-			<button className="link-btn small" onClick={props.onConnect}>
-				Connect to save your next run on Sui
-			</button>
-		);
+	// a guest sees the connect link below Play again instead (rendered by the end card)
+	if (!ON_CHAIN || score <= 0 || !account) return null;
 	if (runPlayer !== account) return <p className="muted small">You connected during this run. Your next run can be saved on Sui.</p>;
 
 	switch (save.kind) {
