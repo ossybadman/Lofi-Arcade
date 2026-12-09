@@ -307,6 +307,5 @@ kbd {
 	   and hide it while paused so the score shows */
 	.topbar { background: linear-gradient(rgba(12, 26, 51, 0.95) 55%, rgba(12, 26, 51, 0)); padding-bottom: 22px; }
 	.app[data-phase='paused'] .chrome { display: none; }
-	/* the leaderboard covers the screen on a phone, so the menu behind it doesn't show through the gaps */
-	.drawer { left: 12px; right: 12px; width: auto; bottom: 12px; padding: 10px; border-radius: 20px; background: rgba(8, 18, 36, 0.96); }
+	.drawer { left: 12px; right: 12px; width: auto; bottom: 12px; }
 }
