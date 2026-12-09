@@ -1,7 +1,6 @@
 import {
 	COLORS,
 	FONT,
-	Snowfall,
 	clamp,
 	drawTexts,
 	ell,
@@ -123,7 +122,6 @@ export class AvalancheRun implements Game {
 	private crouch = 0.25;
 	private reach = 0;
 	private lastRamp = -999;
-	private snow = new Snowfall();
 
 	constructor(private host: GameHost) {
 		this.reset();
@@ -795,32 +793,13 @@ export class AvalancheRun implements Game {
 
 		for (const o of sorted) if (o.y > this.py) this.drawObj(c, o, t);
 		c.restore();
-		this.snow.draw(c, t, dt, this.state === 'play' ? -this.speed * 0.45 : 0, 'rgba(160,190,230,.7)', vw, vh);
 
 		// the avalanche spans the whole window
 		// a full meter keeps the avalanche at the top edge; an empty one has it right on Lofi's heels,
 		// and when Lofi is caught it keeps rolling down until it covers the whole screen
 		const k = Math.max(0, vh - LOOK_SAFE - 110) / GAP_MAX;
 		const front = this.py - 80 - (this.gap > 0 ? this.gap * k : this.gap);
-		const ag = c.createLinearGradient(0, 0, 0, Math.max(1, front));
-		ag.addColorStop(0, '#c9d9ee');
-		ag.addColorStop(1, '#ffffff');
-		c.fillStyle = ag;
-		c.fillRect(-10, -10, vw + 20, front + 10);
-		const roll = reduceMotion ? 0 : (t * 45) % 30;
-		const lumps = Math.ceil(vw / 30) + 2;
-		for (let i = -1; i < lumps; i++) {
-			const x = i * 30 + roll;
-			const r = 24 + Math.sin(t * 4 + i * 1.3) * 6;
-			c.fillStyle = '#c7d7ec';
-			ell(c, x, front + 6, r, r * 0.8);
-		}
-		for (let i = -1; i < lumps; i++) {
-			const x = i * 30 + roll - 12;
-			const r = 21 + Math.cos(t * 5 + i * 1.7) * 5;
-			c.fillStyle = '#ffffff';
-			ell(c, x, front - 2, r, r * 0.8);
-		}
+		this.drawAvalanche(c, front, vw, t);
 		if (this.gap < 60 && this.state === 'play') {
 			c.fillStyle = `rgba(255,90,60,${(1 - this.gap / 60) * 0.2 * (0.6 + 0.4 * Math.sin(t * 10))})`;
 			c.fillRect(-10, -10, vw + 20, vh + 20);
@@ -832,6 +811,61 @@ export class AvalancheRun implements Game {
 		c.restore();
 
 		this.drawHud(c, t);
+	}
+
+	/**
+	 * The avalanche: a wall of snow, light blue at the back and white at the front, ending in one
+	 * smooth wavy edge with a thin outline, a pale blue rim and a soft shadow on the slope below.
+	 */
+	private drawAvalanche(c: CanvasRenderingContext2D, front: number, vw: number, t: number) {
+		const tt = reduceMotion ? 0 : t;
+		// the wave rolls slowly sideways and gently rises and falls
+		const edge = (x: number) => front + Math.sin(x / 70 + tt * 1.1) * 7 + Math.sin(x / 29 - tt * 0.7) * 2.5;
+		// join = true continues the current path instead of starting a new one
+		const trace = (dy: number, join = false) => {
+			if (join) c.lineTo(-10, edge(-10) + dy);
+			else c.moveTo(-10, edge(-10) + dy);
+			for (let x = -10; x <= vw + 10; x += 8) c.lineTo(x, edge(x) + dy);
+		};
+
+		// soft blue shadow on the slope just below the edge
+		const sh = c.createLinearGradient(0, front, 0, front + 40);
+		sh.addColorStop(0, 'rgba(110,140,210,.28)');
+		sh.addColorStop(1, 'rgba(110,140,210,0)');
+		c.fillStyle = sh;
+		c.beginPath();
+		trace(0);
+		c.lineTo(vw + 10, front + 40);
+		c.lineTo(-10, front + 40);
+		c.closePath();
+		c.fill();
+
+		// the wall itself
+		const ag = c.createLinearGradient(0, 0, 0, Math.max(1, front));
+		ag.addColorStop(0, '#c4d4ee');
+		ag.addColorStop(1, '#f7faff');
+		c.fillStyle = ag;
+		c.beginPath();
+		c.moveTo(-10, -10);
+		trace(0, true);
+		c.lineTo(vw + 10, -10);
+		c.closePath();
+		c.fill();
+
+		// a pale blue rim just inside the edge
+		c.lineJoin = 'round';
+		c.lineWidth = 9;
+		c.strokeStyle = 'rgba(170,195,240,.55)';
+		c.beginPath();
+		trace(-6);
+		c.stroke();
+
+		// the thin outline along the front
+		c.lineWidth = 2;
+		c.strokeStyle = '#6f88b4';
+		c.beginPath();
+		trace(0);
+		c.stroke();
 	}
 
 	/** Compact HUD pinned to the top centre of the window. */
