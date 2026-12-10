@@ -1,4 +1,4 @@
-import { COLORS, FONT, Snowfall, clamp, drawTexts, ell, label, mod, rand, updateTexts, type FloatText } from './draw';
+import { COLORS, FONT, clamp, drawTexts, ell, label, mod, rand, updateTexts, type FloatText } from './draw';
 import { drawLofiArt } from './lofi-art';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
@@ -8,11 +8,27 @@ interface Ball {
 	r: number;
 	a: number;
 	golden: boolean;
+	/** Landing squash, 1 on impact easing to 0. */
+	sq?: number;
+	/** Perfect glow, 1 on impact fading to 0. */
+	glow?: number;
+}
+
+/** A soft puff of powder where a ball lands. */
+interface Puff {
+	x: number;
+	y: number;
+	vx: number;
+	life: number;
 }
 
 interface Loose extends Ball {
 	vx: number;
 	vy: number;
+	/** How far the ball has burst into a heap of snow on the ground, 0 to 1; undefined while airborne. */
+	splat?: number;
+	/** Set once it has touched the tower, so the soft touch plays only on first contact. */
+	touched?: boolean;
 }
 
 interface Drop extends Ball {
@@ -44,18 +60,21 @@ export class SnowballStack implements Game {
 	private swingSpeed = 1.6;
 	private drop: Drop | null = null;
 	private cam = 0;
+	private camV = 0;
+	/** Where the highest falling ball sat on screen when the fall began; the camera holds it there. */
+	private camLock: number | null = null;
 	private score = 0;
 	private streak = 0;
 	private bestStreak = 0;
 	private perfects = 0;
 	private loose: Loose[] = [];
+	private puffs: Puff[] = [];
 	private texts: FloatText[] = [];
 	private endT = 0;
 	private reason = '';
 	private cheer = 0;
 	private t = 0;
 	private wind = 0;
-	private snow = new Snowfall();
 	private vw = W;
 	private vh = H;
 
@@ -80,11 +99,14 @@ export class SnowballStack implements Game {
 		this.swingSpeed = 1.6;
 		this.drop = null;
 		this.cam = 0;
+		this.camV = 0;
+		this.camLock = null;
 		this.score = 0;
 		this.streak = 0;
 		this.bestStreak = 0;
 		this.perfects = 0;
 		this.loose = [];
+		this.puffs = [];
 		this.texts = [];
 		this.endT = 0;
 		this.reason = '';
@@ -151,32 +173,108 @@ export class SnowballStack implements Game {
 					if (d.y >= restY) this.land(d, top, dx, sum, restY);
 				} else if (d.y > G - d.r) {
 					this.drop = null;
-					this.loose.push({ ...d, y: G - d.r, vx: Math.sign(dx) * 60, vy: -80 });
+					const miss: Loose = { ...d, vx: 0, vy: 0 };
+					this.loose.push(miss);
+					this.splat(miss);
 					this.fail('Missed the tower');
 				}
 			}
-		} else {
-			this.endT -= dt;
-			if (this.endT <= 0) {
-				this.finish();
-				return;
-			}
-		}
+		} else this.endT -= dt;
 		for (const b of this.loose) {
+			if (b.splat !== undefined) {
+				b.splat = Math.min(1, b.splat + dt * 5);
+				continue;
+			}
+			if (b.sq) b.sq = Math.max(0, b.sq - dt * 5);
 			b.vy += GRAVITY * dt;
 			b.x += b.vx * dt;
 			b.y += b.vy * dt;
 			b.a += (b.vx * dt) / b.r;
-			if (b.y > G - b.r) {
-				b.y = G - b.r;
-				b.vy *= -0.3;
-				b.vx *= 0.97;
+			// the first time a falling ball touches the tower it gets the same soft squash and puff as a landing
+			const hit = this.slideOver(b, b.r);
+			if (hit && !b.touched) {
+				b.touched = true;
+				b.sq = 1;
+				this.puffs.push({ x: hit.x, y: hit.y, vx: -40, life: 1 }, { x: hit.x, y: hit.y, vx: 40, life: 1 });
+			}
+			if (b.y > G - b.r) this.splat(b);
+		}
+		// falling balls push each other apart instead of passing through one another
+		const air = this.loose.filter((b) => b.splat === undefined);
+		for (let i = 0; i < air.length; i++) {
+			for (let j = i + 1; j < air.length; j++) {
+				const p = air[i];
+				const q = air[j];
+				const nx = q.x - p.x;
+				const ny = q.y - p.y;
+				const dist = Math.hypot(nx, ny);
+				const sum = p.r + q.r;
+				if (dist <= 0 || dist >= sum) continue;
+				const ux = nx / dist;
+				const uy = ny / dist;
+				const push = (sum - dist) / 2;
+				p.x -= ux * push;
+				p.y -= uy * push;
+				q.x += ux * push;
+				q.y += uy * push;
+				// share the closing speed so they nudge rather than bounce
+				const vn = (q.vx - p.vx) * ux + (q.vy - p.vy) * uy;
+				if (vn < 0) {
+					p.vx += (vn / 2) * ux;
+					p.vy += (vn / 2) * uy;
+					q.vx -= (vn / 2) * ux;
+					q.vy -= (vn / 2) * uy;
+				}
 			}
 		}
-		// keep the top of the tower about 300px from the top of the window
-		const camTarget = Math.min(0, this.top().y + this.offset().oy - 300);
-		this.cam += (camTarget - this.cam) * Math.min(1, dt * 4);
+		// follow the tower so the swinging ball, its hook and most of its rope stay inside the window:
+		// the top of the swinging ball sits at least 130px below the top edge, clear of the score
+		const top = this.top();
+		const swingTop = top.y - top.r - 2 * this.swingR - 120;
+		let camTarget = Math.min(0, swingTop + this.offset().oy - 130);
+		let falling = 0;
+		if (this.state === 'ending') {
+			// after a fall the camera rides down with the highest falling ball: it falls smoothly and is the
+			// last to land, so the camera never jumps as the others reach the ground
+			// lock onto the highest falling ball where it is on screen the moment the fall starts, then move
+			// with it: the balls all drop together, so the whole fall keeps its place on screen
+			let hi: Loose | null = null;
+			for (const b of this.loose) {
+				if (b.splat === undefined) {
+					if (!hi || b.y < hi.y) hi = b;
+					falling++;
+				}
+			}
+			if (hi && this.camLock === null) this.camLock = hi.y - this.cam;
+			const follow = hi && this.camLock !== null ? hi.y - this.camLock : 0;
+			// only ever pan down towards the ground; if it is all on screen already, stay put
+			camTarget = Math.max(this.cam, Math.min(0, follow));
+			// a critically damped spring that also matches the ball's own speed, so the camera keeps pace with
+			// the fall, then eases to a stop on the ground
+			const targetV = hi && follow < 0 ? Math.max(0, hi.vy) : 0;
+			const k = 60;
+			this.camV += ((camTarget - this.cam) * k + (targetV - this.camV) * 2 * Math.sqrt(k)) * dt;
+			// brake in time to glide to a stop on the ground rather than hitting it
+			this.camV = clamp(this.camV, 0, Math.sqrt(2 * 5000 * Math.max(0, -this.cam)));
+			this.cam = Math.min(0, this.cam + this.camV * dt);
+			if (this.cam === 0) this.camV = 0;
+		} else this.cam += (camTarget - this.cam) * Math.min(1, dt * 4);
+		// the run ends once everything has landed and the camera has reached the ground
+		if (this.state === 'ending' && this.endT <= 0 && ((!falling && Math.abs(this.cam - camTarget) < 2 && this.camV < 20) || this.endT < -4)) {
+			this.finish();
+			return;
+		}
 		if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt * 1.2);
+		for (const b of this.balls) {
+			if (b.sq) b.sq = Math.max(0, b.sq - dt * 5);
+			if (b.glow) b.glow = Math.max(0, b.glow - dt * 1.5);
+		}
+		for (const p of this.puffs) {
+			p.x += p.vx * dt;
+			p.vx *= 1 - dt * 4;
+			p.life -= dt * 2;
+		}
+		this.puffs = this.puffs.filter((p) => p.life > 0);
 		this.texts = updateTexts(this.texts, dt);
 	}
 
@@ -184,7 +282,13 @@ export class SnowballStack implements Game {
 		const sfx = this.host.sfx;
 		this.drop = null;
 		if (Math.abs(dx) > sum * 0.62) {
-			this.loose.push({ ...d, y: restY, vx: Math.sign(dx) * 170, vy: -120 });
+			// it squashes against the ball below, puffs, and slides off the side instead of bouncing
+			const dir = Math.sign(dx);
+			this.loose.push({ ...d, y: restY, vx: dir * 110, vy: 0, sq: 1, touched: true });
+			const ang = Math.atan2(restY - top.y, dx);
+			const cx = top.x + Math.cos(ang) * top.r;
+			const cy = top.y + Math.sin(ang) * top.r;
+			this.puffs.push({ x: cx, y: cy, vx: dir * 40, life: 1 }, { x: cx, y: cy, vx: -dir * 30, life: 1 });
 			this.fail('It rolled right off');
 			return;
 		}
@@ -211,7 +315,10 @@ export class SnowballStack implements Game {
 			this.text(`Golden +${GOLDEN_BONUS}`, x, y - d.r - 40, COLORS.gold, 16);
 		}
 		this.score += points;
-		this.balls.push({ x, y, r: d.r, a: rand(0, 6), golden: d.golden });
+		this.balls.push({ x, y, r: d.r, a: rand(0, 6), golden: d.golden, sq: 1, glow: perfect ? 1 : 0 });
+		// one small puff of powder on each side, where the two balls meet
+		const cy = y + d.r * 0.9;
+		this.puffs.push({ x: x - d.r * 0.45, y: cy, vx: -40, life: 1 }, { x: x + d.r * 0.45, y: cy, vx: 40, life: 1 });
 
 		const n = this.balls.length - 1;
 		this.swingR = Math.max(22, 42 - n * 0.9);
@@ -227,6 +334,98 @@ export class SnowballStack implements Game {
 			if (Math.abs(this.wind) > 15) this.text(this.wind > 0 ? 'Wind → ' : ' ← Wind', W / 2, 120, COLORS.ice, 16);
 		}
 		this.checkBalance();
+	}
+
+	/** Slide over the tower instead of passing through it: push out and drop the inward speed. */
+	private slideOver(o: { x: number; y: number; vx: number; vy: number }, r: number) {
+		let hit: { x: number; y: number } | null = null;
+		for (const t of this.balls) {
+			const nx = o.x - t.x;
+			const ny = o.y - t.y;
+			const dist = Math.hypot(nx, ny);
+			const sum = r + t.r;
+			if (dist > 0 && dist < sum) {
+				const ux = nx / dist;
+				const uy = ny / dist;
+				o.x = t.x + ux * sum;
+				o.y = t.y + uy * sum;
+				const vn = o.vx * ux + o.vy * uy;
+				if (vn < 0) {
+					o.vx -= vn * ux;
+					o.vy -= vn * uy;
+				}
+				hit = { x: t.x + ux * t.r, y: t.y + uy * t.r };
+			}
+		}
+		return hit;
+	}
+
+	/** A falling ball hits the ground and bursts into a soft heap of snow instead of bouncing. */
+	private splat(b: Loose) {
+		b.y = G - b.r;
+		b.vx = 0;
+		b.vy = 0;
+		b.splat = 0;
+		for (const side of [-1, 1]) {
+			this.puffs.push(
+				{ x: b.x + side * b.r * 0.6, y: G - 6, vx: side * 70, life: 1 },
+				{ x: b.x + side * b.r * 0.2, y: G - b.r * 0.5, vx: side * 30, life: 1 },
+			);
+		}
+	}
+
+	/** Traces one heap of snow where a ball burst: a low lumpy mound plus a few clumps knocked loose. */
+	private heapPath(c: CanvasRenderingContext2D, b: Loose) {
+		const k = b.splat ?? 0;
+		const e = 1 - (1 - k) * (1 - k);
+		const w = b.r * (1 + 0.45 * e);
+		const h = b.r * (2 - 1.45 * e);
+		const x = b.x;
+		c.moveTo(x - w, G);
+		c.bezierCurveTo(x - w, G - h * 0.55, x - w * 0.6, G - h * 0.95, x - w * 0.25, G - h * 0.9);
+		c.bezierCurveTo(x - w * 0.1, G - h * 1.05, x + w * 0.2, G - h * 1.02, x + w * 0.35, G - h * 0.85);
+		c.bezierCurveTo(x + w * 0.7, G - h * 0.9, x + w, G - h * 0.5, x + w, G);
+		c.closePath();
+		const clumps: [number, number][] = [[-1.25, 0.16], [-1.05, 0.1], [1.15, 0.14], [1.38, 0.09]];
+		for (const [dx, cr] of clumps) {
+			const cx = x + dx * w * (0.8 + 0.2 * e);
+			const rr = b.r * cr;
+			c.moveTo(cx + rr, G - rr * 0.8);
+			c.arc(cx, G - rr * 0.8, rr, 0, Math.PI * 2);
+		}
+		return { x, w, h };
+	}
+
+	/**
+	 * All heaps drawn as one pile: every outline goes down first at double width, then every fill on top,
+	 * so where heaps overlap only the outer edge of the pile keeps its line.
+	 */
+	private drawHeaps(c: CanvasRenderingContext2D, heaps: Loose[]) {
+		if (!heaps.length) return;
+		c.strokeStyle = COLORS.outline;
+		c.lineWidth = 4;
+		c.lineJoin = 'round';
+		for (const b of heaps) {
+			c.beginPath();
+			this.heapPath(c, b);
+			c.stroke();
+		}
+		for (const b of heaps) {
+			c.beginPath();
+			const { x, w, h } = this.heapPath(c, b);
+			const g = c.createRadialGradient(x - w * 0.3, G - h * 0.8, w * 0.1, x, G - h * 0.3, w * 1.3);
+			if (b.golden) {
+				g.addColorStop(0, '#fff6d8');
+				g.addColorStop(0.6, '#ffe08a');
+				g.addColorStop(1, '#d9a43a');
+			} else {
+				g.addColorStop(0, '#ffffff');
+				g.addColorStop(0.6, '#e6effb');
+				g.addColorStop(1, '#b6c9e3');
+			}
+			c.fillStyle = g;
+			c.fill();
+		}
 	}
 
 	private checkBalance() {
@@ -245,7 +444,14 @@ export class SnowballStack implements Game {
 			if (Math.abs(off) > sup.r * 0.72) {
 				const dir = Math.sign(off);
 				const falling = b.splice(k);
-				falling.forEach((f, i) => this.loose.push({ ...f, vx: dir * (70 + i * 35), vy: -60 - i * 10 }));
+				// the broken part tips over: higher balls swing out faster, nothing is thrown upward
+				falling.forEach((f, i) => this.loose.push({ ...f, vx: dir * (40 + i * 30), vy: 0 }));
+				// a soft puff where the tower snapped
+				const f0 = falling[0];
+				const d = Math.hypot(f0.x - sup.x, f0.y - sup.y) || 1;
+				const bx = sup.x + ((f0.x - sup.x) / d) * sup.r;
+				const by = sup.y + ((f0.y - sup.y) / d) * sup.r;
+				this.puffs.push({ x: bx, y: by, vx: dir * 45, life: 1 }, { x: bx, y: by, vx: -dir * 35, life: 1 });
 				this.text('Timber!', sup.x, sup.y - sup.r - 30, COLORS.ember, 22);
 				this.fail('The tower toppled');
 				return;
@@ -291,7 +497,28 @@ export class SnowballStack implements Game {
 	releaseInput() {}
 
 	// ---------- drawing ----------
-	private snowball(c: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, golden: boolean) {
+	private snowball(c: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, golden: boolean, sq = 0, glow = 0) {
+		if (glow > 0) {
+			const halo = c.createRadialGradient(x, y, r * 0.9, x, y, r * 1.45);
+			halo.addColorStop(0, `rgba(255,226,140,${(0.4 * glow).toFixed(3)})`);
+			halo.addColorStop(1, 'rgba(255,226,140,0)');
+			c.fillStyle = halo;
+			c.beginPath();
+			c.arc(x, y, r * 1.45, 0, Math.PI * 2);
+			c.fill();
+		}
+		if (sq <= 0) return this.snowballBody(c, x, y, r, a, golden);
+		// a slight squash about the bottom of the ball that springs back
+		const k = sq * 0.08;
+		c.save();
+		c.translate(x, y + r);
+		c.scale(1 + k, 1 - k);
+		c.translate(-x, -(y + r));
+		this.snowballBody(c, x, y, r, a, golden);
+		c.restore();
+	}
+
+	private snowballBody(c: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, golden: boolean) {
 		const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
 		if (golden) {
 			g.addColorStop(0, '#fff6d8');
@@ -314,6 +541,50 @@ export class SnowballStack implements Game {
 			const ang = a + i * 1.7;
 			ell(c, x + Math.cos(ang) * r * 0.55, y + Math.sin(ang) * r * 0.5, r * 0.12, r * 0.08, ang);
 		}
+	}
+
+	/** A rope coming down from above, fading in at the top, ending in a small metal hook at the top of the ball. */
+	private drawHanger(c: CanvasRenderingContext2D, x: number, y: number) {
+		const top = y - 110;
+		const g = c.createLinearGradient(0, top, 0, y - 8);
+		g.addColorStop(0, 'rgba(214,190,150,0)');
+		g.addColorStop(0.35, 'rgba(214,190,150,.9)');
+		g.addColorStop(1, 'rgba(214,190,150,1)');
+		c.strokeStyle = g;
+		c.lineWidth = 3;
+		c.lineCap = 'round';
+		c.beginPath();
+		c.moveTo(x, top);
+		c.lineTo(x, y - 12);
+		c.stroke();
+		// twists along the rope
+		c.strokeStyle = 'rgba(150,115,75,.55)';
+		c.lineWidth = 1;
+		c.beginPath();
+		for (let k = y - 20; k > top + 30; k -= 7) {
+			c.moveTo(x - 1.5, k);
+			c.lineTo(x + 1.5, k - 3);
+		}
+		c.stroke();
+		// the hook
+		c.strokeStyle = COLORS.outline;
+		c.lineWidth = 4.5;
+		c.beginPath();
+		c.moveTo(x, y - 13);
+		c.lineTo(x, y - 4);
+		c.arc(x + 4, y - 4, 4, Math.PI, Math.PI * 0.15, true);
+		c.stroke();
+		c.strokeStyle = '#b8c6d8';
+		c.lineWidth = 2.2;
+		c.stroke();
+		// the knot where rope meets hook
+		c.fillStyle = '#d6bf96';
+		c.strokeStyle = COLORS.outline;
+		c.lineWidth = 1.5;
+		c.beginPath();
+		c.arc(x, y - 14, 3, 0, Math.PI * 2);
+		c.fill();
+		c.stroke();
 	}
 
 	draw(c: CanvasRenderingContext2D, t: number, dt: number) {
@@ -424,8 +695,25 @@ export class SnowballStack implements Game {
 			flip: true,
 		});
 
-		for (const b of this.balls) this.snowball(c, b.x, b.y, b.r, b.a, b.golden);
-		for (const b of this.loose) this.snowball(c, b.x, b.y, b.r, b.a, b.golden);
+		for (const b of this.balls) this.snowball(c, b.x, b.y, b.r, b.a, b.golden, b.sq, b.glow);
+		this.drawHeaps(c, this.loose.filter((b) => b.splat !== undefined));
+		for (const b of this.loose) if (b.splat === undefined) this.snowball(c, b.x, b.y, b.r, b.a, b.golden, b.sq);
+		// powder puffs: soft white wisps with no outline
+		for (const p of this.puffs) {
+			c.save();
+			c.globalAlpha = p.life * 0.8;
+			c.translate(p.x, p.y);
+			const s = 6 + (1 - p.life) * 6;
+			c.scale(s * 1.5, s);
+			const mist = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+			mist.addColorStop(0, 'rgba(255,255,255,.95)');
+			mist.addColorStop(1, 'rgba(255,255,255,0)');
+			c.fillStyle = mist;
+			c.beginPath();
+			c.arc(0, 0, 1, 0, Math.PI * 2);
+			c.fill();
+			c.restore();
+		}
 
 		if (this.state === 'play') {
 			if (this.drop) this.snowball(c, this.drop.x, this.drop.y, this.drop.r, 0, this.drop.golden);
@@ -440,18 +728,12 @@ export class SnowballStack implements Game {
 				c.lineTo(p.x, top.y - top.r - 6);
 				c.stroke();
 				c.setLineDash([]);
-				c.strokeStyle = 'rgba(207,230,255,.35)';
-				c.beginPath();
-				c.moveTo(p.x, p.y - p.r - 60);
-				c.lineTo(p.x, p.y - p.r);
-				c.stroke();
 				this.snowball(c, p.x, p.y, p.r, t, this.nextGolden());
+				this.drawHanger(c, p.x, p.y - p.r);
 			}
 		}
 		drawTexts(c, this.texts);
 		c.restore();
-
-		this.snow.draw(c, t, dt, 0, 'rgba(255,255,255,.75)', vw, vh);
 
 		label(c, String(this.score), vw / 2, 40, 42, COLORS.snow);
 		if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);

@@ -3,7 +3,7 @@ import type { Sfx } from './audio';
 export type GameId = 'runner' | 'stack' | 'hop' | 'slide' | 'glide';
 export const GAME_INDEX: Record<GameId, number> = { runner: 0, stack: 1, hop: 2, slide: 3, glide: 4 };
 /** Menu, arrow key and leaderboard order. Display only: on-chain ids come from GAME_INDEX. */
-export const GAME_IDS: GameId[] = ['runner', 'hop', 'glide', 'stack', 'slide'];
+export const GAME_IDS: GameId[] = ['runner', 'hop', 'stack', 'glide', 'slide'];
 export const GAME_NAMES: Record<GameId, string> = {
 	runner: 'Avalanche Run',
 	stack: 'Snowball Stack',
