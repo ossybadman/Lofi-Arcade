@@ -528,8 +528,8 @@ export class IcebergHop implements Game {
 		shape.lineTo(this.vw + 4, this.sea);
 		shape.closePath();
 		const g = c.createLinearGradient(0, this.sea - 160 * hk, 0, this.sea);
-		g.addColorStop(0, '#cfd6df');
-		g.addColorStop(1, '#a9b4c2');
+		g.addColorStop(0, '#dce5f0');
+		g.addColorStop(1, '#b3c2d6');
 		c.fillStyle = g;
 		c.fill(shape);
 		// fine snow grain over the whole ridge, sliding with it
@@ -553,7 +553,7 @@ export class IcebergHop implements Game {
 				}
 			}
 		};
-		c.fillStyle = 'rgba(150,162,180,.16)';
+		c.fillStyle = 'rgba(140,160,195,.16)';
 		marks(RIDGE_PATCHES, (x, y, size) => {
 			c.beginPath();
 			c.ellipse(x, y, size * hk * 1.4, size * hk * 0.45, 0, 0, Math.PI * 2);
