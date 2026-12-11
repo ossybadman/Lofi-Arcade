@@ -1,5 +1,5 @@
 import { COLORS, drawTexts, ell, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
-import { drawLofiArt, drawWhiteTree } from './lofi-art';
+import { drawLofiArt, drawLofiTree, drawWhiteTree } from './lofi-art';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Floe {
@@ -40,10 +40,13 @@ const JUMP_T = 0.62;
 /** White pines on the mountain crest: position along the range and relative size. */
 const TREES: [number, number][] = [
 	[140, 1],
-	[168, 0.75],
-	[620, 0.9],
 	[860, 1.1],
 	[884, 0.8],
+];
+/** Green pines (the ones from Avalanche Run) in place of some of the white ones: position and relative size. */
+const GREEN_TREES: [number, number][] = [
+	[168, 0.75],
+	[620, 0.9],
 ];
 /** Texture on the mountain, soft snow patches: position along the range, depth below the crest (0 to 1), and size. */
 const RIDGE_PATCHES = Array.from({ length: 14 }, () => ({ at: rand(0, 1100), depth: rand(0.2, 0.7), size: rand(18, 40) }));
@@ -92,6 +95,14 @@ export class IcebergHop implements Game {
 	resize(w: number, h: number) {
 		this.vw = w;
 		this.vh = h;
+	}
+
+	/**
+	 * How far across the screen Lofi hops before the camera starts to follow. Phones follow him from
+	 * the start; on wider windows he first hops to the middle, then the scene moves with him.
+	 */
+	private anchor() {
+		return this.vw < 700 ? LOFI_X : this.vw * 0.5;
 	}
 
 	/** Sea level: keep the water near the bottom of any window. */
@@ -235,7 +246,7 @@ export class IcebergHop implements Game {
 			}
 		}
 
-		this.camX += (this.lx - LOFI_X - this.camX) * Math.min(1, dt * 4);
+		this.camX += (Math.max(0, this.lx - this.anchor()) - this.camX) * Math.min(1, dt * 4);
 		while (this.floes[this.floes.length - 1].baseX < this.camX + this.vw + 260) this.addFloe();
 		this.floes = this.floes.filter((f) => f.baseX + f.w > this.camX - 120 && f.sunk < 1.5);
 		for (const r of this.rings) r.t += dt;
@@ -378,7 +389,7 @@ export class IcebergHop implements Game {
 	}
 
 	/**
-	 * A floe. Cracked floes show a jagged line down the middle; once Lofi lands they snap along it and
+	 * A floe. Cracked floes look whole; once Lofi lands they snap along a clean slanted cut and
 	 * the two halves pull apart and tilt, then drift apart and sink with a splash.
 	 */
 	private drawFloe(c: CanvasRenderingContext2D, f: Floe, part: FloePart) {
@@ -389,25 +400,17 @@ export class IcebergHop implements Game {
 		c.save();
 		c.translate(x + shake, y);
 		// the split line, in units of (width, pixels)
+		// a clean, slightly slanted straight cut; it starts above the ice and ends below it so the halves cut cleanly
 		const split: [number, number][] = [
-			[0.03, -14],
-			[-0.06, -5],
-			[0.05, 3],
-			[-0.03, 11],
-			[0.04, 22],
+			[0.035, -14],
+			[-0.025, 22],
 		];
+		// the edge outline only runs where the cut crosses the ice, from the top edge to the waterline
+		const edgeAt = (v: number) => (0.035 + (-0.06 * (v + 14)) / 36) * w;
+		const edgeTop = -9.3;
+		const edgeBottom = 15.5;
 		if (!f.cracked || f.crackT < 0) {
 			this.drawChunk(c, w, part);
-			if (f.cracked && part === 'top') {
-				c.strokeStyle = '#3d6891';
-				c.lineWidth = 1.6;
-				c.lineJoin = 'round';
-				c.beginPath();
-				// the split line starts above the ice so the halves cut cleanly; the hairline starts just inside the top edge
-				c.moveTo(-0.024 * w, -8.6);
-				split.slice(1, 4).forEach(([u, v]) => c.lineTo(u * w, v));
-				c.stroke();
-			}
 		} else {
 			// p runs 0 to 1 while cracking; the sinking stage carries on from there
 			const p = f.sinking ? 1 : 1 - f.crackT / 1.2;
@@ -431,10 +434,11 @@ export class IcebergHop implements Game {
 				c.restore();
 				if (pt === 'top') {
 					c.strokeStyle = COLORS.outline;
-					c.lineWidth = 2;
-					c.lineJoin = 'round';
+					c.lineWidth = 1.6;
+					c.lineCap = 'round';
 					c.beginPath();
-					split.slice(0, 4).forEach(([u, v], i) => (i ? c.lineTo(u * w, v) : c.moveTo(u * w, v)));
+					c.moveTo(edgeAt(edgeTop), edgeTop);
+					c.lineTo(edgeAt(edgeBottom), edgeBottom);
 					c.stroke();
 				}
 				c.restore();
@@ -571,7 +575,15 @@ export class IcebergHop implements Game {
 		c.stroke();
 		c.restore();
 
-		// a few small snowy white pines (the ones from Avalanche Run) on the crest, in little groups
+		// a few small pines (the ones from Avalanche Run) on the crest, in little groups:
+		// the green ones first so the white ones stand in front of them
+		for (const [at, size] of GREEN_TREES) {
+			const base = (((at * k - shift) % period) + period) % period;
+			for (let tx = base - period; tx < this.vw + 20; tx += period) {
+				if (tx < -20) continue;
+				drawLofiTree(c, tx, ridge(tx) + 4, size * hk * 0.6);
+			}
+		}
 		for (const [at, size] of TREES) {
 			const base = (((at * k - shift) % period) + period) % period;
 			for (let tx = base - period; tx < this.vw + 20; tx += period) {

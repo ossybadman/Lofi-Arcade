@@ -15,7 +15,8 @@ export const dAppKit = createDAppKit({
 				}),
 			]
 		: [],
-	slushWalletConfig: { appName: 'Lofi Snow Arcade' },
+	// Google zkLogin is the only way to sign in, so the Slush web wallet is turned off
+	slushWalletConfig: null,
 });
 
 declare module '@mysten/dapp-kit-react' {

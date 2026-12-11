@@ -27,7 +27,7 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 
 	if (!ON_CHAIN) {
 		return (
-			<section className="panel leaderboard" aria-labelledby="lb-title">
+			<section className="leaderboard" aria-labelledby="lb-title">
 				<h2 id="lb-title">Leaderboard</h2>
 				<p className="muted">The leaderboard appears here once the arcade contract is live on Sui.</p>
 			</section>
@@ -41,7 +41,7 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 	const myBest = account && snap ? snap.bests[account.address]?.score : undefined;
 
 	return (
-		<section className="panel leaderboard" aria-labelledby="lb-title">
+		<section className="leaderboard" aria-labelledby="lb-title">
 			<div className="panel-head">
 				<h2 id="lb-title">Leaderboard</h2>
 				{live && live.plays > 0 && (

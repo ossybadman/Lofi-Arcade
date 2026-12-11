@@ -1,5 +1,14 @@
 import { GAME_NAMES, type GameId } from '../games/types';
 
+/** A one line description of each game, shown under Play with Lofi in the About drawer. */
+export const ABOUT: Record<GameId, string> = {
+	runner: 'Ski down the mountain with Lofi and outrun the avalanche behind him.',
+	hop: 'Hop Lofi across the floating ice before the floes crack and sink.',
+	stack: 'Drop snowballs to build the tallest tower you can without it toppling.',
+	glide: 'Fly Lofi\'s kite through the ice cave without touching the walls.',
+	slide: 'Slide Lofi across the ice to grab every coin, then reach the cave.',
+};
+
 /** Short rules for each game, shown in the About drawer for the game the player is on. */
 const RULES: Record<GameId, string[]> = {
 	runner: ['Steer to dodge trees, ice and snowballs.', 'Trampolines give big air.', 'Hits let the avalanche catch up.'],
@@ -11,13 +20,13 @@ const RULES: Record<GameId, string[]> = {
 
 export function HowToPlay({ gameId }: { gameId: GameId }) {
 	return (
-		<section className="panel how-to" aria-label={`How to play ${GAME_NAMES[gameId]}`}>
+		<section className="how-to" aria-label={`How to play ${GAME_NAMES[gameId]}`}>
 			<h2>How to play</h2>
-			<ol>
+			<ul>
 				{RULES[gameId].map((s) => (
 					<li key={s}>{s}</li>
 				))}
-			</ol>
+			</ul>
 		</section>
 	);
 }

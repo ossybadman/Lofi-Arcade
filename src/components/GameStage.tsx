@@ -10,7 +10,7 @@ import { AvalancheRun } from '../games/runner';
 import { SlipperySlope } from '../games/slide';
 import { SnowballStack } from '../games/stack';
 import { GAME_IDS, GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
-import { finishRun, requestSnapshot, startRun } from '../lib/api';
+import { finishRun, requestSnapshot, startRun, type SignedTicket } from '../lib/api';
 import { submitScore, type SubmitOutcome } from '../lib/chain';
 
 export type Phase = 'menu' | 'playing' | 'paused' | 'over';
@@ -288,7 +288,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		const down = (e: KeyboardEvent) => {
 			const target = e.target as HTMLElement | null;
 			if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-			// the connect dialog has its own buttons; leave the keyboard to it
+			// an open dialog has its own buttons; leave the keyboard to it
 			if (document.querySelector('dialog[open]')) return;
 			const p = phaseRef.current;
 			// Space always drives the game, even when a button such as Pause or Sound has focus:
@@ -362,24 +362,30 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		const tokenPromise = tokenRef.current;
 		const token = tokenPromise ? await tokenPromise : null;
 		if (!token) {
-			setSave({ kind: 'error', message: 'This run was not registered with the server. Connect before you start a run to save it.' });
+			setSave({ kind: 'error', message: 'This run was not registered with the server.' });
 			return;
 		}
-		try {
-			setSave({ kind: 'saving', step: 'Checking your run…' });
-			const { ticket } = await finishRun(token, result.score);
-			setSave({ kind: 'saving', step: isZkLogin ? 'Saving to Sui…' : 'Approve the transaction in your wallet…' });
-			const outcome = await submitScore(account.address, ticket);
-			setSave({ kind: 'saved', outcome });
-			tokenRef.current = null;
-			void requestSnapshot().then(() => onScoreSaved());
-			onScoreSaved();
-		} catch (e) {
-			setSave({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+		// saving is handled for the player: retry quietly a few times and never show a failure
+		setSave({ kind: 'saving', step: '' });
+		let ticket: SignedTicket | null = null;
+		for (let attempt = 0; attempt < 4; attempt++) {
+			try {
+				if (!ticket) ticket = (await finishRun(token, result.score)).ticket;
+				const outcome = await submitScore(account.address, ticket);
+				setSave({ kind: 'saved', outcome });
+				tokenRef.current = null;
+				void requestSnapshot().then(() => onScoreSaved());
+				onScoreSaved();
+				return;
+			} catch (e) {
+				console.error('Score save failed, attempt', attempt + 1, e);
+				await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+			}
 		}
-	}, [account, isZkLogin, onScoreSaved, result]);
+		setSave({ kind: 'error', message: 'Score save failed.' });
+	}, [account, onScoreSaved, result]);
 
-	// zkLogin players have no wallet popup, so save their runs automatically
+	// players sign in with Google (zkLogin), which needs no wallet popup, so every run saves automatically
 	useEffect(() => {
 		if (phase === 'over' && result && isZkLogin && ON_CHAIN && runPlayer === account?.address && save.kind === 'idle' && result.score > 0) {
 			void saveScore();
@@ -517,11 +523,6 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 							<button className="btn" onClick={begin}>
 								Play
 							</button>
-							{ON_CHAIN && !account && (
-								<button className="link-btn small" onClick={onRequestConnect}>
-									Connect to save scores on Sui
-								</button>
-							)}
 						</div>
 					</div>
 				)}
@@ -568,11 +569,6 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 							<button className="btn" onClick={begin}>
 								Play again
 							</button>
-							{ON_CHAIN && result.score > 0 && !account && (
-								<button className="link-btn small" onClick={onRequestConnect}>
-									Connect to save your next run on Sui
-								</button>
-							)}
 							<button className="link-btn small" onClick={quit}>
 								Quit to menu
 							</button>
@@ -595,21 +591,14 @@ function SavePanel(props: {
 	const { save, account, runPlayer, score } = props;
 	// a guest sees the connect link below Play again instead (rendered by the end card)
 	if (!ON_CHAIN || score <= 0 || !account) return null;
-	if (runPlayer !== account) return <p className="muted small">You connected during this run. Your next run can be saved on Sui.</p>;
+	if (runPlayer !== account) return <p className="muted small">You signed in during this run. Your next run will be saved on Sui.</p>;
 
 	switch (save.kind) {
+		// the run saves on its own in the background; nothing shows until it is saved
 		case 'idle':
-			return (
-				<button className="btn btn-sui" onClick={props.onSave}>
-					Save score on Sui
-				</button>
-			);
 		case 'saving':
-			return (
-				<p className="save-status" role="status">
-					<span className="spinner" aria-hidden="true" /> {save.step}
-				</p>
-			);
+		case 'error':
+			return null;
 		case 'saved': {
 			const { outcome } = save;
 			return (
@@ -633,14 +622,5 @@ function SavePanel(props: {
 				</div>
 			);
 		}
-		case 'error':
-			return (
-				<div className="save-error" role="alert">
-					<p>{save.message}</p>
-					<button className="link-btn" onClick={props.onSave}>
-						Try again
-					</button>
-				</div>
-			);
 	}
 }

@@ -1,10 +1,10 @@
 import { useDAppKit, useWalletConnection, useWallets } from '@mysten/dapp-kit-react';
 import { isEnokiWallet, isGoogleWallet } from '@mysten/enoki';
-import { useEffect, useRef, useState } from 'react';
-import { ZKLOGIN, explorerAccount } from '../config';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { explorerAccount } from '../config';
 import { shortAddress } from '../lib/leaderboard';
 
-export function WalletButton({ onOpen }: { onOpen: () => void }) {
+export function WalletButton({ onSignIn }: { onSignIn: () => void }) {
 	const connection = useWalletConnection();
 	const dAppKit = useDAppKit();
 	const [menu, setMenu] = useState(false);
@@ -19,17 +19,23 @@ export function WalletButton({ onOpen }: { onOpen: () => void }) {
 		return () => document.removeEventListener('mousedown', close);
 	}, [menu]);
 
+	// only Google (zkLogin) sign in is supported: drop any browser wallet that reconnects on its own
+	const otherWallet = !!connection.wallet && !isEnokiWallet(connection.wallet);
+	useEffect(() => {
+		if (otherWallet) void dAppKit.disconnectWallet();
+	}, [otherWallet, dAppKit]);
+
 	if (connection.status === 'connecting' || connection.status === 'reconnecting') {
 		return (
 			<button className="wallet-btn" disabled>
-				Connecting…
+				Signing in…
 			</button>
 		);
 	}
-	if (!connection.account || !connection.wallet) {
+	if (!connection.account || !connection.wallet || otherWallet) {
 		return (
-			<button className="wallet-btn" onClick={onOpen}>
-				Connect
+			<button className="wallet-btn" onClick={onSignIn}>
+				Sign in
 			</button>
 		);
 	}
@@ -65,7 +71,7 @@ export function WalletButton({ onOpen }: { onOpen: () => void }) {
 							void dAppKit.disconnectWallet();
 						}}
 					>
-						Disconnect
+						Sign out
 					</button>
 				</div>
 			)}
@@ -73,13 +79,16 @@ export function WalletButton({ onOpen }: { onOpen: () => void }) {
 	);
 }
 
-export function ConnectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * The sign in popup: one Continue with Google button (zkLogin). Until Google sign in is set up,
+ * the button is a placeholder that does nothing.
+ */
+export function SignInDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
 	const wallets = useWallets();
 	const dAppKit = useDAppKit();
 	const connection = useWalletConnection();
-	const [error, setError] = useState<string | null>(null);
-	const [busy, setBusy] = useState<string | null>(null);
 	const dialogRef = useRef<HTMLDialogElement>(null);
+	const google = wallets.find((w) => isEnokiWallet(w) && isGoogleWallet(w));
 
 	useEffect(() => {
 		const d = dialogRef.current;
@@ -88,77 +97,25 @@ export function ConnectDialog({ open, onClose }: { open: boolean; onClose: () =>
 		if (!open && d.open) d.close();
 	}, [open]);
 
+	// close once signed in
 	useEffect(() => {
 		if (open && connection.isConnected) onClose();
 	}, [open, connection.isConnected, onClose]);
 
-	const google = wallets.find((w) => isEnokiWallet(w) && isGoogleWallet(w));
-	const others = wallets.filter((w) => !isEnokiWallet(w));
-
-	const connect = async (w: (typeof wallets)[number]) => {
-		setError(null);
-		setBusy(w.name);
-		try {
-			await dAppKit.connectWallet({ wallet: w });
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Could not connect. Try again.');
-		} finally {
-			setBusy(null);
-		}
-	};
+	const signIn = useCallback(() => {
+		if (google) void dAppKit.connectWallet({ wallet: google }).catch(() => undefined);
+	}, [google, dAppKit]);
 
 	return (
 		<dialog ref={dialogRef} className="connect-dialog" onClose={onClose} onCancel={onClose}>
 			<div className="connect-head">
-				<h2>Save your scores on Sui</h2>
+				<h2>Sign in</h2>
 				<button className="icon-btn" onClick={onClose} aria-label="Close">
 					✕
 				</button>
 			</div>
-			<p className="muted">
-				Your best scores, play counts and badges are kept on Sui. Sign in with Google for a wallet with no setup, or
-				connect the Sui wallet you already use.
-			</p>
-
-			{google ? (
-				<button className="btn btn-google" onClick={() => connect(google)} disabled={!!busy}>
-					<GoogleMark /> {busy === google.name ? 'Opening Google…' : 'Continue with Google'}
-				</button>
-			) : (
-				ZKLOGIN && <p className="muted small">Google sign-in is loading…</p>
-			)}
-			{google && <p className="muted small center">zkLogin creates a Sui address from your Google account. Gas is covered by the arcade.</p>}
-
-			<div className="divider">
-				<span>or use a wallet</span>
-			</div>
-			{others.length > 0 ? (
-				<ul className="wallet-list">
-					{others.map((w) => (
-						<li key={w.name}>
-							<button onClick={() => connect(w)} disabled={!!busy}>
-								{w.icon && <img src={w.icon} alt="" width={28} height={28} />}
-								<span>{busy === w.name ? 'Connecting…' : w.name}</span>
-							</button>
-						</li>
-					))}
-				</ul>
-			) : (
-				<p className="muted small">
-					No Sui wallet found in this browser. Install{' '}
-					<a href="https://slush.app" target="_blank" rel="noreferrer">
-						Slush
-					</a>{' '}
-					or another Sui wallet, then reload.
-				</p>
-			)}
-			{error && (
-				<p className="save-error" role="alert">
-					{error}
-				</p>
-			)}
-			<button className="link-btn" onClick={onClose}>
-				Keep playing as a guest
+			<button className="btn btn-google" onClick={signIn}>
+				<GoogleMark /> Continue with Google
 			</button>
 		</dialog>
 	);

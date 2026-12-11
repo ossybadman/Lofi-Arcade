@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { GameStage, type Phase } from './components/GameStage';
-import { HowToPlay } from './components/HowToPlay';
+import { ABOUT, HowToPlay } from './components/HowToPlay';
 import { Leaderboard } from './components/Leaderboard';
-import { ConnectDialog, WalletButton } from './components/Wallet';
+import { SignInDialog, WalletButton } from './components/Wallet';
 import { GAME_IDS, type GameId } from './games/types';
 
 function gameFromHash(): GameId {
@@ -13,7 +13,6 @@ function gameFromHash(): GameId {
 
 export function App() {
 	const [gameId, setGameId] = useState<GameId>(gameFromHash);
-	const [connectOpen, setConnectOpen] = useState(false);
 	const [boardOpen, setBoardOpen] = useState(false);
 	const [playing, setPlaying] = useState(false);
 	const [phase, setPhase] = useState<Phase>('menu');
@@ -41,8 +40,9 @@ export function App() {
 	const onScoreSaved = useCallback(() => {
 		void queryClient.invalidateQueries({ queryKey: ['arcade'] });
 	}, [queryClient]);
-	const openConnect = useCallback(() => setConnectOpen(true), []);
-	const closeConnect = useCallback(() => setConnectOpen(false), []);
+	const [signInOpen, setSignInOpen] = useState(false);
+	const openSignIn = useCallback(() => setSignInOpen(true), []);
+	const closeSignIn = useCallback(() => setSignInOpen(false), []);
 
 	return (
 		<div className="app" data-playing={playing ? '' : undefined} data-phase={phase}>
@@ -51,7 +51,7 @@ export function App() {
 					gameId={gameId}
 					onPick={pick}
 					onPhaseChange={onPhaseChange}
-					onRequestConnect={openConnect}
+					onRequestConnect={openSignIn}
 					onScoreSaved={onScoreSaved}
 				/>
 			</main>
@@ -67,7 +67,7 @@ export function App() {
 					<button className="ghost-btn" onClick={() => setBoardOpen((o) => !o)} aria-expanded={boardOpen} aria-controls="board">
 						About
 					</button>
-					<WalletButton onOpen={openConnect} />
+					<WalletButton onSignIn={openSignIn} />
 				</div>
 			</header>
 
@@ -76,18 +76,24 @@ export function App() {
 					<button className="icon-btn drawer-close" onClick={() => setBoardOpen(false)} aria-label="Close about">
 						✕
 					</button>
-					<section className="panel hero-card">
-						<img src="art/lofi-flag.png" alt="Lofi the Yeti holding a Sui flag on an iceberg" />
-						<div>
+					<section className="panel about-card">
+						{/* a small night scene from the game world: sky, moon, stars, and Lofi on a snowy ridge */}
+						<div className="about-scene">
+							<span className="about-moon" aria-hidden="true" />
+							<span className="about-stars" aria-hidden="true" />
+							<svg className="about-ridge" viewBox="0 0 340 50" preserveAspectRatio="none" aria-hidden="true">
+								<path d="M0 30 C60 10 110 14 170 26 S280 40 340 18 V50 H0Z" fill="#dce5f0" />
+								<path d="M0 40 C80 30 160 34 220 40 S300 46 340 36 V50 H0Z" fill="currentColor" />
+							</svg>
+							<img src="art/lofi-flag.png" alt="Lofi the Yeti holding a Sui flag on an iceberg" />
 							<h2>Play with Lofi</h2>
-							<p>
-								Five quick snowy games. Play as a guest, or connect to keep your best runs on Sui and climb the
-								Walrus-backed leaderboard. Hit score milestones to collect Bronze, Silver and Gold badges.
-							</p>
+						</div>
+						<div className="about-body">
+							<p className="about-lead">{ABOUT[gameId]}</p>
+							<HowToPlay gameId={gameId} />
+							<Leaderboard initialGame={gameId} />
 						</div>
 					</section>
-					<HowToPlay gameId={gameId} />
-					<Leaderboard initialGame={gameId} />
 				</aside>
 			)}
 
@@ -99,7 +105,7 @@ export function App() {
 				</p>
 			</footer>
 
-			<ConnectDialog open={connectOpen} onClose={closeConnect} />
+			<SignInDialog open={signInOpen} onClose={closeSignIn} />
 		</div>
 	);
 }
