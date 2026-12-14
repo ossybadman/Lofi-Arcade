@@ -45,13 +45,16 @@ const GOLDEN_BONUS = 3;
 /** Balls it takes for the tower to draw level with Mount Fuji's summit. */
 const SUMMIT_BALLS = 100;
 const LARGEST = 42;
-const SMALLEST = 22;
+const SMALLEST = 28;
 /** How far up the climb n balls is, 0 to 1. Balls shrink and swing faster evenly all the way to the summit. */
 const climbed = (n: number) => Math.min(1, n / SUMMIT_BALLS);
 /** The size of the next ball, after n have landed. */
 const ballRadius = (n: number) => LARGEST - (LARGEST - SMALLEST) * climbed(n);
 /** How fast the next ball swings, after n have landed. */
-const swingSpeed = (n: number) => 1.6 + 2.2 * climbed(n);
+const swingSpeed = (n: number) => 1.5 + 1.5 * climbed(n);
+
+/** How far off centre a ball can land and still count as Perfect. */
+const PERFECT = 7;
 
 /** Stars as fractions of the view, so they fill any window size. */
 const stars = Array.from({ length: 320 }, () => ({ x: Math.random(), y: Math.random(), r: rand(0.5, 1.6), tw: rand(0, 6) }));
@@ -87,7 +90,6 @@ export class SnowballStack implements Game {
 	private reason = '';
 	private cheer = 0;
 	private t = 0;
-	private wind = 0;
 	private vw = W;
 	private vh = H;
 	private fuji = new Fuji();
@@ -131,7 +133,6 @@ export class SnowballStack implements Game {
 		this.reason = '';
 		this.cheer = 0;
 		this.t = 0;
-		this.wind = 0;
 		this.aimSummit();
 	}
 
@@ -200,7 +201,6 @@ export class SnowballStack implements Game {
 			const d = this.drop;
 			if (d) {
 				d.vy += GRAVITY * dt;
-				d.vx += this.wind * dt;
 				d.y += d.vy * dt;
 				d.x += d.vx * dt;
 				const top = this.top();
@@ -333,7 +333,7 @@ export class SnowballStack implements Game {
 		let x = d.x;
 		let y = restY;
 		let points = 1;
-		const perfect = Math.abs(dx) < 5;
+		const perfect = Math.abs(dx) < PERFECT;
 		if (perfect) {
 			x = top.x;
 			y = top.y - sum;
@@ -366,12 +366,6 @@ export class SnowballStack implements Game {
 			this.text('Bigger ball!', W / 2, y - 80, COLORS.lofi, 15);
 		}
 		this.swingSpeed = swingSpeed(n);
-		if (n >= 12 && n % 5 === 2) {
-			// ramps to 90 by ball 28, then keeps creeping up so even a perfect run ends eventually
-			const strength = Math.min(90, (n - 10) * 5) + Math.max(0, n - 28) * 3;
-			this.wind = rand(-1, 1) * strength;
-			if (Math.abs(this.wind) > 15) this.text(this.wind > 0 ? 'Wind → ' : ' ← Wind', W / 2, 120, COLORS.ice, 16);
-		}
 		this.checkBalance();
 	}
 
@@ -647,10 +641,10 @@ export class SnowballStack implements Game {
 		}
 		c.globalAlpha = 1;
 
-		// aurora (plain blending: the additive 'lighter' mode was a heavy full width pass on phone GPUs)
+		// the aurora stays up in the sky for the whole climb (plain blending: the additive 'lighter' mode was a heavy full width pass on phone GPUs)
 		c.save();
 		for (let k = 0; k < 2; k++) {
-			const baseY = 90 + k * 40 - cam * 0.15;
+			const baseY = 90 + k * 40;
 			const ag = c.createLinearGradient(0, baseY - 50, 0, baseY + 40);
 			ag.addColorStop(0, 'rgba(98,182,255,0)');
 			ag.addColorStop(0.5, k ? 'rgba(120,230,200,.16)' : 'rgba(98,182,255,.18)');
@@ -742,22 +736,6 @@ export class SnowballStack implements Game {
 
 		label(c, String(this.score), vw / 2, 40, 42, COLORS.snow);
 		if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);
-		if (Math.abs(this.wind) > 15 && this.state === 'play') {
-			const dir = Math.sign(this.wind);
-			const len = clamp(Math.abs(this.wind) / 2, 12, 40);
-			c.strokeStyle = COLORS.ice;
-			c.lineWidth = 3;
-			c.lineCap = 'round';
-			const x0 = vw / 2 + 150;
-			c.beginPath();
-			c.moveTo(x0 - (dir * len) / 2, 30);
-			c.lineTo(x0 + (dir * len) / 2, 30);
-			c.lineTo(x0 + (dir * len) / 2 - dir * 7, 24);
-			c.moveTo(x0 + (dir * len) / 2, 30);
-			c.lineTo(x0 + (dir * len) / 2 - dir * 7, 36);
-			c.stroke();
-			label(c, 'WIND', x0, 48, 11, COLORS.ice);
-		}
 	}
 
 	/** A tile of tiny light and dark specks, made once and repeated over the ground as a grain texture. */

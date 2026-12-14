@@ -1,6 +1,6 @@
 /**
- * Mount Fuji behind Snowball Stack: one very tall, symmetrical cone with a flat notched crater, long fingers of
- * snow running down its gullies, a small bump on the right flank (the Hoei crater) and pine forest at its foot.
+ * Mount Fuji behind Snowball Stack: one very tall, symmetrical cone with a flat notched crater, a plain snow cap,
+ * a small bump on the right flank (the Hoei crater), rolling foothills at its foot and a calm sea of cloud below its summit.
  * Everything is placed by its distance below the summit, so y = 0 is the summit and y = FUJI_HEIGHT the ground.
  */
 
@@ -29,11 +29,8 @@ const across = (u: number, d: number) => u * half(d) + (u > 0.9 ? hoei(d) : 0);
 const place = ([u, d]: Point): Point => [across(u, d), d];
 
 const RIM: Point[] = [[-36, 5], [-27, -4], [-15, 1], [-5, -3], [7, 2], [20, -7], [36, 5]];
-/** The snow's lower edge, as [u, depth]: it reaches lowest down the gullies, in long and short fingers. */
-const SNOW_EDGE: Point[] = list(53, (i) => {
-	const u = -1.04 + i * 0.04 + (rnd() - 0.5) * 0.015;
-	return [u, i % 2 ? 800 + rnd() * 90 : (i % 4 ? 960 : 1080) + rnd() * 90];
-});
+/** The snow's lower edge, as [u, depth]: one gentle wave across the mountain. */
+const SNOW_EDGE: Point[] = list(9, (i) => [-1.05 + i * 0.3 + (rnd() - 0.5) * 0.075, (i % 2 ? 885 : 945) + (rnd() - 0.5) * 10]);
 /** The crest that splits the light side from the shaded side, as [u, depth]. */
 const CREST: Point[] = list(25, (i) => [(i % 2 ? 0.16 : 0.05) + (rnd() - 0.5) * 0.04, i * 105]);
 
@@ -54,33 +51,44 @@ const gullies = (tiers: number, from: number, step: number, width: number): Gull
 			width: width * (0.55 + rnd() * 0.75),
 		}));
 	}).flat();
-const SNOW_GULLIES = gullies(4, 20, 230, 4.2);
 const ROCK_GULLIES = gullies(5, 950, 230, 7);
 
-/** Forest colours by row, from the thin tree line down to the foot. */
-const PINES = ['#4a6a9b', '#44649a', '#3f5e92', '#3a588a', '#355282', '#314c7a', '#2d4773', '#29426c', '#263d65', '#243a61', '#22375d', '#20345a'];
-const TREE_ROWS = 15;
-const TREE_LINE = 2060;
-const TREES = list(TREE_ROWS, (row) => {
-	const color = PINES[Math.round((row / (TREE_ROWS - 1)) * (PINES.length - 1))];
-	const trees: { x: number; y: number; s: number; color: string }[] = [];
-	const keep = [0.2, 0.4, 0.6, 0.85][row] ?? 1;
-	for (let x = -1500 + (row % 2) * 16; x < 1500; x += 32) {
-		if (rnd() >= keep) continue;
-		const tree = { x: x + (rnd() - 0.5) * 12, y: TREE_LINE + row * 30 + (rnd() - 0.5) * 12, s: 0.85 + row * 0.055 + rnd() * 0.3, color };
-		if (Math.abs(tree.x) < half(tree.y) - 6) trees.push(tree);
-	}
-	return trees;
-}).flat();
+/** How far the foothills and the cloud sea reach to each side of the middle. */
+const REACH = 2600;
+/** Three rolling foothills along the foot of the mountain, farthest first: where each starts, its rolling edge and colours. */
+const HILLS: { y: number; roll: (x: number) => number; colors: [top: string, bottom: string] }[] = [
+	{ y: 2240, roll: (x) => Math.sin(x / 210 + 1) * 16 + Math.sin(x / 83) * 6, colors: ['#5676a6', '#4a6897'] },
+	{ y: 2308, roll: (x) => Math.sin(x / 170 + 3) * 14 + Math.sin(x / 71 + 1) * 5, colors: ['#426190', '#36527f'] },
+	{ y: 2384, roll: (x) => Math.sin(x / 190 + 5) * 9 + Math.sin(x / 60) * 3, colors: ['#2c4672', '#22385f'] },
+];
 
-/** Cloud belts crossing the mountain, so the climb passes through one every so often. */
+/** The few clouds on the way up to the cloud sea, as [x, depth, half width]. */
 const CLOUDS = [
-	[560, 70, 0.34],
-	[1010, 95, 0.38],
-	[1420, 125, 0.44],
-].flatMap(([y, w, alpha], belt) =>
-	list(7, (i) => ({ x: (i - 3) * w * 2.3 + (belt % 2 ? w : 0) + (rnd() - 0.5) * w, y: y + (rnd() - 0.5) * 60, w: w * (0.8 + rnd() * 0.4), alpha })),
-);
+	[-470, 1520, 78],
+	[330, 1450, 64],
+	[-210, 1350, 60],
+	[540, 1300, 86],
+	[-560, 1230, 70],
+	[190, 1190, 74],
+	[-330, 1100, 92],
+	[430, 1060, 80],
+];
+/** The cloud sea: two flat layers with low swells along the top, which the summit pokes out of. */
+const SEA = [
+	{ y: 350, color: '214,226,244' },
+	{ y: 640, color: '184,203,232' },
+].map((layer) => {
+	const swells: { x: number; r: number }[] = [];
+	for (let x = -REACH; x < REACH; ) {
+		const r = 110 + rnd() * 100;
+		swells.push({ x: x + r * 0.7, r });
+		x += r * 1.28;
+	}
+	return { ...layer, swells };
+});
+/** How flat the swells are, and how far down the lowest layer fades away. */
+const SWELL = 0.3;
+const SEA_FADE = 420;
 
 /** Continue a path as one flowing curve past the points, ending on the last one. */
 function flow(c: CanvasRenderingContext2D, points: Point[]) {
@@ -128,26 +136,23 @@ function fillGullies(c: CanvasRenderingContext2D, gullies: Gully[], color: strin
 	}
 }
 
-function drawPine(c: CanvasRenderingContext2D, { x, y, s, color }: (typeof TREES)[number]) {
-	c.fillStyle = color;
-	c.beginPath();
-	c.moveTo(x, y - 30 * s);
-	c.quadraticCurveTo(x + 4 * s, y - 18 * s, x + 11 * s, y + 6 * s);
-	c.lineTo(x - 11 * s, y + 6 * s);
-	c.quadraticCurveTo(x - 4 * s, y - 18 * s, x, y - 30 * s);
-	c.fill();
-	// a dusting of snow on the tip
-	c.fillStyle = 'rgba(200,217,240,.22)';
-	c.beginPath();
-	c.moveTo(x, y - 30 * s);
-	c.quadraticCurveTo(x + 2.6 * s, y - 22 * s, x + 5 * s, y - 15 * s);
-	c.lineTo(x + s, y - 18 * s);
-	c.lineTo(x - 3 * s, y - 13 * s);
-	c.quadraticCurveTo(x - 2 * s, y - 22 * s, x, y - 30 * s);
-	c.fill();
+/** The foothills, farthest first, each hiding the foot of the one behind. */
+function paintHills(c: CanvasRenderingContext2D, to: number) {
+	for (const { y, roll, colors } of HILLS) {
+		if (y - 30 > to) continue;
+		const land = c.createLinearGradient(0, y, 0, y + 80);
+		land.addColorStop(0, colors[0]);
+		land.addColorStop(1, colors[1]);
+		c.fillStyle = land;
+		c.beginPath();
+		c.moveTo(-REACH, DEPTH + 10);
+		for (let x = -REACH; x <= REACH; x += 10) c.lineTo(x, y + roll(x));
+		c.lineTo(REACH, DEPTH + 10);
+		c.fill();
+	}
 }
 
-/** Paint the part of the mountain between two depths; the canvas edge crops the rest. */
+/** Paint the part of the mountain between two depths; the canvas edge crops its sides. */
 function paint(c: CanvasRenderingContext2D, from: number, to: number) {
 	c.save();
 	outline(c);
@@ -177,7 +182,6 @@ function paint(c: CanvasRenderingContext2D, from: number, to: number) {
 	snow.addColorStop(1, '#c6d6ec');
 	c.fillStyle = snow;
 	c.fillRect(-2000, -40, 4000, 1400);
-	fillGullies(c, SNOW_GULLIES, 'rgba(120,150,196,.22)', from, to);
 	fillShade(c, 'rgba(84,116,166,.42)');
 	c.restore();
 
@@ -191,7 +195,7 @@ function paint(c: CanvasRenderingContext2D, from: number, to: number) {
 	c.fill();
 	c.restore();
 
-	for (const tree of TREES) if (tree.y > from - 20 && tree.y < to + 60) drawPine(c, tree);
+	paintHills(c, to);
 }
 
 function pill(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
@@ -213,7 +217,7 @@ export class Fuji {
 	private key = '';
 
 	/**
-	 * Draw it across a view vw wide and vh tall, with its summit in the middle at height top. Clouds only float
+	 * Draw it across a view vw wide and vh tall, with its summit in the middle at height top. Single clouds only float
 	 * above cloudBase, a distance below the summit, so none show on the first screen.
 	 */
 	draw(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, cloudBase: number, t: number) {
@@ -229,18 +233,49 @@ export class Fuji {
 			const strip = this.strips.get(i) ?? this.paintStrip(i, width, scale);
 			if (strip) c.drawImage(strip, (vw - width) / 2, top - HEADROOM + i * STRIP, width, STRIP + 1);
 		}
-		// thin cloud bands, drifting a little
-		CLOUDS.forEach((cloud, i) => {
-			const x = vw / 2 + cloud.x + Math.sin(t * 0.15 + i) * 14;
-			const y = top + cloud.y;
-			const { w } = cloud;
-			const h = w * 0.11;
-			if (cloud.y + h * 2 > cloudBase || x + w < 0 || x - w > vw || y + h * 2 < 0 || y - h * 2 > vh) return;
-			c.fillStyle = `rgba(190,208,234,${cloud.alpha})`;
+		this.drawClouds(c, vw, vh, top, cloudBase, t);
+		this.drawSea(c, vw, vh, top, t);
+	}
+
+	/** The few single clouds, drifting a little: a flat base with two round bumps. */
+	private drawClouds(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, cloudBase: number, t: number) {
+		c.fillStyle = 'rgba(222,233,248,.85)';
+		CLOUDS.forEach(([cx, d, w], i) => {
+			const x = vw / 2 + cx + Math.sin(t * 0.1 + i) * 14;
+			const y = top + d;
+			if (d + 30 > cloudBase || x + w < 0 || x - w > vw || y < 0 || y - w > vh) return;
 			c.beginPath();
-			pill(c, x - w, y - h * 0.5, w * 2, h);
-			pill(c, x - w * 0.62, y - h * 1.35, w, h * 1.1);
-			pill(c, x - w * 0.1, y + h * 0.25, w * 0.95, h * 0.9);
+			pill(c, x - w, y - w * 0.3, w * 2, w * 0.3);
+			for (const [dx, r] of [[-0.22, 0.34], [0.28, 0.42]]) {
+				c.moveTo(x + (dx - r) * w, y - w * 0.15);
+				c.arc(x + dx * w, y - w * 0.15, r * w, Math.PI, Math.PI * 2);
+				c.closePath();
+			}
+			c.fill();
+		});
+	}
+
+	/** The cloud sea, upper layer first. The lower one covers its end, then fades out over the mountain. */
+	private drawSea(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, t: number) {
+		SEA.forEach(({ y: d, color, swells }, i) => {
+			const y = top + d;
+			const below = SEA[i + 1];
+			const depth = below ? below.y - d + 20 : SEA_FADE;
+			if (y + depth < 0 || y - 70 > vh) return;
+			const fill = c.createLinearGradient(0, y, 0, y + depth);
+			fill.addColorStop(0, `rgb(${color})`);
+			fill.addColorStop(0.25, `rgba(${color},${below ? 1 : 0.95})`);
+			fill.addColorStop(1, `rgba(${color},${below ? 1 : 0})`);
+			c.fillStyle = fill;
+			c.beginPath();
+			c.rect(0, y, vw, depth);
+			const drift = vw / 2 + Math.sin(t * 0.06 + d) * 16;
+			for (const { x, r } of swells) {
+				if (x + drift + r < 0 || x + drift - r > vw) continue;
+				c.moveTo(x + drift - r, y + 1);
+				c.ellipse(x + drift, y + 1, r, r * SWELL, 0, Math.PI, Math.PI * 2);
+				c.closePath();
+			}
 			c.fill();
 		});
 	}
