@@ -1,6 +1,6 @@
 /**
  * Mount Fuji behind Snowball Stack: one very tall, symmetrical cone with a flat notched crater, a plain snow cap,
- * a small bump on the right flank (the Hoei crater), rolling foothills at its foot and a calm sea of cloud below its summit.
+ * a small bump on the right flank (the Hoei crater) and a calm sea of cloud below its summit.
  * Everything is placed by its distance below the summit, so y = 0 is the summit and y = FUJI_HEIGHT the ground.
  */
 
@@ -53,14 +53,8 @@ const gullies = (tiers: number, from: number, step: number, width: number): Gull
 	}).flat();
 const ROCK_GULLIES = gullies(5, 950, 230, 7);
 
-/** How far the foothills and the cloud sea reach to each side of the middle. */
+/** How far the cloud sea reaches to each side of the middle. */
 const REACH = 2600;
-/** Three rolling foothills along the foot of the mountain, farthest first: where each starts, its rolling edge and colours. */
-const HILLS: { y: number; roll: (x: number) => number; colors: [top: string, bottom: string] }[] = [
-	{ y: 2240, roll: (x) => Math.sin(x / 210 + 1) * 16 + Math.sin(x / 83) * 6, colors: ['#5676a6', '#4a6897'] },
-	{ y: 2308, roll: (x) => Math.sin(x / 170 + 3) * 14 + Math.sin(x / 71 + 1) * 5, colors: ['#426190', '#36527f'] },
-	{ y: 2384, roll: (x) => Math.sin(x / 190 + 5) * 9 + Math.sin(x / 60) * 3, colors: ['#2c4672', '#22385f'] },
-];
 
 /** The few clouds on the way up to the cloud sea, as [x, depth, half width]. */
 const CLOUDS = [
@@ -136,21 +130,6 @@ function fillGullies(c: CanvasRenderingContext2D, gullies: Gully[], color: strin
 	}
 }
 
-/** The foothills, farthest first, each hiding the foot of the one behind. */
-function paintHills(c: CanvasRenderingContext2D, to: number) {
-	for (const { y, roll, colors } of HILLS) {
-		if (y - 30 > to) continue;
-		const land = c.createLinearGradient(0, y, 0, y + 80);
-		land.addColorStop(0, colors[0]);
-		land.addColorStop(1, colors[1]);
-		c.fillStyle = land;
-		c.beginPath();
-		c.moveTo(-REACH, DEPTH + 10);
-		for (let x = -REACH; x <= REACH; x += 10) c.lineTo(x, y + roll(x));
-		c.lineTo(REACH, DEPTH + 10);
-		c.fill();
-	}
-}
 
 /** Paint the part of the mountain between two depths; the canvas edge crops its sides. */
 function paint(c: CanvasRenderingContext2D, from: number, to: number) {
@@ -158,13 +137,13 @@ function paint(c: CanvasRenderingContext2D, from: number, to: number) {
 	outline(c);
 	c.clip();
 	const rock = c.createLinearGradient(0, 750, 0, FUJI_HEIGHT);
-	rock.addColorStop(0, '#7593c0');
-	rock.addColorStop(0.55, '#5b7bab');
-	rock.addColorStop(1, '#48689a');
+	rock.addColorStop(0, '#564b4a');
+	rock.addColorStop(0.55, '#423938');
+	rock.addColorStop(1, '#2f2828');
 	c.fillStyle = rock;
 	c.fillRect(-4000, -40, 8000, DEPTH + 40);
-	fillGullies(c, ROCK_GULLIES, 'rgba(38,62,108,.2)', from, to);
-	fillShade(c, 'rgba(30,54,100,.3)');
+	fillGullies(c, ROCK_GULLIES, 'rgba(14,9,9,.3)', from, to);
+	fillShade(c, 'rgba(12,8,8,.32)');
 
 	c.save();
 	const edge = SNOW_EDGE.map(place);
@@ -179,7 +158,7 @@ function paint(c: CanvasRenderingContext2D, from: number, to: number) {
 	c.clip();
 	const snow = c.createLinearGradient(0, 0, 0, 1150);
 	snow.addColorStop(0, '#eef4fc');
-	snow.addColorStop(1, '#c6d6ec');
+	snow.addColorStop(1, '#c3cfe2');
 	c.fillStyle = snow;
 	c.fillRect(-2000, -40, 4000, 1400);
 	fillShade(c, 'rgba(84,116,166,.42)');
@@ -195,7 +174,6 @@ function paint(c: CanvasRenderingContext2D, from: number, to: number) {
 	c.fill();
 	c.restore();
 
-	paintHills(c, to);
 }
 
 function pill(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {

@@ -96,6 +96,7 @@ export class SnowballStack implements Game {
 	/** Where the top of the tower will be once it is level with Fuji's summit. */
 	private summitY = 0;
 	/** The ground's grain texture, and the canvas it was made for. */
+	private auroraRay: HTMLCanvasElement | null = null;
 	private grain: CanvasPattern | null = null;
 	private grainFor: CanvasRenderingContext2D | null = null;
 
@@ -641,23 +642,9 @@ export class SnowballStack implements Game {
 		}
 		c.globalAlpha = 1;
 
-		// the aurora stays up in the sky for the whole climb (plain blending: the additive 'lighter' mode was a heavy full width pass on phone GPUs)
-		c.save();
-		for (let k = 0; k < 2; k++) {
-			const baseY = 90 + k * 40;
-			const ag = c.createLinearGradient(0, baseY - 50, 0, baseY + 40);
-			ag.addColorStop(0, 'rgba(98,182,255,0)');
-			ag.addColorStop(0.5, k ? 'rgba(120,230,200,.16)' : 'rgba(98,182,255,.18)');
-			ag.addColorStop(1, 'rgba(98,182,255,0)');
-			c.fillStyle = ag;
-			c.beginPath();
-			c.moveTo(0, baseY + 40);
-			for (let x = 0; x <= vw + 12; x += 12) c.lineTo(x, baseY + Math.sin(x / 50 + t * 0.5 + k * 2) * 18);
-			c.lineTo(vw + 12, baseY + 40);
-			c.closePath();
-			c.fill();
-		}
-		c.restore();
+		// the moon and the aurora stay up in the sky for the whole climb
+		this.drawMoon(c, vw);
+		this.drawAurora(c, vw, t);
 
 		// Mount Fuji sinks slower than the stack, so the climb shows more and more of it up to the summit
 		this.fuji.draw(c, vw, vh, G + oy + this.fujiSink() - FUJI_HEIGHT, FUJI_HEIGHT - G - oy, t);
@@ -736,6 +723,63 @@ export class SnowballStack implements Game {
 
 		label(c, String(this.score), vw / 2, 40, 42, COLORS.snow);
 		if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);
+	}
+
+	/**
+	 * A curtain of aurora like a real one: thin vertical rays of green hanging from a folded lower edge, a faint pink glow
+	 * above and a violet fringe along the bottom. Each ray is one stretched copy of a small gradient strip, so it stays cheap.
+	 */
+	/** A full moon high on the right, with a soft glow and a few faint marks. */
+	private drawMoon(c: CanvasRenderingContext2D, vw: number) {
+		const x = vw * 0.8;
+		const y = 70;
+		const glow = c.createRadialGradient(x, y, 10, x, y, 120);
+		glow.addColorStop(0, 'rgba(230,238,255,.28)');
+		glow.addColorStop(1, 'rgba(230,238,255,0)');
+		c.fillStyle = glow;
+		c.beginPath();
+		c.arc(x, y, 120, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = '#f4f1e6';
+		c.beginPath();
+		c.arc(x, y, 22, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = 'rgba(200,196,180,.35)';
+		for (const [dx, dy, r] of [[-6, -5, 5], [7, 4, 4], [-2, 9, 3]]) {
+			c.beginPath();
+			c.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+			c.fill();
+		}
+	}
+
+	private drawAurora(c: CanvasRenderingContext2D, vw: number, t: number) {
+		if (!this.auroraRay) {
+			const ray = document.createElement('canvas');
+			ray.width = 1;
+			ray.height = 256;
+			const rc = ray.getContext('2d');
+			if (!rc) return;
+			const g = rc.createLinearGradient(0, 0, 0, 256);
+			g.addColorStop(0, 'rgba(255,120,170,0)');
+			g.addColorStop(0.35, 'rgba(255,120,170,.18)');
+			g.addColorStop(0.62, 'rgba(120,235,170,.55)');
+			g.addColorStop(0.9, 'rgba(150,255,195,1)');
+			g.addColorStop(0.95, 'rgba(190,150,255,.7)');
+			g.addColorStop(1, 'rgba(190,150,255,0)');
+			rc.fillStyle = g;
+			rc.fillRect(0, 0, 1, 256);
+			this.auroraRay = ray;
+		}
+		const step = 3;
+		for (let x = -step; x < vw + step; x += step) {
+			const base = 215 + Math.sin(x / 260 + t * 0.12) * 34 + Math.sin(x / 97 - t * 0.21) * 12;
+			const ray = 0.5 + 0.5 * Math.sin(x * 0.11 + t * 0.5 + Math.sin(x * 0.023 + t * 0.1) * 4);
+			const glow = 0.55 + 0.45 * Math.sin(x / 180 - t * 0.18);
+			const height = 175 * (0.75 + 0.35 * Math.sin(x / 140 + t * 0.15));
+			c.globalAlpha = 0.75 * glow * (0.35 + 0.65 * ray * ray);
+			c.drawImage(this.auroraRay, x, base - height, step + 0.6, height * 1.08);
+		}
+		c.globalAlpha = 1;
 	}
 
 	/** A tile of tiny light and dark specks, made once and repeated over the ground as a grain texture. */
