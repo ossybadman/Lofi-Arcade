@@ -137,13 +137,13 @@ function paint(c: CanvasRenderingContext2D, from: number, to: number) {
 	outline(c);
 	c.clip();
 	const rock = c.createLinearGradient(0, 750, 0, FUJI_HEIGHT);
-	rock.addColorStop(0, '#564b4a');
-	rock.addColorStop(0.55, '#423938');
-	rock.addColorStop(1, '#2f2828');
+	rock.addColorStop(0, '#7593c0');
+	rock.addColorStop(0.55, '#5b7bab');
+	rock.addColorStop(1, '#48689a');
 	c.fillStyle = rock;
 	c.fillRect(-4000, -40, 8000, DEPTH + 40);
-	fillGullies(c, ROCK_GULLIES, 'rgba(14,9,9,.3)', from, to);
-	fillShade(c, 'rgba(12,8,8,.32)');
+	fillGullies(c, ROCK_GULLIES, 'rgba(38,62,108,.2)', from, to);
+	fillShade(c, 'rgba(30,54,100,.3)');
 
 	c.save();
 	const edge = SNOW_EDGE.map(place);
@@ -158,7 +158,7 @@ function paint(c: CanvasRenderingContext2D, from: number, to: number) {
 	c.clip();
 	const snow = c.createLinearGradient(0, 0, 0, 1150);
 	snow.addColorStop(0, '#eef4fc');
-	snow.addColorStop(1, '#c3cfe2');
+	snow.addColorStop(1, '#c6d6ec');
 	c.fillStyle = snow;
 	c.fillRect(-2000, -40, 4000, 1400);
 	fillShade(c, 'rgba(84,116,166,.42)');
