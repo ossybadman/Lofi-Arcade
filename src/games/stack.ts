@@ -647,7 +647,9 @@ export class SnowballStack implements Game {
 		this.drawAurora(c, vw, t);
 
 		// Mount Fuji sinks slower than the stack, so the climb shows more and more of it up to the summit
-		this.fuji.draw(c, vw, vh, G + oy + this.fujiSink() - FUJI_HEIGHT, FUJI_HEIGHT - G - oy, t);
+		const fujiTop = G + oy + this.fujiSink() - FUJI_HEIGHT;
+		const cloudBase = FUJI_HEIGHT - G - oy;
+		this.fuji.draw(c, vw, vh, fujiTop, t);
 
 		c.save();
 		c.translate(ox, oy - cam);
@@ -721,14 +723,13 @@ export class SnowballStack implements Game {
 		drawTexts(c, this.texts);
 		c.restore();
 
+		// the clouds drift past in front of the tower and the swinging ball
+		this.fuji.drawClouds(c, vw, vh, fujiTop, cloudBase, t);
+
 		label(c, String(this.score), vw / 2, 40, 42, COLORS.snow);
 		if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);
 	}
 
-	/**
-	 * A curtain of aurora like a real one: thin vertical rays of green hanging from a folded lower edge, a faint pink glow
-	 * above and a violet fringe along the bottom. Each ray is one stretched copy of a small gradient strip, so it stays cheap.
-	 */
 	/** A full moon high on the right, with a soft glow and a few faint marks. */
 	private drawMoon(c: CanvasRenderingContext2D, vw: number) {
 		const x = vw * 0.8;
@@ -752,6 +753,10 @@ export class SnowballStack implements Game {
 		}
 	}
 
+	/**
+	 * A curtain of aurora like a real one: thin vertical rays of green hanging from a folded lower edge, a faint pink glow
+	 * above and a violet fringe along the bottom. Each ray is one stretched copy of a small gradient strip, so it stays cheap.
+	 */
 	private drawAurora(c: CanvasRenderingContext2D, vw: number, t: number) {
 		if (!this.auroraRay) {
 			const ray = document.createElement('canvas');

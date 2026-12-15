@@ -56,7 +56,11 @@ const ROCK_GULLIES = gullies(5, 950, 230, 7);
 /** How far the cloud sea reaches to each side of the middle. */
 const REACH = 2600;
 
-/** The few clouds on the way up to the cloud sea, as [x, depth, half width]. */
+/** The breeze carries every cloud the same way, left to right, each at its own pace (px per second). */
+const BREEZE = 10;
+/** How far off screen a cloud travels before it comes back in on the other side. */
+const CLOUD_MARGIN = 300;
+/** The few soft clouds on the way up to the cloud sea, each a row of round puffs, bigger in the middle. */
 const CLOUDS = [
 	[-470, 1520, 78],
 	[330, 1450, 64],
@@ -66,7 +70,37 @@ const CLOUDS = [
 	[190, 1190, 74],
 	[-330, 1100, 92],
 	[430, 1060, 80],
-];
+].map(([x, depth, w], i) => {
+	let s = 11 + i;
+	const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+	const speed = BREEZE + r() * 8;
+	const puffs = list(8, (j) => ({
+		dx: (j / 7 - 0.5) * 1.5 + (r() - 0.5) * 0.2,
+		dy: -Math.sin((j / 7) * Math.PI) * 0.25 + (r() - 0.5) * 0.1,
+		size: 0.4 + Math.sin((j / 7) * Math.PI) * 0.35 + r() * 0.1,
+		phase: r() * 6,
+	}));
+	return { x, depth, w, speed, puffs };
+});
+/** Puffs are drawn slim: their height for their width, and their size for the cloud's width. */
+const PUFF_FLAT = 0.5;
+const PUFF_SIZE = 0.45;
+
+/** One round puff in a colour: solid in the middle, with only its outer edge feathered so it looks soft but not hazy. */
+function puffSprite(color: string) {
+	const sprite = document.createElement('canvas');
+	sprite.width = sprite.height = 128;
+	const c = sprite.getContext('2d');
+	if (!c) return sprite;
+	const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+	g.addColorStop(0, color);
+	g.addColorStop(0.72, color);
+	g.addColorStop(0.86, color.replace('rgb', 'rgba').replace(')', ',.55)'));
+	g.addColorStop(1, color.replace('rgb', 'rgba').replace(')', ',0)'));
+	c.fillStyle = g;
+	c.fillRect(0, 0, 128, 128);
+	return sprite;
+}
 /** The cloud sea: two flat layers with low swells along the top, which the summit pokes out of. */
 const SEA = [
 	{ y: 350, color: '214,226,244' },
@@ -176,15 +210,6 @@ function paint(c: CanvasRenderingContext2D, from: number, to: number) {
 
 }
 
-function pill(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
-	const r = h / 2;
-	c.moveTo(x + r, y);
-	c.arcTo(x + w, y, x + w, y + h, r);
-	c.arcTo(x + w, y + h, x, y + h, r);
-	c.arcTo(x, y + h, x, y, r);
-	c.arcTo(x, y, x + w, y, r);
-	c.closePath();
-}
 
 /** The mountain is kept as painted strips this tall, so only the part on screen takes up memory. */
 const STRIP = 400;
@@ -195,10 +220,10 @@ export class Fuji {
 	private key = '';
 
 	/**
-	 * Draw it across a view vw wide and vh tall, with its summit in the middle at height top. Single clouds only float
-	 * above cloudBase, a distance below the summit, so none show on the first screen.
+	 * Draw the mountain and its cloud sea across a view vw wide and vh tall, with its summit in the middle at height top.
+	 * The soft clouds are drawn separately by drawClouds, so the game can put them in front of the tower.
 	 */
-	draw(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, cloudBase: number, t: number) {
+	draw(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, t: number) {
 		const width = Math.min(vw, 2 * half(DEPTH));
 		const scale = Math.min(2, c.getTransform().a || 1);
 		const key = `${width}x${scale}`;
@@ -211,28 +236,39 @@ export class Fuji {
 			const strip = this.strips.get(i) ?? this.paintStrip(i, width, scale);
 			if (strip) c.drawImage(strip, (vw - width) / 2, top - HEADROOM + i * STRIP, width, STRIP + 1);
 		}
-		this.drawClouds(c, vw, vh, top, cloudBase, t);
 		this.drawSea(c, vw, vh, top, t);
 	}
 
-	/** The few single clouds, drifting a little: a flat base with two round bumps. */
-	private drawClouds(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, cloudBase: number, t: number) {
-		c.fillStyle = 'rgba(222,233,248,.85)';
-		CLOUDS.forEach(([cx, d, w], i) => {
-			const x = vw / 2 + cx + Math.sin(t * 0.1 + i) * 14;
-			const y = top + d;
-			if (d + 30 > cloudBase || x + w < 0 || x - w > vw || y < 0 || y - w > vh) return;
-			c.beginPath();
-			pill(c, x - w, y - w * 0.3, w * 2, w * 0.3);
-			for (const [dx, r] of [[-0.22, 0.34], [0.28, 0.42]]) {
-				c.moveTo(x + (dx - r) * w, y - w * 0.15);
-				c.arc(x + dx * w, y - w * 0.15, r * w, Math.PI, Math.PI * 2);
-				c.closePath();
-			}
-			c.fill();
-		});
-	}
+	private puffs: { white: HTMLCanvasElement; shadow: HTMLCanvasElement } | null = null;
 
+	/**
+	 * The soft clouds, drifting on the breeze from left to right and slowly changing shape. The game draws them over the
+	 * tower, so they float in front of it. As in draw, top is the summit's height on screen; clouds only show above cloudBase, a distance below
+	 * the summit, so none show on the first screen.
+	 */
+	drawClouds(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, cloudBase: number, t: number) {
+		this.puffs ??= { white: puffSprite('rgb(226,235,248)'), shadow: puffSprite('rgb(184,203,232)') };
+		const { white, shadow } = this.puffs;
+		const span = vw + 2 * CLOUD_MARGIN;
+		for (const { x: cx, depth, w, speed, puffs } of CLOUDS) {
+			const x = (((cx + vw / 2 + t * speed + CLOUD_MARGIN) % span) + span) % span - CLOUD_MARGIN;
+			const y = top + depth;
+			if (depth + 30 > cloudBase || y < -w || y - w > vh) continue;
+			const place = (p: (typeof puffs)[number]) => {
+				const s = w * p.size * PUFF_SIZE * (1 + 0.1 * Math.sin(t * 0.35 + p.phase));
+				return [x + p.dx * w + Math.sin(t * 0.25 + p.phase) * 5 - s, y + p.dy * w * PUFF_FLAT - s * PUFF_FLAT, s * 2, s * 2 * PUFF_FLAT];
+			};
+			// a light blue underside first, then the white body over it
+			for (const p of puffs) {
+				const [a, b, pw, ph] = place(p);
+				c.drawImage(shadow, a, b + ph * 0.18, pw, ph);
+			}
+			for (const p of puffs) {
+				const [a, b, pw, ph] = place(p);
+				c.drawImage(white, a, b, pw, ph);
+			}
+		}
+	}
 	/** The cloud sea, upper layer first. The lower one covers its end, then fades out over the mountain. */
 	private drawSea(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, t: number) {
 		SEA.forEach(({ y: d, color, swells }, i) => {
