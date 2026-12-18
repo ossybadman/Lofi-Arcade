@@ -1,6 +1,5 @@
 import {
 	COLORS,
-	FONT,
 	clamp,
 	drawTexts,
 	ell,
@@ -979,28 +978,22 @@ export class AvalancheRun implements Game {
 
 	/** Compact HUD pinned to the top centre of the window. */
 	private drawHud(c: CanvasRenderingContext2D, t: number) {
+		// the same style as the other games: a big score at the top, with the avalanche gap bar under it
 		const cx = this.vw / 2;
-		const top = 12;
-		const w = 300;
-		c.fillStyle = 'rgba(12,26,51,.84)';
-		rrect(c, cx - w / 2, top, w, 40, 12);
-		c.fill();
-		label(c, String(this.score()), cx - w / 2 + 14, top + 20, 20, COLORS.snow, 'left', null);
-		c.font = `600 11px ${FONT}`;
-		c.fillStyle = '#93abcd';
-		c.textAlign = 'center';
-		c.textBaseline = 'alphabetic';
-		c.fillText('AVALANCHE', cx, top + 15);
+		const bw = 110;
+		label(c, String(this.score()), cx, 40, 38, COLORS.snow);
+		// the bar and the shield only show during a run, not on the menu
+		if (this.state !== 'play' && this.state !== 'ending') return;
 		const pct = clamp(this.gap / GAP_MAX, 0, 1);
-		c.fillStyle = COLORS.night2;
-		rrect(c, cx - 60, top + 21, 120, 9, 4.5);
+		c.fillStyle = 'rgba(12,26,51,.55)';
+		rrect(c, cx - bw / 2, 66, bw, 8, 4);
 		c.fill();
 		c.fillStyle = pct > 0.5 ? '#7fe0b0' : pct > 0.25 ? COLORS.gold : COLORS.ember;
 		if (pct > 0) {
-			rrect(c, cx - 60, top + 21, Math.max(9, 120 * pct), 9, 4.5);
+			rrect(c, cx - bw / 2, 66, Math.max(8, bw * pct), 8, 4);
 			c.fill();
 		}
-		// the active power up, just under the HUD
-		if (this.shield) label(c, 'SHIELD', cx, top + 58, 13, COLORS.lofi);
+		// the active power up, just under the bar
+		if (this.shield) label(c, 'SHIELD', cx, 94, 13, COLORS.lofi);
 	}
 }

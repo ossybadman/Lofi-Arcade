@@ -331,9 +331,7 @@ kbd {
 	.brand span { display: none; }
 	.site-foot { display: none; }
 	.topbar { flex-wrap: nowrap; }
-	/* the top bar sits right over each game's score bar on a phone: fade the game out behind it,
-	   and hide it while paused so the score shows */
-	.topbar { background: linear-gradient(rgba(12, 26, 51, 0.95) 55%, rgba(12, 26, 51, 0)); padding-bottom: 22px; }
+	/* hide the top bar while paused so the score shows */
 	.app[data-phase='paused'] .chrome { display: none; }
 	.drawer { left: 12px; right: 12px; width: auto; bottom: 12px; }
 }

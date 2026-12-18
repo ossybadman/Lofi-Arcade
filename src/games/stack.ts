@@ -726,7 +726,7 @@ export class SnowballStack implements Game {
 		// the clouds drift past in front of the tower and the swinging ball
 		this.fuji.drawClouds(c, vw, vh, fujiTop, cloudBase, t);
 
-		label(c, String(this.score), vw / 2, 40, 42, COLORS.snow);
+		label(c, String(this.score), vw / 2, 40, 38, COLORS.snow);
 		if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);
 	}
 
