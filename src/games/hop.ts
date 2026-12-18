@@ -764,17 +764,33 @@ export class IcebergHop implements Game {
 		const inWater = this.sink > 0 || this.reason !== '';
 		for (const f of this.floes) this.drawFloe(c, f, 'top');
 
+		this.drawLofi(c, x, t, inWater);
+
 		if (this.charging && this.jumps < 3) {
 			const d = 30 + this.power() * MAX_JUMP;
 			const h = 50 + d * 0.25;
-			c.fillStyle = 'rgba(255,207,92,.8)';
-			for (let i = 1; i <= 12; i++) {
-				const u = i / 12;
-				ell(c, this.lx - this.camX + d * u, this.ly - Math.sin(u * Math.PI) * h, 2.5, 2.5);
+			// rounded white dashes with a dark edge that march along the jump arc toward the landing spot,
+			// drawn in front of Lofi so the start of the arc is never hidden behind him
+			c.save();
+			c.lineCap = 'round';
+			c.beginPath();
+			for (let i = 0; i <= 48; i++) {
+				const u = 0.06 + (i / 48) * 0.94;
+				const px = x + d * u;
+				const py = this.ly - Math.sin(u * Math.PI) * h;
+				if (i) c.lineTo(px, py);
+				else c.moveTo(px, py);
 			}
+			c.setLineDash([9, 9]);
+			c.lineDashOffset = reduceMotion ? 0 : -t * 40;
+			c.strokeStyle = 'rgba(12,26,51,.5)';
+			c.lineWidth = 6;
+			c.stroke();
+			c.strokeStyle = '#fff4d6';
+			c.lineWidth = 3.5;
+			c.stroke();
+			c.restore();
 		}
-
-		this.drawLofi(c, x, t, inWater);
 		if (this.charging) {
 			const p = this.power();
 			const bx = x - 26;
