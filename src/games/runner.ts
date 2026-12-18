@@ -742,7 +742,10 @@ export class AvalancheRun implements Game {
 		}
 
 		const sorted = this.objs.slice().sort((a, b) => a.y - b.y);
-		for (const o of sorted) if (o.y <= this.py) this.drawObj(c, o, t);
+		// the jump pad and speed boost lie on the snow, so they always go under Lofi; everything else
+		// draws behind him while it is higher up the slope and in front once it is lower down
+		const underfoot = (o: Obj) => o.type === 'ramp' || o.type === 'ice';
+		for (const o of sorted) if (underfoot(o) || o.y <= this.py) this.drawObj(c, o, t);
 
 		for (const p of this.parts) {
 			const k = p.life / p.max;
@@ -825,7 +828,7 @@ export class AvalancheRun implements Game {
 			this.drawShieldIcon(c, this.px, headY, 0.85);
 		}
 
-		for (const o of sorted) if (o.y > this.py) this.drawObj(c, o, t);
+		for (const o of sorted) if (!underfoot(o) && o.y > this.py) this.drawObj(c, o, t);
 		c.restore();
 
 		// the avalanche spans the whole window
