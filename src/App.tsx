@@ -58,7 +58,7 @@ export function App() {
 
 			<header className="topbar chrome">
 				<a className="brand" href="#runner" onClick={() => pick('runner')}>
-					<img src="art/lofi-head.png" alt="" width={40} height={40} />
+					<img src="apple-touch-icon.png" alt="" width={40} height={40} />
 					<span>
 						Lofi <em>Snow</em> Arcade
 					</span>

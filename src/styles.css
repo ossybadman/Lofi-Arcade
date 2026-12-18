@@ -63,7 +63,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 }
 .ghost-btn:hover, .ghost-btn[aria-expanded='true'] { background: var(--night-2); }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--snow); text-decoration: none; }
-.brand img { border-radius: 50%; background: var(--night-2); }
+.brand img { border-radius: 22.5%; background: var(--night-2); }
 .brand span { font-family: var(--display); font-weight: 800; font-size: 24px; letter-spacing: 0.01em; }
 .brand em { font-style: normal; color: var(--lofi); }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
