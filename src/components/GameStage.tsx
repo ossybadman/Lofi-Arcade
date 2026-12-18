@@ -12,6 +12,7 @@ import { SnowballStack } from '../games/stack';
 import { GAME_IDS, GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
 import { finishRun, requestSnapshot, startRun, type SignedTicket } from '../lib/api';
 import { submitScore, type SubmitOutcome } from '../lib/chain';
+import { PERF_ON, PerfMeter } from '../perf-meter';
 
 export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 
@@ -264,6 +265,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		let raf = 0;
 		let last = performance.now();
 		let avg = 1 / 60;
+		const meter = PERF_ON ? new PerfMeter() : null;
 		const frame = (now: number) => {
 			// Phone frame times jitter by a millisecond or two, which shows as stutter. Steady frames use a
 			// running average; a genuinely slow frame keeps its real length, so the game keeps real speed.
@@ -275,12 +277,17 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 			const g = gamesRef.current![gameId];
 			// split into equal steps of at most about 1/60 s, never a tiny leftover step
 			const n = Math.max(1, Math.round(dt * 60));
+			const t0 = meter ? performance.now() : 0;
 			for (let i = 0; i < n && (g.state === 'play' || g.state === 'ending'); i++) g.update(dt / n);
 			g.draw(ctx, now / 1000, g.state === 'paused' ? 0 : dt);
+			meter?.frame(gameId, now, meter ? performance.now() - t0 : 0, g.state === 'play');
 			raf = requestAnimationFrame(frame);
 		};
 		raf = requestAnimationFrame(frame);
-		return () => cancelAnimationFrame(raf);
+		return () => {
+			cancelAnimationFrame(raf);
+			meter?.remove();
+		};
 	}, [gameId]);
 
 	// keyboard
