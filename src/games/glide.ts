@@ -257,11 +257,37 @@ export class BlizzardGlide implements Game {
 		this.holding = false;
 	}
 
+	/** One icicle. Its root starts inside the wall, which is drawn over it, so it grows out of the ice even on slopes. */
+	private drawSpike(c: CanvasRenderingContext2D, it: Item) {
+		const sx = it.x - this.dist;
+		if (sx < -40 || sx > this.vw + 40) return;
+		const w = this.wallAt(it.x);
+		const edge = it.fromTop ? w.top : w.bot;
+		const into = it.fromTop ? -1 : 1;
+		const base = edge + into * 22;
+		const tip = it.fromTop ? w.top + it.len : w.bot - it.len;
+		c.fillStyle = '#bfe3fb';
+		c.strokeStyle = COLORS.outline;
+		c.lineWidth = 2;
+		c.beginPath();
+		c.moveTo(sx - it.w / 2, base);
+		c.lineTo(sx + it.w / 2, base);
+		c.lineTo(sx, tip);
+		c.closePath();
+		c.fill();
+		c.stroke();
+		c.strokeStyle = 'rgba(255,255,255,.9)';
+		c.beginPath();
+		c.moveTo(sx - 4, edge);
+		c.lineTo(sx - 1, (edge + tip) / 2);
+		c.stroke();
+	}
+
 	// ---------- drawing ----------
 	draw(c: CanvasRenderingContext2D, t: number) {
 		const g = c.createLinearGradient(0, 0, 0, this.vh);
-		g.addColorStop(0, '#0b1a36');
-		g.addColorStop(1, '#1b3a68');
+		g.addColorStop(0, '#071330');
+		g.addColorStop(1, '#22508e');
 		c.fillStyle = g;
 		c.fillRect(0, 0, this.vw, this.vh);
 		const scroll = this.dist + this.travelled;
@@ -279,6 +305,8 @@ export class BlizzardGlide implements Game {
 
 		const i0 = Math.max(0, Math.floor(this.dist / SEG) - 1);
 		const i1 = Math.min(this.top.length - 1, i0 + Math.ceil(this.vw / SEG) + 3);
+		// icicles first, so the wall covers their roots and they grow out of it
+		for (const it of this.items) this.drawSpike(c, it);
 		for (const [arr, isTop] of [
 			[this.top, true],
 			[this.bot, false],
@@ -301,29 +329,6 @@ export class BlizzardGlide implements Game {
 			c.stroke();
 			c.strokeStyle = COLORS.outline;
 			c.lineWidth = 1.5;
-			c.stroke();
-		}
-
-		for (const it of this.items) {
-			const sx = it.x - this.dist;
-			if (sx < -40 || sx > this.vw + 40) continue;
-			const w = this.wallAt(it.x);
-			const base = it.fromTop ? w.top - 4 : w.bot + 4;
-			const tip = it.fromTop ? w.top + it.len : w.bot - it.len;
-			c.fillStyle = '#bfe3fb';
-			c.strokeStyle = COLORS.outline;
-			c.lineWidth = 2;
-			c.beginPath();
-			c.moveTo(sx - it.w / 2, base);
-			c.lineTo(sx + it.w / 2, base);
-			c.lineTo(sx, tip);
-			c.closePath();
-			c.fill();
-			c.stroke();
-			c.strokeStyle = 'rgba(255,255,255,.9)';
-			c.beginPath();
-			c.moveTo(sx - 4, base);
-			c.lineTo(sx - 1, (base + tip) / 2);
 			c.stroke();
 		}
 
