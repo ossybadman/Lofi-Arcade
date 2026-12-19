@@ -906,7 +906,7 @@ export class AvalancheRun implements Game {
 
 	/** Soft snow patches sliding up the slope, like the Snowball Stack ground but fainter. */
 	private drawPatches(c: CanvasRenderingContext2D, shift: number) {
-		c.fillStyle = 'rgba(140,160,195,.045)';
+		c.fillStyle = 'rgba(140,160,195,.08)';
 		for (let ox = shift - W; ox < this.vw + W; ox += W) {
 			for (const p of PATCHES) {
 				const x = ox + p.x;
@@ -959,9 +959,9 @@ export class AvalancheRun implements Game {
 		const g = tile.getContext('2d');
 		if (!g) return null;
 		// the Snowball Stack ground's light and dark grain, but sparser and fainter so the slope stays calm
-		for (let i = 0; i < 500; i++) {
+		for (let i = 0; i < 900; i++) {
 			const light = Math.random() < 0.55;
-			g.fillStyle = light ? `rgba(236,244,255,${rand(0.04, 0.1).toFixed(3)})` : `rgba(120,130,148,${rand(0.03, 0.07).toFixed(3)})`;
+			g.fillStyle = light ? `rgba(236,244,255,${rand(0.05, 0.13).toFixed(3)})` : `rgba(120,130,148,${rand(0.045, 0.1).toFixed(3)})`;
 			const s = Math.random() < 0.85 ? 1 : 2;
 			g.fillRect(Math.floor(rand(0, 120)), Math.floor(rand(0, 120)), s, s);
 		}
