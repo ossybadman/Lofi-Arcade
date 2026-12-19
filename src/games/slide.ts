@@ -330,11 +330,19 @@ export class SlipperySlope implements Game {
 		this.host.sfx.click();
 	}
 
-	/** Show the next best slide for HINT_COST moves. Needs more moves left than it costs. */
+	/** A hint is offered only while there is a way out and enough moves to pay for it and still finish. */
+	private get canHint() {
+		return this.state === 'play' && !this.anim && !this.winT && !this.hint && this.need > 0 && this.budget - HINT_COST >= this.need;
+	}
+
+	/**
+	 * Show the next best slide for HINT_COST moves. It charges nothing when Lofi has slid somewhere with
+	 * no way out, or when paying would leave too few moves to finish.
+	 */
 	private useHint() {
 		if (this.state !== 'play' || this.anim || this.winT || this.hint) return;
 		const b = bestMove(this.p, this.x, this.y, this.mask);
-		if (!b || this.budget <= HINT_COST) {
+		if (!b || this.budget - HINT_COST < b.left) {
 			this.host.sfx.land();
 			return;
 		}
@@ -732,7 +740,7 @@ export class SlipperySlope implements Game {
 		};
 		button(this.restartBox, 'Restart', true);
 		button(this.undoBox, `Undo  -${UNDO_COST}`, this.canUndo);
-		button(this.hintBox, `Hint  -${HINT_COST}`, this.budget > HINT_COST && !this.hint);
+		button(this.hintBox, `Hint  -${HINT_COST}`, this.canHint);
 		c.restore();
 	}
 }
