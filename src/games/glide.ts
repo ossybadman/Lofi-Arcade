@@ -11,13 +11,17 @@ interface Spike {
 }
 type Item = Spike;
 
+/** A piece of the crash burst: a clear ice shard, a water drop, or the one spray ring that stays put. */
 interface Puff {
+	kind: 'shard' | 'drop' | 'ring';
 	x: number;
 	y: number;
 	vx: number;
 	vy: number;
 	life: number;
-	col: string;
+	rot: number;
+	spin: number;
+	size: number;
 }
 
 const LX = 105;
@@ -26,6 +30,19 @@ const R = 12;
 
 /** Stars as fractions of the view, so they fill any window size. */
 const stars = Array.from({ length: 80 }, () => ({ x: rand(0, 1), y: rand(0, 1), r: rand(0.5, 1.5), tw: rand(0, 6) }));
+
+/** Wall colours: soft steel blue at the edge, darker deeper into the packed snow. */
+// glacier ice walls: teal blue at the cave, deep blue further in
+const GLASS_NEAR = '#5ca0c4';
+const GLASS_DEEP = '#1e4270';
+/** Spacing of the diagonal light streaks across the glass, in world pixels. */
+const SHEEN_EVERY = 560;
+
+/** Stable pseudo random 0 to 1 per streak, so each one keeps its place as it scrolls by. */
+function hash(n: number) {
+	const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+	return s - Math.floor(s);
+}
 
 export class BlizzardGlide implements Game {
 	readonly id = 'glide' as const;
@@ -37,6 +54,8 @@ export class BlizzardGlide implements Game {
 	private t = 0;
 	private dist = 0;
 	private speed = 170;
+	/** Lofi's x on screen: starts at the left, flies to the centre, then the cave starts scrolling. */
+	private lx = LX;
 	private y = H / 2;
 	private vy = 0;
 	private holding = false;
@@ -59,6 +78,24 @@ export class BlizzardGlide implements Game {
 	resize(w: number, h: number) {
 		this.vw = w;
 		this.vh = h;
+		// the menu world depends on the screen width (see lead), so rebuild it while it is only on show
+		if (this.state === 'idle') this.reset();
+	}
+
+	/** How far Lofi flies from the left start to the centre. */
+	private get toCentre() {
+		return Math.max(0, this.vw / 2 - LX);
+	}
+
+	/** Seconds the opening takes: Lofi eases to the centre while the cave scroll eases up to full speed. */
+	private get introTime() {
+		return clamp(this.toCentre / 115, 0.4, 4);
+	}
+
+	/** How much further on Lofi is when the opening ends, so the calm start and first icicle stay as far ahead as before. */
+	private get lead() {
+		// the scroll speeds up as u * (2 - u), so it covers two thirds of full speed times the opening
+		return this.toCentre + (170 * this.introTime * 2) / 3;
 	}
 
 	/** The cave is H tall in world space; centre it vertically in the window. */
@@ -69,6 +106,7 @@ export class BlizzardGlide implements Game {
 	reset() {
 		this.t = 0;
 		this.dist = 0;
+		this.lx = LX;
 		this.speed = 170;
 		this.y = H / 2;
 		this.vy = 0;
@@ -83,7 +121,7 @@ export class BlizzardGlide implements Game {
 		this.genX = 0;
 		this.center = H / 2;
 		this.cv = 0;
-		this.nextObs = 560;
+		this.nextObs = 560 + this.lead;
 		this.travelled = 0;
 		while (this.genX < this.vw + 400) this.gen();
 	}
@@ -95,12 +133,12 @@ export class BlizzardGlide implements Game {
 	}
 
 	private gap() {
-		return Math.max(150, 300 - Math.max(0, this.genX - 500) / 45);
+		return Math.max(150, 300 - Math.max(0, this.genX - 500 - this.lead) / 45);
 	}
 
-	/** Extend the cave by one segment. The first 600px are a calm, straight tunnel. */
+	/** Extend the cave by one segment. The first 600px past Lofi's centre spot are a calm, straight tunnel. */
 	private gen() {
-		const calm = this.genX < 600;
+		const calm = this.genX < 600 + this.lead;
 		this.cv += calm ? 0 : rand(-12, 12);
 		this.cv = clamp(this.cv, -18, 18);
 		this.center = clamp(this.center + this.cv * 0.6, 160, H - 160);
@@ -133,22 +171,30 @@ export class BlizzardGlide implements Game {
 		this.state = 'ending';
 		this.holding = false;
 		this.host.sfx.hit();
-		const n = reduceMotion ? 8 : 26;
+		// a small burst of melting ice: shards and water drops, and a faint ring of spray
+		const n = reduceMotion ? 3 : 6;
+		const piece = (kind: 'shard' | 'drop', sp: number) => {
+			const a = rand(0, Math.PI * 2);
+			const s = rand(0.4, 1) * sp;
+			this.puffs.push({ kind, x: this.lx, y: this.y, vx: Math.cos(a) * s - 30, vy: Math.sin(a) * s - 60, life: 0.8, rot: rand(0, 6.28), spin: rand(-9, 9), size: rand(0.7, 1.2) });
+		};
 		for (let i = 0; i < n; i++) {
-			this.puffs.push({ x: LX, y: this.y, vx: rand(-160, 120), vy: rand(-200, 120), life: 0.8, col: i % 2 ? '#ffffff' : COLORS.lofi });
+			piece('shard', 150);
+			piece('drop', 190);
 		}
+		this.puffs.push({ kind: 'ring', x: this.lx, y: this.y, vx: 0, vy: 0, life: 0.8, rot: 0, spin: 0, size: 1 });
 	}
 
 	private hitsSpike(s: Spike) {
 		const sx = s.x - this.dist;
-		if (Math.abs(sx - LX) > s.w / 2 + R) return false;
+		if (Math.abs(sx - this.lx) > s.w / 2 + R) return false;
 		const w = this.wallAt(s.x);
 		// The probe is the point of Lofi closest to the spike's wall.
 		const probeY = s.fromTop ? this.y - R : this.y + R;
 		const along = s.fromTop ? (probeY - w.top) / s.len : (w.bot - probeY) / s.len;
 		if (along < 0 || along > 1) return false;
 		const half = (1 - along) * (s.w / 2);
-		return Math.abs(sx - LX) < half + R * 0.6;
+		return Math.abs(sx - this.lx) < half + R * 0.6;
 	}
 
 	update(dt: number) {
@@ -159,6 +205,10 @@ export class BlizzardGlide implements Game {
 			this.vy += 900 * dt;
 			this.y += this.vy * dt;
 			for (const p of this.puffs) {
+				if (p.kind === 'ring') {
+					p.life -= dt;
+					continue;
+				}
 				p.vy += 500 * dt;
 				p.x += p.vx * dt;
 				p.y += p.vy * dt;
@@ -175,10 +225,15 @@ export class BlizzardGlide implements Game {
 		this.vy += (this.holding ? -900 : 560 * ease) * dt;
 		this.vy = clamp(this.vy, -300, 320);
 		this.y += this.vy * dt;
-		this.dist += this.speed * dt;
+		// the opening: Lofi eases from the left to the centre while the cave starts slow and eases up to full speed
+		const u = Math.min(1, this.t / this.introTime);
+		// the cave starts from a standstill the moment Start is pressed and eases smoothly up to full speed
+		const scroll = this.speed * dt * u * (2 - u);
+		this.lx = LX + this.toCentre * u * (2 - u);
+		this.dist += scroll;
 		while (this.genX < this.dist + this.vw + 400) this.gen();
 
-		const w = this.wallAt(this.dist + LX);
+		const w = this.wallAt(this.dist + this.lx);
 		if (this.y - R < w.top || this.y + R > w.bot) {
 			this.crashNow();
 			return;
@@ -204,14 +259,14 @@ export class BlizzardGlide implements Game {
 				for (const it of this.items) it.x -= shift;
 			}
 		}
-		if (!reduceMotion) this.trail.push({ x: LX - 22, y: this.y + 4, life: 0.5 });
+		if (!reduceMotion) this.trail.push({ x: this.lx - 22, y: this.y + 4, life: 0.5 });
 		for (const p of this.trail) {
-			p.x -= this.speed * dt;
+			p.x -= scroll;
 			p.life -= dt;
 		}
 		this.trail = this.trail.filter((p) => p.life > 0);
 		this.texts = updateTexts(this.texts, dt);
-		for (const tx of this.texts) tx.x -= this.speed * dt * 0.5;
+		for (const tx of this.texts) tx.x -= scroll * 0.5;
 	}
 
 	/** Distance dropped from the arrays on long runs; added back for scoring. */
@@ -284,6 +339,81 @@ export class BlizzardGlide implements Game {
 	}
 
 	// ---------- drawing ----------
+	/** One piece of the crash burst. Pieces fade and shrink as they melt. */
+	private drawPiece(c: CanvasRenderingContext2D, p: Puff) {
+		const a = clamp(p.life / 0.4, 0, 1);
+		const m = (0.35 + 0.65 * clamp(p.life / 0.8, 0, 1)) * p.size;
+		c.save();
+		c.globalAlpha = a;
+		if (p.kind === 'ring') {
+			c.strokeStyle = 'rgba(220,242,255,.55)';
+			c.lineWidth = 2;
+			c.beginPath();
+			c.arc(p.x, p.y, 8 + (0.8 - p.life) * 70, 0, Math.PI * 2);
+			c.stroke();
+		} else if (p.kind === 'shard') {
+			c.translate(p.x, p.y);
+			c.rotate(p.rot + (0.8 - p.life) * p.spin);
+			c.scale(m, m);
+			c.beginPath();
+			c.moveTo(0, -7);
+			c.lineTo(4, 3);
+			c.lineTo(-3, 5);
+			c.closePath();
+			c.fillStyle = 'rgba(210,240,255,.8)';
+			c.fill();
+			c.strokeStyle = 'rgba(255,255,255,.9)';
+			c.lineWidth = 1;
+			c.stroke();
+		} else {
+			// a drop stretched along its motion, with a glint
+			c.translate(p.x, p.y);
+			c.rotate(Math.atan2(p.vy, p.vx));
+			c.scale(m, m);
+			c.beginPath();
+			c.moveTo(-9, 0);
+			c.quadraticCurveTo(-2, -3.2, 2, -3.2);
+			c.arc(2, 0, 3.2, -Math.PI / 2, Math.PI / 2);
+			c.quadraticCurveTo(-2, 3.2, -9, 0);
+			c.closePath();
+			c.fillStyle = 'rgba(180,225,255,.85)';
+			c.fill();
+			c.fillStyle = 'rgba(255,255,255,.95)';
+			c.beginPath();
+			c.arc(2.6, -1.2, 1, 0, Math.PI * 2);
+			c.fill();
+		}
+		c.restore();
+	}
+
+	/** Diagonal light streaks across the glass walls, locked to the world so they pass by with the cave. Call inside the wall clip. */
+	private drawSheen(c: CanvasRenderingContext2D, oy: number) {
+		const wx = this.dist + this.travelled;
+		const top = -oy - 10;
+		const h = this.vh + 20;
+		const first = Math.floor((wx - 400) / SHEEN_EVERY);
+		const last = first + Math.ceil((this.vw + 800) / SHEEN_EVERY);
+		c.save();
+		// lean the streaks: x shifts left as y goes down
+		c.transform(1, 0, -0.45, 1, 0, 0);
+		for (let k = first; k <= last; k++) {
+			const x = k * SHEEN_EVERY - wx + hash(k) * SHEEN_EVERY * 0.4;
+			// a wide soft streak with a thin one beside it
+			for (const [off, w, a] of [
+				[0, 70, 0.2],
+				[95, 18, 0.16],
+			] as const) {
+				const g = c.createLinearGradient(x + off, 0, x + off + w, 0);
+				g.addColorStop(0, 'rgba(255,255,255,0)');
+				g.addColorStop(0.5, `rgba(255,255,255,${a})`);
+				g.addColorStop(1, 'rgba(255,255,255,0)');
+				c.fillStyle = g;
+				c.fillRect(x + off, top, w, h);
+			}
+		}
+		c.restore();
+	}
+
 	draw(c: CanvasRenderingContext2D, t: number) {
 		const g = c.createLinearGradient(0, 0, 0, this.vh);
 		g.addColorStop(0, '#071330');
@@ -316,20 +446,59 @@ export class BlizzardGlide implements Game {
 			for (let i = i0; i <= i1; i++) c.lineTo(i * SEG - this.dist, arr[i]);
 			c.lineTo(i1 * SEG - this.dist, isTop ? -oy - 10 : H + oy + 10);
 			c.closePath();
-			c.fillStyle = '#2d4f82';
-			c.fill();
-			c.beginPath();
-			for (let i = i0; i <= i1; i++) {
-				const x = i * SEG - this.dist;
-				if (i === i0) c.moveTo(x, arr[i]);
-				else c.lineTo(x, arr[i]);
+			c.save();
+			c.clip();
+			// one smooth gradient per wall, fixed in place: lighter towards the cave, deeper towards the screen's edge
+			const near = isTop ? H * 0.35 : H * 0.65;
+			const deep = isTop ? -oy - 60 : H + oy + 60;
+			const grad = c.createLinearGradient(0, near, 0, deep);
+			grad.addColorStop(0, GLASS_NEAR);
+			grad.addColorStop(1, GLASS_DEEP);
+			c.fillStyle = grad;
+			c.fillRect(0, -oy - 10, this.vw, this.vh + 20);
+			this.drawSheen(c, oy);
+			// melting ice edge: a thin film of meltwater just inside the edge
+			const into = isTop ? -1 : 1;
+			const along = (dy: number) => {
+				c.beginPath();
+				c.moveTo(i0 * SEG - this.dist - 200, arr[i0] + dy);
+				for (let i = i0; i <= i1; i++) c.lineTo(i * SEG - this.dist, arr[i] + dy);
+				c.lineTo(i1 * SEG - this.dist + 200, arr[i1] + dy);
+			};
+			c.lineJoin = 'round';
+			along(0);
+			c.strokeStyle = 'rgba(200,236,255,.28)';
+			c.lineWidth = 20;
+			c.stroke();
+			c.restore();
+			if (isTop) {
+				// a soft wavy band of meltwater hanging along the ceiling, locked to the world
+				const wx = this.dist + this.travelled;
+				const y = (x: number) => this.wallAt(x + this.dist).top;
+				c.beginPath();
+				c.moveTo(-10, y(-10));
+				for (let x = -10; x <= this.vw + 10; x += 6) c.lineTo(x, y(x) + 3 + 2.5 * Math.sin((x + wx) * 0.09) + 1.5 * Math.sin((x + wx) * 0.23));
+				for (let x = this.vw + 10; x >= -10; x -= 6) c.lineTo(x, y(x) - 1);
+				c.closePath();
+				c.fillStyle = 'rgba(200,236,255,.5)';
+				c.fill();
+			} else {
+				// a wet film lying on the floor
+				along(-into * 2);
+				c.strokeStyle = 'rgba(200,236,255,.45)';
+				c.lineWidth = 3;
+				c.stroke();
 			}
-			c.strokeStyle = COLORS.ice;
-			c.lineWidth = 5;
+			// the wet edge: a faint dark line on the cave side for contrast, then a thin bright line
+			along(-into * 1.6);
+			c.strokeStyle = 'rgba(17,26,43,.45)';
+			c.lineWidth = 1;
 			c.stroke();
-			c.strokeStyle = COLORS.outline;
-			c.lineWidth = 1.5;
+			along(0);
+			c.strokeStyle = 'rgba(240,250,255,.95)';
+			c.lineWidth = 2.5;
 			c.stroke();
+			c.lineJoin = 'miter';
 		}
 
 		for (const p of this.trail) {
@@ -342,7 +511,7 @@ export class BlizzardGlide implements Game {
 		if (!this.crash || this.crash > 0.9) {
 			const tilt = clamp(this.vy / 600, -0.45, 0.45);
 			c.save();
-			c.translate(LX, this.y);
+			c.translate(this.lx, this.y);
 			c.rotate(tilt);
 			// Lofi hangs still under the parachute and tilts with it, holding a line in each hand
 			const hang = { arms: 0.95, shadow: false };
@@ -368,11 +537,7 @@ export class BlizzardGlide implements Game {
 			c.stroke();
 			c.restore();
 		}
-		for (const p of this.puffs) {
-			c.globalAlpha = clamp(p.life / 0.4, 0, 1);
-			c.fillStyle = p.col;
-			ell(c, p.x, p.y, 3, 3);
-		}
+		for (const p of this.puffs) this.drawPiece(c, p);
 		c.globalAlpha = 1;
 		drawTexts(c, this.texts);
 		c.restore();
