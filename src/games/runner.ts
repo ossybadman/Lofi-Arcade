@@ -75,7 +75,8 @@ const airTimeFor = (speed: number) => AIR_TIME * clamp(speed / JUMP_REF_SPEED, 0
 const BASE_SPAN = W - 52;
 
 /** Soft shaded hollows on the slope, tiled every W across and scrolling with it. */
-const HOLLOWS = Array.from({ length: 6 }, () => ({ x: rand(0, W), y: rand(0, H + 300), w: rand(70, 140) }));
+/** Soft snow patches on the slope, the same as the Snowball Stack ground: position, and size. */
+const PATCHES = Array.from({ length: 6 }, () => ({ x: rand(0, W), y: rand(0, H + 300), size: rand(16, 28) }));
 /** Faint downhill streaks in the snow; they stretch as the run speeds up. */
 const STREAKS = Array.from({ length: 10 }, () => ({ x: rand(0, W), y: rand(0, H + 200), len: rand(0.7, 1) }));
 
@@ -695,13 +696,11 @@ export class AvalancheRun implements Game {
 		const vh = this.vh;
 		c.save();
 		if (this.shake > 0 && !reduceMotion) c.translate(rand(-4, 4), rand(-4, 4));
-		const g = c.createLinearGradient(0, 0, 0, vh);
-		g.addColorStop(0, '#dde9f8');
-		g.addColorStop(1, '#f7fbff');
-		c.fillStyle = g;
+		// the same bright snow as the Snowball Stack ground
+		c.fillStyle = '#e8f1fc';
 		c.fillRect(-10, -10, vw + 20, vh + 20);
 		const shift = mod(vw / 2 - this.camX, W);
-		this.drawHollows(c, shift);
+		this.drawPatches(c, shift);
 		for (let ox = shift - W; ox < vw + W; ox += W) {
 			// every other bump becomes a drift; all of them reads as clutter
 			for (let i = 0; i < bumps.length; i += 2) {
@@ -905,23 +904,17 @@ export class AvalancheRun implements Game {
 		c.stroke();
 	}
 
-	/** Soft blue hollows on the slope, giving the snow some shape. */
-	private drawHollows(c: CanvasRenderingContext2D, shift: number) {
-		// each hollow is a soft oval that fades out at its edges, so it reads as shading, not a shape
+	/** Soft snow patches sliding up the slope, like the Snowball Stack ground but fainter. */
+	private drawPatches(c: CanvasRenderingContext2D, shift: number) {
+		c.fillStyle = 'rgba(140,160,195,.045)';
 		for (let ox = shift - W; ox < this.vw + W; ox += W) {
-			for (const h of HOLLOWS) {
-				const y = mod(h.y - this.dist, this.vh + 300) - 150;
-				c.save();
-				c.translate(ox + h.x, y);
-				c.scale(1, 0.35);
-				const g = c.createRadialGradient(0, 0, 0, 0, 0, h.w);
-				g.addColorStop(0, 'rgba(150,180,225,.08)');
-				g.addColorStop(1, 'rgba(150,180,225,0)');
-				c.fillStyle = g;
+			for (const p of PATCHES) {
+				const x = ox + p.x;
+				const y = mod(p.y - this.dist, this.vh + 300) - 150;
 				c.beginPath();
-				c.arc(0, 0, h.w, 0, Math.PI * 2);
+				c.ellipse(x, y, p.size * 1.4, p.size * 0.45, 0, 0, Math.PI * 2);
+				c.ellipse(x + p.size * 0.7, y - p.size * 0.15, p.size * 0.8, p.size * 0.35, 0, 0, Math.PI * 2);
 				c.fill();
-				c.restore();
 			}
 		}
 	}
@@ -958,16 +951,17 @@ export class AvalancheRun implements Game {
 		}
 	}
 
-	/** A tile of tiny pale blue and white specks, made once and repeated over the slope. */
+	/** A tile of tiny light and dark specks, made once and repeated over the slope. */
 	private slopeGrain(c: CanvasRenderingContext2D) {
 		if (this.grain && this.grainFor === c) return this.grain;
 		const tile = document.createElement('canvas');
 		tile.width = tile.height = 120;
 		const g = tile.getContext('2d');
 		if (!g) return null;
-		for (let i = 0; i < 220; i++) {
-			const blue = Math.random() < 0.6;
-			g.fillStyle = blue ? `rgba(120,150,200,${rand(0.03, 0.06).toFixed(3)})` : 'rgba(255,255,255,.8)';
+		// the Snowball Stack ground's light and dark grain, but sparser and fainter so the slope stays calm
+		for (let i = 0; i < 500; i++) {
+			const light = Math.random() < 0.55;
+			g.fillStyle = light ? `rgba(236,244,255,${rand(0.04, 0.1).toFixed(3)})` : `rgba(120,130,148,${rand(0.03, 0.07).toFixed(3)})`;
 			const s = Math.random() < 0.85 ? 1 : 2;
 			g.fillRect(Math.floor(rand(0, 120)), Math.floor(rand(0, 120)), s, s);
 		}

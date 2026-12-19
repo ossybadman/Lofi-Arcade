@@ -514,8 +514,8 @@ export class IcebergHop implements Game {
 	}
 
 	/**
-	 * One soft, rolling mountain ridge along the horizon, sliding with the camera: a gradient fill that
-	 * fades toward the sea and a snowy rim along the skyline, with no outline.
+	 * One soft, rolling mountain ridge along the horizon, sliding with the camera: bright snow like the
+	 * Snowball Stack ground, with its band along the skyline, and no outline.
 	 */
 	private drawRidge(c: CanvasRenderingContext2D) {
 		// k sets how wide the hills are, hk how tall: low and slow so the range feels far away
@@ -531,10 +531,8 @@ export class IcebergHop implements Game {
 		for (let x = 0; x <= this.vw + 4; x += 4) shape.lineTo(x, ridge(x));
 		shape.lineTo(this.vw + 4, this.sea);
 		shape.closePath();
-		const g = c.createLinearGradient(0, this.sea - 160 * hk, 0, this.sea);
-		g.addColorStop(0, '#dce5f0');
-		g.addColorStop(1, '#b3c2d6');
-		c.fillStyle = g;
+		// the same bright snow as the Snowball Stack ground
+		c.fillStyle = '#e8f1fc';
 		c.fill(shape);
 		// fine snow grain over the whole ridge, sliding with it
 		const grain = this.ridgeGrain(c);
@@ -564,7 +562,8 @@ export class IcebergHop implements Game {
 			c.ellipse(x + size * hk * 0.7, y - size * hk * 0.15, size * hk * 0.8, size * hk * 0.35, 0, 0, Math.PI * 2);
 			c.fill();
 		});
-		c.strokeStyle = 'rgba(232,241,255,.65)';
+		// the Snowball Stack ground's band along the snow's surface
+		c.strokeStyle = '#c9dbf0';
 		c.lineWidth = 4;
 		c.lineJoin = 'round';
 		c.beginPath();
@@ -680,13 +679,13 @@ export class IcebergHop implements Game {
 		// one soft mountain ridge sliding with the camera
 		this.drawRidge(c);
 
-		// dark sea with the horizon line
+		// night blue sea with the horizon line, matching the blue at the bottom of the sky
 		const sg = c.createLinearGradient(0, this.sea, 0, this.vh);
-		sg.addColorStop(0, '#22405e');
-		sg.addColorStop(1, '#0f2138');
+		sg.addColorStop(0, '#1d4478');
+		sg.addColorStop(1, '#0a1a36');
 		c.fillStyle = sg;
 		c.fillRect(0, this.sea, this.vw, this.vh - this.sea);
-		c.strokeStyle = '#152a42';
+		c.strokeStyle = '#12284a';
 		c.lineWidth = 2.5;
 		c.beginPath();
 		c.moveTo(0, this.sea);
@@ -764,33 +763,17 @@ export class IcebergHop implements Game {
 		const inWater = this.sink > 0 || this.reason !== '';
 		for (const f of this.floes) this.drawFloe(c, f, 'top');
 
-		this.drawLofi(c, x, t, inWater);
-
 		if (this.charging && this.jumps < 3) {
 			const d = 30 + this.power() * MAX_JUMP;
 			const h = 50 + d * 0.25;
-			// rounded white dashes with a dark edge that march along the jump arc toward the landing spot,
-			// drawn in front of Lofi so the start of the arc is never hidden behind him
-			c.save();
-			c.lineCap = 'round';
-			c.beginPath();
-			for (let i = 0; i <= 48; i++) {
-				const u = 0.06 + (i / 48) * 0.94;
-				const px = x + d * u;
-				const py = this.ly - Math.sin(u * Math.PI) * h;
-				if (i) c.lineTo(px, py);
-				else c.moveTo(px, py);
+			c.fillStyle = 'rgba(255,207,92,.8)';
+			for (let i = 1; i <= 12; i++) {
+				const u = i / 12;
+				ell(c, this.lx - this.camX + d * u, this.ly - Math.sin(u * Math.PI) * h, 2.5, 2.5);
 			}
-			c.setLineDash([9, 9]);
-			c.lineDashOffset = reduceMotion ? 0 : -t * 40;
-			c.strokeStyle = 'rgba(12,26,51,.5)';
-			c.lineWidth = 6;
-			c.stroke();
-			c.strokeStyle = '#fff4d6';
-			c.lineWidth = 3.5;
-			c.stroke();
-			c.restore();
 		}
+
+		this.drawLofi(c, x, t, inWater);
 		if (this.charging) {
 			const p = this.power();
 			const bx = x - 26;
