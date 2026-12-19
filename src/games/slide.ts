@@ -50,6 +50,8 @@ export const pointsMult = (level: number) => Math.min(4, 1 + Math.floor(level / 
 export const streakBonus = (streak: number) => Math.min(5, Math.max(0, streak - 1));
 /** A hint shows the next best slide and costs this many moves. */
 const HINT_COST = 2;
+/** How far the layout is lifted so the score, board and buttons sit centred on screen. */
+const LIFT = 25;
 /** Undo takes back the last slide for this many moves (the slide itself stays spent). */
 const UNDO_COST = 1;
 
@@ -230,9 +232,12 @@ export class SlipperySlope implements Game {
 		this.vh = h;
 	}
 
-	/** The board is laid out in a W by H frame, centred in the window. */
+	/**
+	 * The board is laid out in a W by H frame, centred in the window. Its content runs from the score
+	 * at the top to the buttons, which hang below the frame, so it is lifted to sit in the true middle.
+	 */
 	private offset() {
-		return { ox: (this.vw - W) / 2, oy: (this.vh - H) / 2 };
+		return { ox: (this.vw - W) / 2, oy: (this.vh - H) / 2 - LIFT };
 	}
 
 	reset() {
