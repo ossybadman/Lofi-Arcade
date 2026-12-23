@@ -102,61 +102,40 @@ function drawTile(c: CanvasRenderingContext2D, px: number, py: number, top: stri
 	c.fill();
 }
 
-/**
- * A rounded boulder with a wider base, lit from the top left, with a darker lower right side and a
- * snow cap that drapes over its top with two small drips. light and dark set the stone's colours.
- */
-function drawStone(c: CanvasRenderingContext2D, cx: number, cy: number, light: string, dark: string, shadow: string) {
-	c.fillStyle = shadow;
-	ell(c, cx + 2, cy + 13, 18, 4.5);
+/** The winter day's stone: an angular chunk of snowy ice with a light top, a shaded right face and a navy outline. */
+function drawSnowStone(c: CanvasRenderingContext2D, cx: number, cy: number) {
+	c.fillStyle = 'rgba(40,70,110,.28)';
+	ell(c, cx + 2, cy + 14, 17, 4);
+	const pts: [number, number][] = [[-17, 7], [-15, -7], [-6, -15], [9, -14], [17, -4], [15, 10], [-10, 14]];
 	const body = new Path2D();
-	body.moveTo(cx - 18, cy + 8);
-	body.bezierCurveTo(cx - 21, cy - 4, cx - 13, cy - 15, cx - 2, cy - 15);
-	body.bezierCurveTo(cx + 11, cy - 16, cx + 20, cy - 6, cx + 19, cy + 6);
-	body.bezierCurveTo(cx + 18, cy + 13, cx + 10, cy + 14, cx, cy + 14);
-	body.bezierCurveTo(cx - 10, cy + 14, cx - 17, cy + 13, cx - 18, cy + 8);
+	pts.forEach(([x, y], i) => (i ? body.lineTo(cx + x, cy + y) : body.moveTo(cx + x, cy + y)));
 	body.closePath();
-	const g = c.createLinearGradient(cx - 14, cy - 12, cx + 12, cy + 14);
-	g.addColorStop(0, light);
-	g.addColorStop(1, dark);
-	c.fillStyle = g;
+	c.fillStyle = '#e6f0fb';
 	c.fill(body);
 	c.save();
 	c.clip(body);
-	// the shaded lower right side
-	c.fillStyle = 'rgba(10,26,54,.18)';
-	ell(c, cx + 12, cy + 10, 14, 10);
-	// a soft highlight on the lit side
-	c.fillStyle = 'rgba(255,255,255,.22)';
-	ell(c, cx - 9, cy + 1, 4, 6, -0.4);
-	// the snow cap, with two drips
-	c.fillStyle = '#f7fbff';
+	// the shaded right face
+	c.fillStyle = '#a9c2de';
 	c.beginPath();
-	c.moveTo(cx - 24, cy - 20);
-	c.lineTo(cx + 24, cy - 20);
-	c.lineTo(cx + 24, cy - 6);
-	c.quadraticCurveTo(cx + 15, cy - 3, cx + 10, cy - 6);
-	c.quadraticCurveTo(cx + 7, cy + 1, cx + 3, cy - 5);
-	c.quadraticCurveTo(cx - 4, cy - 2, cx - 9, cy - 6);
-	c.quadraticCurveTo(cx - 12, cy - 1, cx - 15, cy - 6);
-	c.lineTo(cx - 24, cy - 6);
+	c.moveTo(cx + 3, cy - 16); c.lineTo(cx + 20, cy - 16); c.lineTo(cx + 20, cy + 16); c.lineTo(cx - 2, cy + 16);
 	c.closePath();
 	c.fill();
-	// light blue shade under the snow's edge
-	c.strokeStyle = 'rgba(160,190,225,.7)';
-	c.lineWidth = 1.5;
+	// the lower face
+	c.fillStyle = '#c9dbf0';
 	c.beginPath();
-	c.moveTo(cx + 17, cy - 4.5);
-	c.quadraticCurveTo(cx + 13, cy - 2.5, cx + 10, cy - 4.5);
-	c.stroke();
+	c.moveTo(cx - 18, cy + 2); c.lineTo(cx + 20, cy + 6); c.lineTo(cx + 20, cy + 16); c.lineTo(cx - 18, cy + 16);
+	c.closePath();
+	c.fill();
 	c.restore();
-	c.strokeStyle = COLORS.outline;
+	c.strokeStyle = '#0a1a36';
 	c.lineWidth = 2;
 	c.lineJoin = 'round';
 	c.stroke(body);
-	// a glint of light on the snow
-	c.fillStyle = '#ffffff';
-	ell(c, cx - 6, cy - 11, 3, 1.6, -0.2);
+	// a glint along the top left edge
+	c.strokeStyle = 'rgba(255,255,255,.8)';
+	c.beginPath();
+	c.moveTo(cx - 11, cy - 6); c.lineTo(cx - 4, cy - 11);
+	c.stroke();
 }
 
 /**
@@ -490,7 +469,7 @@ const SCENES: Scene[] = [
 				c.fillStyle = '#ffffff';
 				ell(c, px + 10 + ((x * 7 + y * 3) % 18), py + 14 + ((x * 5 + y * 11) % 16), 1.4, 1.4);
 				ell(c, px + 30 - ((x * 3 + y * 7) % 12), py + 30 - ((x * 11 + y * 5) % 10), 1, 1);
-				if (grid[y][x] === 'rock') drawStone(c, px + CELL / 2, py + CELL / 2 + 2, '#b3aea8', '#7a746e', 'rgba(40,70,110,.24)');
+				if (grid[y][x] === 'rock') drawSnowStone(c, px + CELL / 2, py + CELL / 2 + 2);
 			}
 			return cv;
 		},
