@@ -40,6 +40,18 @@ export function App() {
 	const onScoreSaved = useCallback(() => {
 		void queryClient.invalidateQueries({ queryKey: ['arcade'] });
 	}, [queryClient]);
+	// a click anywhere outside the About drawer closes it; its own toggle button handles itself
+	useEffect(() => {
+		if (!boardOpen) return;
+		const onDown = (e: PointerEvent) => {
+			const el = e.target as Element | null;
+			if (el?.closest('#board, [aria-controls="board"]')) return;
+			setBoardOpen(false);
+		};
+		document.addEventListener('pointerdown', onDown);
+		return () => document.removeEventListener('pointerdown', onDown);
+	}, [boardOpen]);
+
 	const [signInOpen, setSignInOpen] = useState(false);
 	const openSignIn = useCallback(() => setSignInOpen(true), []);
 	const closeSignIn = useCallback(() => setSignInOpen(false), []);
