@@ -9,7 +9,8 @@ type Cell = 'ice' | 'rock' | 'exit';
 /**
  * Slippery Slope: Lofi slides until something stops him. Collect every coin, then slide into the cave.
  * The cave is shut (solid, like a rock) until the last coin is picked up.
- * No clock: each puzzle adds moves to a shared budget, and the run ends when the budget runs out.
+ * No clock: each puzzle adds moves to a shared budget. Three hearts each buy a Restart with the
+ * puzzle's moves back, and running out of moves spends one by itself; with none left the run ends.
  */
 interface Puzzle {
 	grid: Cell[][];
@@ -54,6 +55,8 @@ const HINT_COST = 2;
 const LIFT = 25;
 /** Undo takes back the last slide for this many moves (the slide itself stays spent). */
 const UNDO_COST = 1;
+/** Hearts a run starts with. Each Restart spends one and gives the puzzle's moves back. */
+const HEARTS = 3;
 
 type Box = { x: number; y: number; w: number; h: number };
 
@@ -62,6 +65,8 @@ interface Scene {
 	bg(c: CanvasRenderingContext2D, vw: number, vh: number): void;
 	board(scale: number, grid: Cell[][]): HTMLCanvasElement;
 	button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean): void;
+	/** The hearts in the HUD: fill and outline while a heart is left, and once it is spent. */
+	heart: { full: string; line: string; empty: string; emptyLine: string; glow?: string };
 	/** Anything that moves, drawn every frame over the cached background. */
 	live?(c: CanvasRenderingContext2D, vw: number, vh: number, t: number): void;
 }
@@ -77,6 +82,135 @@ function drawPill(c: CanvasRenderingContext2D, b: Box, fill: string | CanvasGrad
 		c.stroke();
 	}
 }
+/**
+ * One rounded tile in a cell: a soft top to bottom shade, a shine along the top edge and a darker lip
+ * along the bottom, so the board reads as separate tiles rather than a flat grid.
+ */
+function drawTile(c: CanvasRenderingContext2D, px: number, py: number, top: string, bottom: string, lip: string) {
+	const x = px + 2, y = py + 2, s = CELL - 4;
+	c.fillStyle = lip;
+	rrect(c, x, y + 2, s, s, 8);
+	c.fill();
+	const g = c.createLinearGradient(0, y, 0, y + s);
+	g.addColorStop(0, top);
+	g.addColorStop(1, bottom);
+	c.fillStyle = g;
+	rrect(c, x, y, s, s - 2, 8);
+	c.fill();
+	c.fillStyle = 'rgba(255,255,255,.6)';
+	rrect(c, x + 6, y + 3, s - 12, 3, 1.5);
+	c.fill();
+}
+
+/**
+ * A rounded boulder with a wider base, lit from the top left, with a darker lower right side and a
+ * snow cap that drapes over its top with two small drips. light and dark set the stone's colours.
+ */
+function drawStone(c: CanvasRenderingContext2D, cx: number, cy: number, light: string, dark: string, shadow: string) {
+	c.fillStyle = shadow;
+	ell(c, cx + 2, cy + 13, 18, 4.5);
+	const body = new Path2D();
+	body.moveTo(cx - 18, cy + 8);
+	body.bezierCurveTo(cx - 21, cy - 4, cx - 13, cy - 15, cx - 2, cy - 15);
+	body.bezierCurveTo(cx + 11, cy - 16, cx + 20, cy - 6, cx + 19, cy + 6);
+	body.bezierCurveTo(cx + 18, cy + 13, cx + 10, cy + 14, cx, cy + 14);
+	body.bezierCurveTo(cx - 10, cy + 14, cx - 17, cy + 13, cx - 18, cy + 8);
+	body.closePath();
+	const g = c.createLinearGradient(cx - 14, cy - 12, cx + 12, cy + 14);
+	g.addColorStop(0, light);
+	g.addColorStop(1, dark);
+	c.fillStyle = g;
+	c.fill(body);
+	c.save();
+	c.clip(body);
+	// the shaded lower right side
+	c.fillStyle = 'rgba(10,26,54,.18)';
+	ell(c, cx + 12, cy + 10, 14, 10);
+	// a soft highlight on the lit side
+	c.fillStyle = 'rgba(255,255,255,.22)';
+	ell(c, cx - 9, cy + 1, 4, 6, -0.4);
+	// the snow cap, with two drips
+	c.fillStyle = '#f7fbff';
+	c.beginPath();
+	c.moveTo(cx - 24, cy - 20);
+	c.lineTo(cx + 24, cy - 20);
+	c.lineTo(cx + 24, cy - 6);
+	c.quadraticCurveTo(cx + 15, cy - 3, cx + 10, cy - 6);
+	c.quadraticCurveTo(cx + 7, cy + 1, cx + 3, cy - 5);
+	c.quadraticCurveTo(cx - 4, cy - 2, cx - 9, cy - 6);
+	c.quadraticCurveTo(cx - 12, cy - 1, cx - 15, cy - 6);
+	c.lineTo(cx - 24, cy - 6);
+	c.closePath();
+	c.fill();
+	// light blue shade under the snow's edge
+	c.strokeStyle = 'rgba(160,190,225,.7)';
+	c.lineWidth = 1.5;
+	c.beginPath();
+	c.moveTo(cx + 17, cy - 4.5);
+	c.quadraticCurveTo(cx + 13, cy - 2.5, cx + 10, cy - 4.5);
+	c.stroke();
+	c.restore();
+	c.strokeStyle = COLORS.outline;
+	c.lineWidth = 2;
+	c.lineJoin = 'round';
+	c.stroke(body);
+	// a glint of light on the snow
+	c.fillStyle = '#ffffff';
+	ell(c, cx - 6, cy - 11, 3, 1.6, -0.2);
+}
+
+/**
+ * The moonlit pond's stone: a dark, faceted night rock. Its right faces catch the moon (which hangs
+ * to the right), with a pale rim of light along that edge, and it wears a smooth cap of snow.
+ */
+function drawMoonStone(c: CanvasRenderingContext2D, cx: number, cy: number) {
+	c.fillStyle = 'rgba(10,26,54,.3)';
+	ell(c, cx + 2, cy + 13, 18, 4.5);
+	const pts: [number, number][] = [[-17, 12], [-19, 1], [-12, -11], [-1, -16], [11, -12], [18, -2], [17, 12]];
+	const body = new Path2D();
+	pts.forEach(([x, y], i) => (i ? body.lineTo(cx + x, cy + y) : body.moveTo(cx + x, cy + y)));
+	body.closePath();
+	const g = c.createLinearGradient(cx, cy - 16, cx, cy + 12);
+	g.addColorStop(0, '#56658a');
+	g.addColorStop(1, '#27324d');
+	c.fillStyle = g;
+	c.fill(body);
+	c.save();
+	c.clip(body);
+	// the moonlit right faces
+	c.fillStyle = 'rgba(211,222,238,.2)';
+	c.beginPath();
+	c.moveTo(cx - 1, cy - 16); c.lineTo(cx + 11, cy - 12); c.lineTo(cx + 18, cy - 2); c.lineTo(cx + 17, cy + 12); c.lineTo(cx + 3, cy + 12);
+	c.closePath();
+	c.fill();
+	// a facet edge down the middle
+	c.strokeStyle = 'rgba(10,26,54,.45)';
+	c.lineWidth = 1.5;
+	c.beginPath(); c.moveTo(cx - 1, cy - 6); c.lineTo(cx + 3, cy + 12); c.stroke();
+	// a smooth snow cap with one drip
+	c.fillStyle = '#eef4fc';
+	c.beginPath();
+	c.moveTo(cx - 24, cy - 20);
+	c.lineTo(cx + 24, cy - 20);
+	c.lineTo(cx + 24, cy - 7);
+	c.quadraticCurveTo(cx + 12, cy - 4, cx + 4, cy - 7);
+	c.quadraticCurveTo(cx + 1, cy - 1, cx - 3, cy - 7);
+	c.quadraticCurveTo(cx - 12, cy - 9, cx - 24, cy - 5);
+	c.closePath();
+	c.fill();
+	c.restore();
+	c.strokeStyle = '#0a1a36';
+	c.lineWidth = 2;
+	c.lineJoin = 'round';
+	c.stroke(body);
+	// moonlight along the right edge
+	c.strokeStyle = 'rgba(220,234,255,.85)';
+	c.lineWidth = 1.5;
+	c.beginPath();
+	c.moveTo(cx + 14, cy - 6); c.lineTo(cx + 16.5, cy - 1.5); c.lineTo(cx + 15.5, cy + 9);
+	c.stroke();
+}
+
 function drawRock(c: CanvasRenderingContext2D, cx: number, cy: number, body: string, cap: string, shade: string) {
 	c.fillStyle = shade;
 	ell(c, cx + 2, cy + 12, 17, 5);
@@ -324,6 +458,112 @@ function auroraLights(c: CanvasRenderingContext2D, vw: number, vh: number, t: nu
 	c.globalAlpha = 1;
 }
 const SCENES: Scene[] = [
+	// winter day: blue sky with clouds, snowy hills and pines, soft white snow tiles
+	{
+		bg: winterHills,
+		live: winterClouds,
+		board(scale: number, grid: Cell[][]) {
+			const cv = document.createElement('canvas');
+			cv.width = Math.ceil(BW * scale);
+			cv.height = Math.ceil(BH * scale);
+			const c = cv.getContext('2d')!;
+			c.scale(scale, scale);
+			c.translate(-BX, -BY);
+			c.fillStyle = 'rgba(40,80,130,.18)';
+			rrect(c, BX + 3, BY + 7, BW, BH, 18);
+			c.fill();
+			c.fillStyle = '#ffffff';
+			rrect(c, BX, BY, BW, BH, 18);
+			c.fill();
+			c.strokeStyle = '#a9c8e8';
+			c.lineWidth = 2.5;
+			rrect(c, BX + 1.5, BY + 1.5, BW - 3, BH - 3, 17);
+			c.stroke();
+			c.fillStyle = '#d3e3f4';
+			rrect(c, GX, GY, GC * CELL, GR * CELL, 10);
+			c.fill();
+			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
+				const px = GX + x * CELL, py = GY + y * CELL;
+				const even = (x + y) % 2 === 0;
+				drawTile(c, px, py, even ? '#e6f0fb' : '#f2f7fd', even ? '#d6e6f7' : '#e4eef9', '#c3d8ee');
+				// a couple of snow sparkles
+				c.fillStyle = '#ffffff';
+				ell(c, px + 10 + ((x * 7 + y * 3) % 18), py + 14 + ((x * 5 + y * 11) % 16), 1.4, 1.4);
+				ell(c, px + 30 - ((x * 3 + y * 7) % 12), py + 30 - ((x * 11 + y * 5) % 10), 1, 1);
+				if (grid[y][x] === 'rock') drawStone(c, px + CELL / 2, py + CELL / 2 + 2, '#b3aea8', '#7a746e', 'rgba(40,70,110,.24)');
+			}
+			return cv;
+		},
+		button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean) {
+			drawPill(c, b, on ? '#2f6db0' : '#a9c8e8', null);
+			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#ffffff' : 'rgba(255,255,255,.7)', 'center', null);
+		},
+		heart: { full: '#ff5d73', line: '#1d4478', empty: '#a9c8e8', emptyLine: 'rgba(29,68,120,.55)' },
+	},
+	// cozy dusk: purple to pink sky, low sun and pines, soft rounded snow tiles
+	{
+		bg(c: CanvasRenderingContext2D, vw: number, vh: number) {
+			const g = c.createLinearGradient(0, 0, 0, vh);
+			g.addColorStop(0, '#2b1d4a');
+			g.addColorStop(0.6, '#7a4a78');
+			g.addColorStop(1, '#d98a8a');
+			c.fillStyle = g;
+			c.fillRect(0, 0, vw, vh);
+			const sx = vw * 0.18, sy = vh * 0.62;
+			const glow = c.createRadialGradient(sx, sy, 30, sx, sy, 200);
+			glow.addColorStop(0, 'rgba(255,214,170,.35)');
+			glow.addColorStop(1, 'rgba(255,214,170,0)');
+			c.fillStyle = glow;
+			c.fillRect(0, 0, vw, vh);
+			c.fillStyle = '#ffd9b0';
+			c.beginPath();
+			c.arc(sx, sy, 55, 0, Math.PI * 2);
+			c.fill();
+			// pine silhouettes along the bottom
+			c.fillStyle = '#3a2547';
+			for (let i = 0; i < 30; i++) {
+				const x = i * 44 - 10 + (i % 3) * 7;
+				const h = 34 + ((i * 37) % 30);
+				c.beginPath();
+				c.moveTo(x, vh);
+				c.lineTo(x + 18, vh - h);
+				c.lineTo(x + 36, vh);
+				c.fill();
+			}
+			c.fillStyle = '#f3e9f0';
+			c.fillRect(0, vh - 26, vw, 26);
+		},
+		board(scale: number, grid: Cell[][]) {
+			const cv = document.createElement('canvas');
+			cv.width = Math.ceil(BW * scale);
+			cv.height = Math.ceil(BH * scale);
+			const c = cv.getContext('2d')!;
+			c.scale(scale, scale);
+			c.translate(-BX, -BY);
+			c.fillStyle = 'rgba(30,18,48,.25)';
+			rrect(c, BX + 4, BY + 8, BW, BH, 20);
+			c.fill();
+			c.fillStyle = '#d9cfe8';
+			rrect(c, BX, BY, BW, BH, 20);
+			c.fill();
+			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
+				const px = GX + x * CELL + 2.5, py = GY + y * CELL + 2.5, s = CELL - 5;
+				c.fillStyle = '#c3b6d9';
+				rrect(c, px, py + 2, s, s, 9);
+				c.fill();
+				c.fillStyle = (x + y) % 2 ? '#fbf8ff' : '#f2ecfa';
+				rrect(c, px, py, s, s, 9);
+				c.fill();
+				if (grid[y][x] === 'rock') drawRock(c, px + s / 2, py + s / 2 + 2, '#8c7f9e', '#ffffff', 'rgba(50,30,70,.25)');
+			}
+			return cv;
+		},
+		button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean) {
+			drawPill(c, b, on ? '#ffd9b0' : '#cf9aa0', null);
+			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#3a2547' : 'rgba(58,37,71,.5)', 'center', null);
+		},
+		heart: { full: '#ff7a8a', line: '#3a2547', empty: 'rgba(58,37,71,.45)', emptyLine: 'rgba(255,217,176,.6)' },
+	},
 	// moonlit pond: night sky, moon and a snowfield, the board a frozen pond in a snowbank
 	{
 		bg: moonlitSky,
@@ -347,25 +587,29 @@ const SCENES: Scene[] = [
 			c.save();
 			rrect(c, GX, GY, GC * CELL, GR * CELL, 14);
 			c.clip();
-			const g = c.createLinearGradient(GX, GY, GX + GC * CELL, GY + GR * CELL);
-			g.addColorStop(0, '#b8dcf4');
-			g.addColorStop(1, '#8cc0e6');
-			c.fillStyle = g;
+			// the joints between tiles: deeper pond ice
+			c.fillStyle = '#7fb3dc';
 			c.fillRect(GX, GY, GC * CELL, GR * CELL);
-			c.strokeStyle = 'rgba(255,255,255,.35)';
-			c.lineWidth = 1;
-			for (let x = 1; x < GC; x++) { c.beginPath(); c.moveTo(GX + x * CELL, GY); c.lineTo(GX + x * CELL, GY + GR * CELL); c.stroke(); }
-			for (let y = 1; y < GR; y++) { c.beginPath(); c.moveTo(GX, GY + y * CELL); c.lineTo(GX + GC * CELL, GY + y * CELL); c.stroke(); }
+			// each tile keeps the pond's light to deep blue, shading a little more toward the bottom right
+			const mix = (a: number[], b: number[], u: number) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * u)).join(',')})`;
+			const light = [184, 220, 244], deep = [140, 192, 230];
+			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
+				const u = (x / (GC - 1) + y / (GR - 1)) / 2;
+				drawTile(c, GX + x * CELL, GY + y * CELL, mix(light, deep, u * 0.7), mix(light, deep, u * 0.7 + 0.3), '#6fa3cf');
+			}
+			// a few frost streaks across single tiles
 			c.strokeStyle = 'rgba(255,255,255,.55)';
 			c.lineWidth = 2;
-			for (let i = 0; i < 6; i++) {
-				const sx = GX + 30 + i * 47, sy = GY + 40 + ((i * 131) % 330);
-				c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + 22, sy - 10); c.stroke();
+			c.lineCap = 'round';
+			for (const [tx, ty] of [[1, 1], [4, 2], [2, 4], [5, 5], [0, 7], [3, 8]]) {
+				const sx = GX + tx * CELL + 12, sy = GY + ty * CELL + 30;
+				c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + 16, sy - 9); c.stroke();
 			}
+			c.lineCap = 'butt';
 			c.restore();
 			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
 				if (grid[y][x] !== 'rock') continue;
-				drawRock(c, GX + x * CELL + CELL / 2, GY + y * CELL + CELL / 2 + 3, '#7f8ba0', '#ffffff', 'rgba(20,40,70,.25)');
+				drawMoonStone(c, GX + x * CELL + CELL / 2, GY + y * CELL + CELL / 2 + 2);
 			}
 			return cv;
 		},
@@ -373,6 +617,7 @@ const SCENES: Scene[] = [
 			drawPill(c, b, on ? '#1d4478' : '#a9c2de', on ? '#0a1a36' : null);
 			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#eef5ff' : 'rgba(18,40,74,.5)', 'center', null);
 		},
+		heart: { full: '#ff6b81', line: '#0a1a36', empty: 'rgba(10,26,54,.55)', emptyLine: 'rgba(211,222,238,.55)' },
 	},
 	// glacier glass: deep blue glass with light streaks, bevelled glass tiles
 	{
@@ -437,69 +682,7 @@ const SCENES: Scene[] = [
 			drawPill(c, b, on ? 'rgba(92,160,196,.28)' : 'rgba(92,160,196,.1)', on ? 'rgba(200,236,255,.6)' : 'rgba(200,236,255,.2)');
 			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#e6f4ff' : 'rgba(200,230,250,.4)', 'center', null);
 		},
-	},
-	// cozy dusk: purple to pink sky, low sun and pines, soft rounded snow tiles
-	{
-		bg(c: CanvasRenderingContext2D, vw: number, vh: number) {
-			const g = c.createLinearGradient(0, 0, 0, vh);
-			g.addColorStop(0, '#2b1d4a');
-			g.addColorStop(0.6, '#7a4a78');
-			g.addColorStop(1, '#d98a8a');
-			c.fillStyle = g;
-			c.fillRect(0, 0, vw, vh);
-			const sx = vw * 0.18, sy = vh * 0.62;
-			const glow = c.createRadialGradient(sx, sy, 30, sx, sy, 200);
-			glow.addColorStop(0, 'rgba(255,214,170,.35)');
-			glow.addColorStop(1, 'rgba(255,214,170,0)');
-			c.fillStyle = glow;
-			c.fillRect(0, 0, vw, vh);
-			c.fillStyle = '#ffd9b0';
-			c.beginPath();
-			c.arc(sx, sy, 55, 0, Math.PI * 2);
-			c.fill();
-			// pine silhouettes along the bottom
-			c.fillStyle = '#3a2547';
-			for (let i = 0; i < 30; i++) {
-				const x = i * 44 - 10 + (i % 3) * 7;
-				const h = 34 + ((i * 37) % 30);
-				c.beginPath();
-				c.moveTo(x, vh);
-				c.lineTo(x + 18, vh - h);
-				c.lineTo(x + 36, vh);
-				c.fill();
-			}
-			c.fillStyle = '#f3e9f0';
-			c.fillRect(0, vh - 26, vw, 26);
-		},
-		board(scale: number, grid: Cell[][]) {
-			const cv = document.createElement('canvas');
-			cv.width = Math.ceil(BW * scale);
-			cv.height = Math.ceil(BH * scale);
-			const c = cv.getContext('2d')!;
-			c.scale(scale, scale);
-			c.translate(-BX, -BY);
-			c.fillStyle = 'rgba(30,18,48,.25)';
-			rrect(c, BX + 4, BY + 8, BW, BH, 20);
-			c.fill();
-			c.fillStyle = '#d9cfe8';
-			rrect(c, BX, BY, BW, BH, 20);
-			c.fill();
-			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
-				const px = GX + x * CELL + 2.5, py = GY + y * CELL + 2.5, s = CELL - 5;
-				c.fillStyle = '#c3b6d9';
-				rrect(c, px, py + 2, s, s, 9);
-				c.fill();
-				c.fillStyle = (x + y) % 2 ? '#fbf8ff' : '#f2ecfa';
-				rrect(c, px, py, s, s, 9);
-				c.fill();
-				if (grid[y][x] === 'rock') drawRock(c, px + s / 2, py + s / 2 + 2, '#8c7f9e', '#ffffff', 'rgba(50,30,70,.25)');
-			}
-			return cv;
-		},
-		button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean) {
-			drawPill(c, b, on ? '#ffd9b0' : '#cf9aa0', null);
-			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#3a2547' : 'rgba(58,37,71,.5)', 'center', null);
-		},
+		heart: { full: '#ff8fb0', line: 'rgba(230,246,255,.9)', empty: 'rgba(92,160,196,.18)', emptyLine: 'rgba(200,236,255,.45)', glow: 'rgba(255,150,190,.55)' },
 	},
 	// aurora night: dark teal sky with moving northern lights and blinking stars, frosted mint tiles on slate
 	{
@@ -551,43 +734,7 @@ const SCENES: Scene[] = [
 			drawPill(c, b, on ? 'rgba(14,42,51,.9)' : 'rgba(14,42,51,.5)', on ? 'rgba(110,240,200,.8)' : 'rgba(110,240,200,.2)');
 			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#bff8e6' : 'rgba(190,248,230,.35)', 'center', null);
 		},
-	},
-	// winter day: blue sky with clouds, snowy hills and pines, soft white snow tiles
-	{
-		bg: winterHills,
-		live: winterClouds,
-		board(scale: number, grid: Cell[][]) {
-			const cv = document.createElement('canvas');
-			cv.width = Math.ceil(BW * scale);
-			cv.height = Math.ceil(BH * scale);
-			const c = cv.getContext('2d')!;
-			c.scale(scale, scale);
-			c.translate(-BX, -BY);
-			c.fillStyle = 'rgba(40,80,130,.18)';
-			rrect(c, BX + 3, BY + 7, BW, BH, 18);
-			c.fill();
-			c.fillStyle = '#ffffff';
-			rrect(c, BX, BY, BW, BH, 18);
-			c.fill();
-			c.strokeStyle = '#a9c8e8';
-			c.lineWidth = 2.5;
-			rrect(c, BX + 1.5, BY + 1.5, BW - 3, BH - 3, 17);
-			c.stroke();
-			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
-				const px = GX + x * CELL, py = GY + y * CELL;
-				c.fillStyle = (x + y) % 2 ? '#eaf3fc' : '#dfecf9';
-				c.fillRect(px, py, CELL, CELL);
-				c.fillStyle = 'rgba(255,255,255,.9)';
-				c.fillRect(px + 6, py + 6, 3, 3);
-				c.fillRect(px + 30, py + 24, 2, 2);
-				if (grid[y][x] === 'rock') drawRock(c, px + CELL / 2, py + CELL / 2 + 3, '#8796ab', '#ffffff', 'rgba(40,70,110,.22)');
-			}
-			return cv;
-		},
-		button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean) {
-			drawPill(c, b, on ? '#2f6db0' : '#a9c8e8', null);
-			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#ffffff' : 'rgba(255,255,255,.7)', 'center', null);
-		},
+		heart: { full: '#ff7eb6', line: 'rgba(14,42,51,.95)', empty: 'rgba(14,42,51,.6)', emptyLine: 'rgba(110,240,200,.5)', glow: 'rgba(255,126,182,.7)' },
 	},
 ];
 
@@ -719,6 +866,12 @@ export class SlipperySlope implements Game {
 	private level = 0;
 	/** moves left in the shared budget */
 	private budget = 0;
+	/** the budget when this puzzle began, which a Restart gives back */
+	private startBudget = 0;
+	/** restarts left; out of moves with none left ends the run */
+	private hearts = HEARTS;
+	/** counts down after running out of moves with a heart left, then a heart is spent to restart */
+	private refillT = 0;
 	private texts: FloatText[] = [];
 	private p!: Puzzle;
 	private x = 0;
@@ -781,6 +934,8 @@ export class SlipperySlope implements Game {
 		this.down = null;
 		this.endT = 0;
 		this.budget = 0;
+		this.hearts = HEARTS;
+		this.refillT = 0;
 		this.streak = 0;
 		this.low = false;
 		this.flashT = 0;
@@ -801,6 +956,7 @@ export class SlipperySlope implements Game {
 	private next() {
 		this.p = makePuzzle(this.level);
 		this.budget += this.p.par + spareMoves(this.level);
+		this.startBudget = this.budget;
 		this.moves = 0;
 		this.place();
 	}
@@ -853,10 +1009,25 @@ export class SlipperySlope implements Game {
 		this.low = low;
 	}
 
+	/** Restart is offered while a heart is left and the puzzle is not already fresh. */
+	private get canRestart() {
+		const fresh = this.mask === 0 && this.x === this.p.sx && this.y === this.p.sy && this.budget === this.startBudget;
+		return this.state === 'play' && !this.winT && !this.anim && !fresh && this.hearts > 0;
+	}
+
+	/** Spend a heart: Lofi goes back to the start with the moves the puzzle began with. */
 	private restart() {
-		const atStart = this.mask === 0 && this.x === this.p.sx && this.y === this.p.sy;
-		if (this.state !== 'play' || this.winT || this.anim || atStart) return;
+		if (!this.canRestart) {
+			if (this.state === 'play' && !this.anim && !this.winT) this.host.sfx.land();
+			return;
+		}
+		this.hearts--;
+		this.refillT = 0;
+		this.budget = this.startBudget;
+		this.moves = 0;
 		this.place();
+		const c = cellXY(this.x, this.y);
+		this.text('-1 heart', c.px, c.py - 30, COLORS.ember, 14);
 		this.host.sfx.click();
 	}
 
@@ -943,10 +1114,15 @@ export class SlipperySlope implements Game {
 				if (a.won) this.win();
 				else {
 					this.host.sfx.land();
-					if (this.budget <= 0) this.outOfMoves();
-					else this.checkLow();
+					if (this.budget > 0) this.checkLow();
+					else if (this.hearts > 0) this.outOfMovesWithHeart();
+					else this.outOfMoves();
 				}
 			}
+		}
+		if (this.refillT > 0) {
+			this.refillT -= dt;
+			if (this.refillT <= 0) this.restart();
 		}
 		if (this.winT > 0) {
 			this.winT -= dt;
@@ -989,6 +1165,39 @@ export class SlipperySlope implements Game {
 		}
 		this.score += pts;
 		this.winT = 0.7;
+	}
+
+	/** Out of moves with a heart left: say so, then a heart is spent and the puzzle starts over by itself. */
+	private outOfMovesWithHeart() {
+		const c = cellXY(this.x, this.y);
+		this.text('Out of moves', c.px, c.py - 30, COLORS.ember, 18);
+		this.host.sfx.warn();
+		this.refillT = 0.9;
+	}
+
+	/** A small heart centred at (x, y) in the scene's style, filled while it is still there. */
+	private heart(c: CanvasRenderingContext2D, st: Scene['heart'], x: number, y: number, s: number, full: boolean) {
+		c.beginPath();
+		c.moveTo(x, y + s * 0.9);
+		c.bezierCurveTo(x - s * 1.4, y, x - s * 0.9, y - s * 1.1, x, y - s * 0.4);
+		c.bezierCurveTo(x + s * 0.9, y - s * 1.1, x + s * 1.4, y, x, y + s * 0.9);
+		c.closePath();
+		c.save();
+		if (full && st.glow) {
+			c.shadowColor = st.glow;
+			c.shadowBlur = 10;
+		}
+		c.fillStyle = full ? st.full : st.empty;
+		c.fill();
+		c.restore();
+		c.lineWidth = 2;
+		c.strokeStyle = full ? st.line : st.emptyLine;
+		c.stroke();
+		// a small shine on a full heart
+		if (full) {
+			c.fillStyle = 'rgba(255,255,255,.55)';
+			ell(c, x - s * 0.42, y - s * 0.32, s * 0.22, s * 0.16, -0.6);
+		}
 	}
 
 	private outOfMoves() {
@@ -1217,7 +1426,7 @@ export class SlipperySlope implements Game {
 		}
 		drawTexts(c, this.texts);
 
-		// HUD: score left, moves left in the middle, puzzle and par right
+		// HUD: score left, moves left in the middle, puzzle and hearts right
 		const low = this.low && this.state === 'play';
 		const pulse = this.flashT > 0 ? 1 + 0.25 * Math.abs(Math.sin(this.flashT * 10)) : 1;
 		const mult = pointsMult(this.level);
@@ -1226,9 +1435,9 @@ export class SlipperySlope implements Game {
 		label(c, String(this.budget), W / 2, 56, Math.round(30 * pulse), low ? COLORS.ember : COLORS.snow);
 		label(c, this.budget === 1 ? 'move left' : 'moves left', W / 2, 80, 12, low ? COLORS.ember : COLORS.ice);
 		label(c, `Puzzle ${this.level + 1}${mult > 1 ? `  x${mult}` : ''}`, W - 20, 52, 13, COLORS.ice, 'right');
-		label(c, `Par ${this.p.par}`, W - 20, 72, 13, this.moves > this.p.par ? COLORS.ember : COLORS.gold, 'right');
+		for (let i = 0; i < HEARTS; i++) this.heart(c, scene.heart, W - 30 - (HEARTS - 1 - i) * 24, 76, 9, i < this.hearts);
 
-		scene.button(c, this.restartBox, 'Restart', true);
+		scene.button(c, this.restartBox, 'Restart', this.canRestart);
 		scene.button(c, this.undoBox, `Undo  -${UNDO_COST}`, this.canUndo);
 		scene.button(c, this.hintBox, `Hint  -${HINT_COST}`, this.canHint);
 		c.restore();
