@@ -40,12 +40,13 @@ export function App() {
 	const onScoreSaved = useCallback(() => {
 		void queryClient.invalidateQueries({ queryKey: ['arcade'] });
 	}, [queryClient]);
-	// a click anywhere outside the About drawer closes it; its own toggle button handles itself
+	// a click or tap anywhere outside the About card closes it, including the drawer's empty space
+	// around the card on phones; the card, its close button and the About toggle handle themselves
 	useEffect(() => {
 		if (!boardOpen) return;
 		const onDown = (e: PointerEvent) => {
 			const el = e.target as Element | null;
-			if (el?.closest('#board, [aria-controls="board"]')) return;
+			if (el?.closest('#board .about-card, #board .drawer-close, [aria-controls="board"]')) return;
 			setBoardOpen(false);
 		};
 		document.addEventListener('pointerdown', onDown);
