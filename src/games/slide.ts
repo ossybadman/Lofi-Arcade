@@ -543,61 +543,6 @@ const SCENES: Scene[] = [
 		},
 		heart: { full: '#ff7a8a', line: '#3a2547', empty: 'rgba(58,37,71,.45)', emptyLine: 'rgba(255,217,176,.6)' },
 	},
-	// moonlit pond: night sky, moon and a snowfield, the board a frozen pond in a snowbank
-	{
-		bg: moonlitSky,
-		live: moonlitStars,
-		board(scale: number, grid: Cell[][]) {
-			const cv = document.createElement('canvas');
-			cv.width = Math.ceil(BW * scale);
-			cv.height = Math.ceil(BH * scale);
-			const c = cv.getContext('2d')!;
-			c.scale(scale, scale);
-			c.translate(-BX, -BY);
-			// snowbank rim
-			c.fillStyle = '#f4f8ff';
-			rrect(c, BX, BY, BW, BH, 22);
-			c.fill();
-			c.strokeStyle = '#c9dbf0';
-			c.lineWidth = 3;
-			rrect(c, BX + 1.5, BY + 1.5, BW - 3, BH - 3, 21);
-			c.stroke();
-			// pond ice
-			c.save();
-			rrect(c, GX, GY, GC * CELL, GR * CELL, 14);
-			c.clip();
-			// the joints between tiles: deeper pond ice
-			c.fillStyle = '#7fb3dc';
-			c.fillRect(GX, GY, GC * CELL, GR * CELL);
-			// each tile keeps the pond's light to deep blue, shading a little more toward the bottom right
-			const mix = (a: number[], b: number[], u: number) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * u)).join(',')})`;
-			const light = [184, 220, 244], deep = [140, 192, 230];
-			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
-				const u = (x / (GC - 1) + y / (GR - 1)) / 2;
-				drawTile(c, GX + x * CELL, GY + y * CELL, mix(light, deep, u * 0.7), mix(light, deep, u * 0.7 + 0.3), '#6fa3cf');
-			}
-			// a few frost streaks across single tiles
-			c.strokeStyle = 'rgba(255,255,255,.55)';
-			c.lineWidth = 2;
-			c.lineCap = 'round';
-			for (const [tx, ty] of [[1, 1], [4, 2], [2, 4], [5, 5], [0, 7], [3, 8]]) {
-				const sx = GX + tx * CELL + 12, sy = GY + ty * CELL + 30;
-				c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + 16, sy - 9); c.stroke();
-			}
-			c.lineCap = 'butt';
-			c.restore();
-			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
-				if (grid[y][x] !== 'rock') continue;
-				drawMoonStone(c, GX + x * CELL + CELL / 2, GY + y * CELL + CELL / 2 + 2);
-			}
-			return cv;
-		},
-		button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean) {
-			drawPill(c, b, on ? '#1d4478' : '#a9c2de', on ? '#0a1a36' : null);
-			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#eef5ff' : 'rgba(18,40,74,.5)', 'center', null);
-		},
-		heart: { full: '#ff6b81', line: '#0a1a36', empty: 'rgba(10,26,54,.55)', emptyLine: 'rgba(211,222,238,.55)' },
-	},
 	// glacier glass: deep blue glass with light streaks, bevelled glass tiles
 	{
 		bg(c: CanvasRenderingContext2D, vw: number, vh: number) {
@@ -662,6 +607,61 @@ const SCENES: Scene[] = [
 			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#e6f4ff' : 'rgba(200,230,250,.4)', 'center', null);
 		},
 		heart: { full: '#ff8fb0', line: 'rgba(230,246,255,.9)', empty: 'rgba(92,160,196,.18)', emptyLine: 'rgba(200,236,255,.45)', glow: 'rgba(255,150,190,.55)' },
+	},
+	// moonlit pond: night sky, moon and a snowfield, the board a frozen pond in a snowbank
+	{
+		bg: moonlitSky,
+		live: moonlitStars,
+		board(scale: number, grid: Cell[][]) {
+			const cv = document.createElement('canvas');
+			cv.width = Math.ceil(BW * scale);
+			cv.height = Math.ceil(BH * scale);
+			const c = cv.getContext('2d')!;
+			c.scale(scale, scale);
+			c.translate(-BX, -BY);
+			// snowbank rim
+			c.fillStyle = '#f4f8ff';
+			rrect(c, BX, BY, BW, BH, 22);
+			c.fill();
+			c.strokeStyle = '#c9dbf0';
+			c.lineWidth = 3;
+			rrect(c, BX + 1.5, BY + 1.5, BW - 3, BH - 3, 21);
+			c.stroke();
+			// pond ice
+			c.save();
+			rrect(c, GX, GY, GC * CELL, GR * CELL, 14);
+			c.clip();
+			// the joints between tiles: deeper pond ice
+			c.fillStyle = '#7fb3dc';
+			c.fillRect(GX, GY, GC * CELL, GR * CELL);
+			// each tile keeps the pond's light to deep blue, shading a little more toward the bottom right
+			const mix = (a: number[], b: number[], u: number) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * u)).join(',')})`;
+			const light = [184, 220, 244], deep = [140, 192, 230];
+			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
+				const u = (x / (GC - 1) + y / (GR - 1)) / 2;
+				drawTile(c, GX + x * CELL, GY + y * CELL, mix(light, deep, u * 0.7), mix(light, deep, u * 0.7 + 0.3), '#6fa3cf');
+			}
+			// a few frost streaks across single tiles
+			c.strokeStyle = 'rgba(255,255,255,.55)';
+			c.lineWidth = 2;
+			c.lineCap = 'round';
+			for (const [tx, ty] of [[1, 1], [4, 2], [2, 4], [5, 5], [0, 7], [3, 8]]) {
+				const sx = GX + tx * CELL + 12, sy = GY + ty * CELL + 30;
+				c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + 16, sy - 9); c.stroke();
+			}
+			c.lineCap = 'butt';
+			c.restore();
+			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
+				if (grid[y][x] !== 'rock') continue;
+				drawMoonStone(c, GX + x * CELL + CELL / 2, GY + y * CELL + CELL / 2 + 2);
+			}
+			return cv;
+		},
+		button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean) {
+			drawPill(c, b, on ? '#1d4478' : '#a9c2de', on ? '#0a1a36' : null);
+			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#eef5ff' : 'rgba(18,40,74,.5)', 'center', null);
+		},
+		heart: { full: '#ff6b81', line: '#0a1a36', empty: 'rgba(10,26,54,.55)', emptyLine: 'rgba(211,222,238,.55)' },
 	},
 	// aurora night: dark teal sky with moving northern lights and blinking stars, frosted mint tiles on slate
 	{
