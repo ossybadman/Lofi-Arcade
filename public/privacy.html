@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-		<meta name="theme-color" content="#0c1a33" />
+		<meta name="theme-color" content="#071330" />
 		<meta name="description" content="How Lofi Snow Arcade handles your data." />
 		<link rel="icon" type="image/png" href="/favicon.png" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -21,112 +21,326 @@
 				color-scheme: dark;
 			}
 			* { box-sizing: border-box; }
-			body { margin: 0; background: var(--night); color: var(--ice); font: 16px/1.6 var(--body); }
-			a { color: var(--lofi); }
-			a:hover { color: var(--ice); }
+			body {
+				position: relative; min-height: 100vh; min-height: 100svh; margin: 0; overflow-x: hidden;
+				display: flex; flex-direction: column;
+				background: linear-gradient(#071330, #22508e); color: var(--ice); font: 16.5px/1.5 var(--body);
+			}
 			:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
-			.scene { position: relative; height: 300px; overflow: hidden; background: linear-gradient(#07132c, #1e3d73 90%, #0c1a33 96%); }
-			.stars {
-				position: absolute; inset: 0; background-size: 420px 220px;
-				background-image:
-					radial-gradient(1.3px 1.3px at 8% 22%, #fff, transparent), radial-gradient(1px 1px at 21% 58%, #cfe6ff, transparent),
-					radial-gradient(1.3px 1.3px at 36% 14%, #fff, transparent), radial-gradient(1px 1px at 49% 44%, #cfe6ff, transparent),
-					radial-gradient(1.5px 1.5px at 63% 26%, #fff, transparent), radial-gradient(1px 1px at 78% 62%, #cfe6ff, transparent),
-					radial-gradient(1.3px 1.3px at 91% 12%, #fff, transparent);
-			}
-			.moon {
-				position: absolute; right: 14%; top: 42px; width: 62px; height: 62px; border-radius: 50%;
-				background: radial-gradient(circle at 34% 42%, #c3cee0 0 8px, transparent 9px), radial-gradient(circle at 64% 66%, #c3cee0 0 5px, transparent 6px), #dce5f0;
-				box-shadow: 0 0 44px rgba(220, 229, 240, 0.4);
-			}
-			.hills { position: absolute; left: 0; bottom: -6px; width: 100%; height: 112px; }
-			.top { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; padding: 20px; }
-			.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--snow); text-decoration: none; font: 700 19px var(--display); }
-			.brand:hover { color: var(--snow); }
+			/* the Iceberg Hop sky and snow, drawn by the script below */
+			canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+
+			.wrap { position: relative; width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 40px; }
+			.brand { position: absolute; z-index: 1; left: 16px; top: 14px; display: inline-flex; align-items: center; gap: 10px; color: var(--snow); text-decoration: none; font: 700 22px var(--display); }
 			.brand img { width: 40px; height: 40px; border-radius: 10px; }
-			.title { position: absolute; left: 0; right: 0; bottom: 112px; max-width: 760px; margin: 0 auto; padding: 0 20px; display: flex; align-items: flex-end; gap: 18px; }
-			.title img { width: 104px; height: auto; margin-bottom: -64px; }
-			h1 { margin: 0; color: var(--snow); font: 800 46px/1 var(--display); }
-			.date { margin: 6px 0 0; color: var(--ice); font-size: 14px; }
+			.brand b { color: var(--lofi); font-weight: 700; }
 
-			main { max-width: 760px; margin: 0 auto; padding: 0 20px 56px; }
-			.card { position: relative; margin-top: -26px; background: var(--night-2); border-radius: 24px; padding: 10px 30px; box-shadow: 0 18px 40px rgba(2, 8, 20, 0.45); }
-			section { padding: 22px 0; }
-			section + section { border-top: 1px solid var(--night-3); }
-			h2 { margin: 0 0 6px; color: var(--snow); font: 700 20px/1.25 var(--display); }
+			main.wrap { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: clamp(18px, 5.2vh, 64px); padding-block: clamp(28px, 7vh, 80px) clamp(24px, 6vh, 64px); }
+			.title { text-align: center; }
+			h1 { margin: 0; color: var(--snow); font: 800 clamp(44px, 9vh, 84px)/1 var(--display); }
+			.date { margin: 6px 0 0; color: #b4c9e6; font-size: 14.5px; }
+
+			.notes { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(18px, 4.8vh, 56px) 56px; }
+			h2 { margin: 0 0 6px; color: var(--snow); font: 700 23px/1.2 var(--display); }
 			section p { margin: 0; text-wrap: pretty; }
-			section p + p { margin-top: 6px; }
+			section p + p { margin-top: 5px; }
+			strong { color: var(--snow); font-weight: 800; }
 
+			.ground { position: relative; flex: none; height: clamp(116px, 19vh, 220px); }
+			.ground .wrap { height: 100%; }
+			.lofi { position: absolute; left: 40px; bottom: 38%; height: 100%; width: auto;
+				/* trims the ice around his feet so its square edge does not show on the snow */
+				clip-path: polygon(0 0, 100% 0, 100% 93.5%, 89% 94%, 86.5% 96.5%, 82% 97.8%, 74% 98.4%, 60% 99%, 48% 98.3%, 36% 98.9%, 20% 98.4%, 8% 98.2%, 5% 96%, 0 94.5%); }
 			.btn {
-				display: block; width: max-content; margin: 32px auto 0; padding: 12px 34px; border-radius: 999px;
+				position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 11px 34px; border-radius: 999px; white-space: nowrap;
 				background: var(--ember); color: var(--night); box-shadow: 0 5px 0 var(--ember-deep);
 				font: 800 20px var(--display); text-decoration: none;
 			}
-			.btn:hover { color: var(--night); filter: brightness(1.05); }
-			.btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ember-deep); }
+			.btn:hover { filter: brightness(1.05); }
+			.btn:active { transform: translate(-50%, 3px); box-shadow: 0 2px 0 var(--ember-deep); }
 
-			@media (max-width: 560px) {
-				.scene { height: 285px; }
-				.moon { right: 24px; top: 78px; width: 46px; height: 46px; }
-				.title { gap: 12px; }
-				.title img { width: 82px; }
-				h1 { font-size: 36px; }
-				.card { padding: 6px 20px; }
+			@media (min-width: 1500px) and (min-height: 900px) {
+				body { font-size: 19.5px; }
+				.wrap { max-width: 1440px; }
+				h2 { font-size: 28px; }
+				.date { font-size: 17px; }
+			}
+			@media (min-width: 961px) and (max-height: 690px) {
+				body { font-size: 15.5px; line-height: 1.42; }
+				main.wrap { padding-block: 20px 26px; }
+				h2 { font-size: 20px; margin-bottom: 4px; }
+				.ground { height: 104px; }
+				.btn { bottom: 14px; padding-block: 8px; }
+			}
+			@media (max-width: 960px) {
+				main.wrap { padding-top: 84px; }
+				.notes { grid-template-columns: repeat(2, 1fr); gap: 28px 40px; }
+			}
+			@media (max-width: 600px) {
+				body { font-size: 16px; }
+				.wrap { padding-inline: 22px; }
+				main.wrap { padding-block: 86px 48px; gap: 30px; }
+				.title { text-align: left; }
+				h1 { font-size: 50px; }
+				.notes { grid-template-columns: 1fr; gap: 24px; }
+				.ground { height: 170px; }
+				.lofi { left: 14px; height: 120px; }
+				.btn { left: auto; right: 22px; transform: none; padding-inline: 24px; font-size: 18px; }
+				.btn:active { transform: translateY(3px); }
 			}
 		</style>
 	</head>
 	<body>
-		<header class="scene">
-			<span class="stars" aria-hidden="true"></span>
-			<span class="moon" aria-hidden="true"></span>
-			<svg class="hills" viewBox="0 0 1200 130" preserveAspectRatio="none" aria-hidden="true">
-				<path d="M0 58 C180 20 340 26 560 50 S960 78 1200 34 V130 H0Z" fill="#b9cce6" />
-				<path d="M0 78 C240 52 460 62 700 76 S1040 88 1200 66 V130 H0Z" fill="#e6effa" />
-				<path d="M0 112 C260 92 520 98 760 108 S1080 112 1200 100 V130 H0Z" fill="#0c1a33" />
-			</svg>
-			<div class="top">
-				<a class="brand" href="/"><img src="/apple-touch-icon.png" alt="" />Lofi Snow Arcade</a>
-			</div>
-			<div class="title">
-				<img src="/art/lofi-flag.png" alt="" />
-				<div>
-					<h1>Privacy</h1>
-					<p class="date">Last updated: December 24, 2026</p>
-				</div>
-			</div>
-		</header>
+		<canvas id="scene" aria-hidden="true"></canvas>
+		<canvas id="stars" aria-hidden="true"></canvas>
+		<a class="brand" href="/"><img src="/apple-touch-icon.png" alt="" /><span>Lofi <b>Snow</b> Arcade</span></a>
 
-		<main>
-			<div class="card">
+		<main class="wrap">
+			<div class="title">
+				<h1>Privacy</h1>
+				<p class="date">Last updated: December 24, 2026</p>
+			</div>
+			<div class="notes">
 				<section>
 					<h2>Playing as a guest</h2>
-					<p>You can play without signing in. Your best scores and sound settings stay in your browser.</p>
+					<p>You can play <strong>without signing in</strong>. Your best scores and sound settings stay in your browser.</p>
 				</section>
 				<section>
 					<h2>Signing in with Google</h2>
-					<p>We ask Google only for a basic sign in ID. We do not ask for your name, email or contacts.</p>
+					<p>We ask Google only for a <strong>basic sign in ID</strong>. We do not ask for your name, email or contacts.</p>
 					<p>Enoki, a service by Mysten Labs, uses that ID to create your Sui address.</p>
 				</section>
 				<section>
 					<h2>What is public</h2>
-					<p>When you are signed in, your scores, badges and Sui address are saved on the Sui blockchain and on Walrus.</p>
+					<p>When you are signed in, your <strong>scores, badges and Sui address</strong> are saved on the Sui blockchain and on Walrus.</p>
 					<p>Anyone can see them, and we cannot delete them from the blockchain.</p>
 				</section>
 				<section>
 					<h2>What we do not do</h2>
-					<p>We do not sell your data, show ads or use tracking cookies.</p>
+					<p>We <strong>do not sell your data</strong>, show ads or use tracking cookies.</p>
 				</section>
 				<section>
 					<h2>Services we use</h2>
-					<p>Google, Enoki, Sui, Walrus and Vercel. They may process technical data, such as your IP address, under their own policies.</p>
+					<p><strong>Google, Enoki, Sui, Walrus and Vercel</strong>. They may process technical data, such as your IP address, under their own policies.</p>
 				</section>
 				<section>
 					<h2>Contact</h2>
-					<p>Use the support email shown on the Google sign in screen.</p>
+					<p>Use the <strong>support email</strong> shown on the Google sign in screen.</p>
 				</section>
 			</div>
-			<a class="btn" href="/">Back to the game</a>
 		</main>
+
+		<footer class="ground">
+			<div class="wrap">
+				<img class="lofi" src="/art/lofi-flag.png" alt="" />
+				<a class="btn" href="/">Back to the game</a>
+			</div>
+		</footer>
+
+		<script>
+			// The Iceberg Hop sky, stars, moon, snow texture and pines (src/games/hop.ts), with the snow shaped like the one in the logo.
+			(() => {
+				const rand = (a, b) => a + Math.random() * (b - a);
+				const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+				const scene = document.getElementById('scene');
+				const starCanvas = document.getElementById('stars');
+				const stars = Array.from({ length: 80 }, () => ({ x: rand(0, 1), y: rand(0, 1), r: rand(0.5, 1.5), tw: rand(0, 6), sp: rand(0.6, 1.5) }));
+				// the logo's snow, traced from its 180 by 180 icon
+				const snowTop = [[0, 163], [10, 159], [25, 155], [45, 153], [62, 153.4], [76, 156], [88, 159.4], [100, 163], [115, 166], [130, 167.3], [140, 167], [150, 165], [160, 162], [170, 158], [180, 153]];
+				// soft patches: position across the page, depth below the crest (0 to 1), and size
+				const patches = [[4, 0.62, 30], [27, 0.3, 26], [36, 0.72, 34], [52, 0.42, 38], [63, 0.8, 28], [74, 0.5, 30], [88, 0.3, 24], [97, 0.72, 26], [114, 0.6, 34], [128, 0.32, 24], [139, 0.74, 36], [152, 0.42, 28], [166, 0.66, 36], [176, 0.34, 26]];
+				const whitePines = [[108, 1], [160, 1.1], [163.5, 0.8]];
+				const greenPines = [[44, 0.9], [112, 0.75]];
+				let vw = 0, vh = 0, visible = [];
+
+				const ell = (c, x, y, rx, ry) => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill(); };
+				const outline = (c, w) => { c.lineWidth = w; c.strokeStyle = '#111a2b'; c.lineJoin = 'round'; c.stroke(); };
+
+				const grain = document.createElement('canvas');
+				grain.width = grain.height = 120;
+				const gc = grain.getContext('2d');
+				for (let i = 0; i < 1400; i++) {
+					gc.fillStyle = Math.random() < 0.55 ? 'rgba(255,255,255,' + rand(0.2, 0.5) + ')' : 'rgba(110,130,165,' + rand(0.1, 0.24) + ')';
+					const s = Math.random() < 0.85 ? 1 : 2;
+					gc.fillRect(Math.floor(rand(0, 120)), Math.floor(rand(0, 120)), s, s);
+				}
+
+				function tier(c, y0, w, h) {
+					c.beginPath();
+					c.moveTo(-w, y0);
+					for (let i = 0; i < 4; i++) c.quadraticCurveTo(-w + ((i + 0.5) * w) / 2, y0 + 4, -w + ((i + 1) * w) / 2, y0);
+					c.lineTo(0, y0 - h);
+					c.closePath();
+				}
+				function cap(c, y0, w, h) {
+					const y = y0 - h * 0.45, k = w * 0.55;
+					c.beginPath();
+					c.moveTo(-k, y);
+					c.quadraticCurveTo(-k * 0.55, y + 5, -k * 0.25, y + 1);
+					c.quadraticCurveTo(0, y + 6, k * 0.3, y + 1);
+					c.quadraticCurveTo(k * 0.65, y + 4, k, y);
+					c.lineTo(0, y0 - h);
+					c.closePath();
+				}
+				function pine(c, x, y, s, white) {
+					c.save();
+					c.translate(x, y);
+					c.scale(s, s);
+					c.fillStyle = 'rgba(60,110,160,.2)';
+					ell(c, 7, 1, 19, 5);
+					c.beginPath();
+					c.rect(-3.5, -9, 7, 10);
+					c.fillStyle = white ? '#6b4a35' : '#7a5236';
+					c.fill();
+					outline(c, 1.4);
+					for (let i = 0; i < 3; i++) {
+						const y0 = -7 - i * 13, w = 19 - i * 4.5, h = 23;
+						tier(c, y0, w, h);
+						c.fillStyle = white ? '#ffffff' : '#4f7d3c';
+						c.fill();
+						c.save();
+						c.clip();
+						c.fillStyle = white ? '#bcd6ee' : '#3b6630';
+						c.beginPath();
+						c.moveTo(1, y0 - h);
+						c.lineTo(w + 2, y0 + 6);
+						c.lineTo(3, y0 + 6);
+						c.closePath();
+						c.fill();
+						if (white) c.fillRect(-w, y0 - 3, w * 2, 8);
+						c.restore();
+						tier(c, y0, w, h);
+						outline(c, 1.6);
+						if (!white) {
+							cap(c, y0, w, h);
+							c.fillStyle = '#ffffff';
+							c.fill();
+							outline(c, 1.3);
+						}
+					}
+					c.restore();
+				}
+
+				/** Smooth curve through the traced points. */
+				function curve(points, x) {
+					let i = 0;
+					while (i < points.length - 2 && x > points[i + 1][0]) i++;
+					const slope = (n) => {
+						const a = points[Math.max(0, n - 1)], b = points[Math.min(points.length - 1, n + 1)];
+						return (b[1] - a[1]) / (b[0] - a[0]);
+					};
+					const [x0, y0] = points[i], [x1, y1] = points[i + 1];
+					const h = x1 - x0, t = (x - x0) / h;
+					return y0 * (1 + 2 * t) * (1 - t) ** 2 + slope(i) * h * t * (1 - t) ** 2 + y1 * t * t * (3 - 2 * t) + slope(i + 1) * h * t * t * (t - 1);
+				}
+
+				function fit(canvas) {
+					const d = Math.min(devicePixelRatio || 1, 2);
+					canvas.width = Math.round(vw * d);
+					canvas.height = Math.round(vh * d);
+					const c = canvas.getContext('2d');
+					c.setTransform(d, 0, 0, d, 0, 0);
+					return c;
+				}
+
+				function drawScene() {
+					vw = document.body.clientWidth;
+					vh = document.body.offsetHeight;
+					const c = fit(scene);
+					fit(starCanvas);
+					const ground = document.querySelector('.ground').offsetHeight;
+					const unit = Math.min(ground / 27, (vw / 180) * 1.7);
+					const base = vw > 600 ? 10 : 44;
+					const ridge = (x) => vh - base - (180 - curve(snowTop, (x / vw) * 180)) * unit;
+					const sea = vh - base - 13 * unit;
+
+					const g = c.createLinearGradient(0, 0, 0, sea);
+					g.addColorStop(0, '#071330');
+					g.addColorStop(1, '#22508e');
+					c.fillStyle = g;
+					c.fillRect(0, 0, vw, vh);
+
+					// full moon with a soft glow
+					const m = { x: vw * (vw > 960 ? 0.78 : 0.84), y: Math.min(120, sea * (vw > 960 ? 0.165 : 0.2)), r: vw > 960 ? 34 : 30 };
+					const glow = c.createRadialGradient(m.x, m.y, m.r * 0.9, m.x, m.y, m.r * 1.9);
+					glow.addColorStop(0, 'rgba(220,234,255,.1)');
+					glow.addColorStop(1, 'rgba(220,234,255,0)');
+					c.fillStyle = glow;
+					c.fillRect(m.x - m.r * 1.9, m.y - m.r * 1.9, m.r * 3.8, m.r * 3.8);
+					c.fillStyle = '#d3deee';
+					ell(c, m.x, m.y, m.r, m.r);
+					c.fillStyle = 'rgba(150,168,198,.35)';
+					const q = m.r / 30;
+					ell(c, m.x - 9 * q, m.y - 6 * q, 7 * q, 6 * q);
+					ell(c, m.x + 10 * q, m.y + 8 * q, 5 * q, 4 * q);
+					ell(c, m.x + 6 * q, m.y - 13 * q, 3.5 * q, 3 * q);
+
+					// snow from the crest down to the bottom of the page, with its band, grain and patches
+					const snow = new Path2D();
+					for (let i = 0; i <= 240; i++) snow.lineTo((i / 240) * vw, ridge((i / 240) * vw));
+					const crest = new Path2D(snow);
+					snow.lineTo(vw, vh);
+					snow.lineTo(0, vh);
+					snow.closePath();
+					c.fillStyle = '#e8f1fc';
+					c.fill(snow);
+					c.fillStyle = c.createPattern(grain, 'repeat');
+					c.fill(snow);
+					c.save();
+					c.clip(snow);
+					c.fillStyle = 'rgba(140,160,195,.2)';
+					const wide = Math.min(1.25, Math.max(0.6, vw / 1280));
+					for (const [at, depth, size] of patches) {
+						const x = (at / 180) * vw, top = ridge(x), y = top + (vh - top) * depth, r = size * wide;
+						c.beginPath();
+						c.ellipse(x, y, r, r * 0.3, 0, 0, Math.PI * 2);
+						c.ellipse(x + r * 0.7, y - r * 0.12, r * 0.6, r * 0.24, 0, 0, Math.PI * 2);
+						c.fill();
+					}
+					c.strokeStyle = '#c9dbf0';
+					c.lineWidth = 8;
+					c.stroke(crest);
+					c.restore();
+
+					// Lofi stands on the snow as he does in the logo
+					const art = document.querySelector('.lofi');
+					art.style.bottom = base + 9.5 * unit + 'px';
+					const lofi = art.getBoundingClientRect();
+					for (const [list, white] of [[greenPines, false], [whitePines, true]])
+						for (const [at, size] of list) {
+							const x = (at / 180) * vw;
+							if (x < lofi.left - 16 || x > lofi.right + 16) pine(c, x, ridge(x) + 4, size * Math.min(0.62, 0.34 + vw / 6000), white);
+						}
+
+					// keep the stars out of the text and the moon
+					const boxes = [...document.querySelectorAll('.brand, h1, .date, section')].map((e) => {
+						const b = e.getBoundingClientRect();
+						return [b.left - 6, b.top + scrollY - 6, b.right + 6, b.bottom + scrollY + 6];
+					});
+					boxes.push([m.x - m.r - 6, m.y - m.r - 6, m.x + m.r + 6, m.y + m.r + 6]);
+					visible = stars
+						.map((s) => ({ ...s, px: s.x * vw, py: s.y * sea * 0.8 }))
+						.filter((s) => !boxes.some(([l, t, r, b]) => s.px > l && s.px < r && s.py > t && s.py < b));
+				}
+
+				function drawStars(t) {
+					const c = starCanvas.getContext('2d');
+					c.clearRect(0, 0, vw, vh);
+					c.fillStyle = '#ffffff';
+					for (const s of visible) {
+						c.globalAlpha = (0.5 + s.r * 0.3) * (0.08 + 0.92 * (0.5 + 0.5 * Math.sin(t * s.sp + s.tw)));
+						ell(c, s.px, s.py, s.r, s.r);
+					}
+				}
+
+				const redraw = () => { drawScene(); drawStars(performance.now() / 1000); };
+				redraw();
+				new ResizeObserver(redraw).observe(document.body);
+				document.fonts.ready.then(redraw);
+				addEventListener('load', redraw);
+				if (!still) (function loop(ms) { drawStars(ms / 1000); requestAnimationFrame(loop); })(0);
+			})();
+		</script>
 	</body>
 </html>
