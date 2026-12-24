@@ -114,7 +114,7 @@ export function App() {
 				<p>
 					Built for CLAY Hackathon III on <a href="https://sui.io" target="_blank" rel="noreferrer">Sui</a> and{' '}
 					<a href="https://walrus.xyz" target="_blank" rel="noreferrer">Walrus</a>. Lofi the Yeti art ©{' '}
-					<a href="https://lofitheyeti.com" target="_blank" rel="noreferrer">Lofi</a>.
+					<a href="https://lofitheyeti.com" target="_blank" rel="noreferrer">Lofi</a>. <a href="/privacy.html">Privacy</a>
 				</p>
 			</footer>
 

@@ -2,47 +2,131 @@
 <html lang="en">
 	<head>
 		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 		<meta name="theme-color" content="#0c1a33" />
+		<meta name="description" content="How Lofi Snow Arcade handles your data." />
 		<link rel="icon" type="image/png" href="/favicon.png" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link href="https://fonts.googleapis.com/css2?family=Gluten:wght@500;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
 		<title>Privacy | Lofi Snow Arcade</title>
 		<style>
-			body { margin: 0; background: #0c1a33; color: #cfe6ff; font: 17px/1.6 'Segoe UI', system-ui, sans-serif; }
-			main { max-width: 640px; margin: 0 auto; padding: 48px 20px 64px; }
-			h1, h2 { color: #f5f9ff; line-height: 1.25; }
-			h1 { margin: 0 0 4px; font-size: 30px; }
-			h2 { margin: 32px 0 4px; font-size: 19px; }
-			p { margin: 0 0 8px; }
-			.date { color: #93abcd; }
-			a { color: #62b6ff; }
+			/* same palette and type as the game (src/styles.css) */
+			:root {
+				--night: #0c1a33; --night-2: #142748; --night-3: #1d3561; --line: #29467a;
+				--snow: #f5f9ff; --ice: #cfe6ff; --muted: #93abcd; --lofi: #62b6ff;
+				--ember: #ff8a5b; --ember-deep: #c4552c; --gold: #ffcf5c;
+				--display: 'Gluten', 'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif;
+				--body: 'Nunito', ui-rounded, 'Segoe UI', system-ui, sans-serif;
+				color-scheme: dark;
+			}
+			* { box-sizing: border-box; }
+			body { margin: 0; background: var(--night); color: var(--ice); font: 16px/1.6 var(--body); }
+			a { color: var(--lofi); }
+			a:hover { color: var(--ice); }
+			:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+			.scene { position: relative; height: 300px; overflow: hidden; background: linear-gradient(#07132c, #1e3d73 90%, #0c1a33 96%); }
+			.stars {
+				position: absolute; inset: 0; background-size: 420px 220px;
+				background-image:
+					radial-gradient(1.3px 1.3px at 8% 22%, #fff, transparent), radial-gradient(1px 1px at 21% 58%, #cfe6ff, transparent),
+					radial-gradient(1.3px 1.3px at 36% 14%, #fff, transparent), radial-gradient(1px 1px at 49% 44%, #cfe6ff, transparent),
+					radial-gradient(1.5px 1.5px at 63% 26%, #fff, transparent), radial-gradient(1px 1px at 78% 62%, #cfe6ff, transparent),
+					radial-gradient(1.3px 1.3px at 91% 12%, #fff, transparent);
+			}
+			.moon {
+				position: absolute; right: 14%; top: 42px; width: 62px; height: 62px; border-radius: 50%;
+				background: radial-gradient(circle at 34% 42%, #c3cee0 0 8px, transparent 9px), radial-gradient(circle at 64% 66%, #c3cee0 0 5px, transparent 6px), #dce5f0;
+				box-shadow: 0 0 44px rgba(220, 229, 240, 0.4);
+			}
+			.hills { position: absolute; left: 0; bottom: -6px; width: 100%; height: 112px; }
+			.top { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; padding: 20px; }
+			.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--snow); text-decoration: none; font: 700 19px var(--display); }
+			.brand:hover { color: var(--snow); }
+			.brand img { width: 40px; height: 40px; border-radius: 10px; }
+			.title { position: absolute; left: 0; right: 0; bottom: 112px; max-width: 760px; margin: 0 auto; padding: 0 20px; display: flex; align-items: flex-end; gap: 18px; }
+			.title img { width: 104px; height: auto; margin-bottom: -64px; }
+			h1 { margin: 0; color: var(--snow); font: 800 46px/1 var(--display); }
+			.date { margin: 6px 0 0; color: var(--ice); font-size: 14px; }
+
+			main { max-width: 760px; margin: 0 auto; padding: 0 20px 56px; }
+			.card { position: relative; margin-top: -26px; background: var(--night-2); border-radius: 24px; padding: 10px 30px; box-shadow: 0 18px 40px rgba(2, 8, 20, 0.45); }
+			section { padding: 22px 0; }
+			section + section { border-top: 1px solid var(--night-3); }
+			h2 { margin: 0 0 6px; color: var(--snow); font: 700 20px/1.25 var(--display); }
+			section p { margin: 0; text-wrap: pretty; }
+			section p + p { margin-top: 6px; }
+
+			.btn {
+				display: block; width: max-content; margin: 32px auto 0; padding: 12px 34px; border-radius: 999px;
+				background: var(--ember); color: var(--night); box-shadow: 0 5px 0 var(--ember-deep);
+				font: 800 20px var(--display); text-decoration: none;
+			}
+			.btn:hover { color: var(--night); filter: brightness(1.05); }
+			.btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ember-deep); }
+
+			@media (max-width: 560px) {
+				.scene { height: 285px; }
+				.moon { right: 24px; top: 78px; width: 46px; height: 46px; }
+				.title { gap: 12px; }
+				.title img { width: 82px; }
+				h1 { font-size: 36px; }
+				.card { padding: 6px 20px; }
+			}
 		</style>
 	</head>
 	<body>
+		<header class="scene">
+			<span class="stars" aria-hidden="true"></span>
+			<span class="moon" aria-hidden="true"></span>
+			<svg class="hills" viewBox="0 0 1200 130" preserveAspectRatio="none" aria-hidden="true">
+				<path d="M0 58 C180 20 340 26 560 50 S960 78 1200 34 V130 H0Z" fill="#b9cce6" />
+				<path d="M0 78 C240 52 460 62 700 76 S1040 88 1200 66 V130 H0Z" fill="#e6effa" />
+				<path d="M0 112 C260 92 520 98 760 108 S1080 112 1200 100 V130 H0Z" fill="#0c1a33" />
+			</svg>
+			<div class="top">
+				<a class="brand" href="/"><img src="/apple-touch-icon.png" alt="" />Lofi Snow Arcade</a>
+			</div>
+			<div class="title">
+				<img src="/art/lofi-flag.png" alt="" />
+				<div>
+					<h1>Privacy</h1>
+					<p class="date">Last updated: December 24, 2026</p>
+				</div>
+			</div>
+		</header>
+
 		<main>
-			<h1>Lofi Snow Arcade: Privacy</h1>
-			<p class="date">Last updated: December 24, 2026</p>
-
-			<h2>Playing as a guest</h2>
-			<p>You can play without signing in. Your best scores and sound settings stay in your browser.</p>
-
-			<h2>Signing in with Google</h2>
-			<p>We ask Google only for a basic sign in ID. We do not ask for your name, email or contacts.</p>
-			<p>Enoki, a service by Mysten Labs, uses that ID to create your Sui address.</p>
-
-			<h2>What is public</h2>
-			<p>When you are signed in, your scores, badges and Sui address are saved on the Sui blockchain and on Walrus.</p>
-			<p>Anyone can see them, and we cannot delete them from the blockchain.</p>
-
-			<h2>What we do not do</h2>
-			<p>We do not sell your data, show ads or use tracking cookies.</p>
-
-			<h2>Services we use</h2>
-			<p>Google, Enoki, Sui, Walrus and Vercel. They may process technical data, such as your IP address, under their own policies.</p>
-
-			<h2>Contact</h2>
-			<p>Use the support email shown on the Google sign in screen.</p>
-
-			<p style="margin-top: 32px"><a href="/">Back to the game</a></p>
+			<div class="card">
+				<section>
+					<h2>Playing as a guest</h2>
+					<p>You can play without signing in. Your best scores and sound settings stay in your browser.</p>
+				</section>
+				<section>
+					<h2>Signing in with Google</h2>
+					<p>We ask Google only for a basic sign in ID. We do not ask for your name, email or contacts.</p>
+					<p>Enoki, a service by Mysten Labs, uses that ID to create your Sui address.</p>
+				</section>
+				<section>
+					<h2>What is public</h2>
+					<p>When you are signed in, your scores, badges and Sui address are saved on the Sui blockchain and on Walrus.</p>
+					<p>Anyone can see them, and we cannot delete them from the blockchain.</p>
+				</section>
+				<section>
+					<h2>What we do not do</h2>
+					<p>We do not sell your data, show ads or use tracking cookies.</p>
+				</section>
+				<section>
+					<h2>Services we use</h2>
+					<p>Google, Enoki, Sui, Walrus and Vercel. They may process technical data, such as your IP address, under their own policies.</p>
+				</section>
+				<section>
+					<h2>Contact</h2>
+					<p>Use the support email shown on the Google sign in screen.</p>
+				</section>
+			</div>
+			<a class="btn" href="/">Back to the game</a>
 		</main>
 	</body>
 </html>
