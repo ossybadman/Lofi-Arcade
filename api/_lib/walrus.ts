@@ -16,9 +16,10 @@ export async function putBlob(publisher: string, epochs: number, body: string): 
 	return id;
 }
 
-/** Read a JSON blob through a Walrus aggregator. */
-export async function getBlobJson<T>(aggregator: string, blobId: string): Promise<T> {
+/** Read a JSON blob through a Walrus aggregator. Returns null when the blob no longer exists. */
+export async function getBlobJson<T>(aggregator: string, blobId: string): Promise<T | null> {
 	const res = await fetch(`${aggregator}/v1/blobs/${encodeURIComponent(blobId)}`);
+	if (res.status === 404) return null;
 	if (!res.ok) throw new Error(`Walrus aggregator returned ${res.status}`);
 	return (await res.json()) as T;
 }

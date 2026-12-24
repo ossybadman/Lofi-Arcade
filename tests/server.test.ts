@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Ed25519PublicKey } from '@mysten/sui/keypairs/ed25519';
 import { fromBase64, toHex } from '@mysten/sui/utils';
-import { applyEvents } from '../shared/build-snapshot.js';
+import { applyEvents, readScoreEvents, type EventPage } from '../shared/build-snapshot.js';
 import { GAME_KEYS, maxPlausibleScore } from '../shared/games.js';
-import { emptySnapshot } from '../shared/snapshot.js';
+import { LEADERBOARD_START_MS, emptySnapshot } from '../shared/snapshot.js';
 import { ticketMessage } from '../shared/ticket.js';
 import { issueRunToken, verifyRunToken } from '../api/_lib/token.js';
 
@@ -62,10 +62,10 @@ test('plausibility caps scale with time', () => {
 
 test('every new game has a snapshot slot and maps from its on-chain id', () => {
 	const s = applyEvents(emptySnapshot('testnet', '0xpkg', ARCADE), [
-		{ player: PLAYER, game: 2, score: 40, timestampMs: 1 },
-		{ player: PLAYER, game: 3, score: 22, timestampMs: 2 },
-		{ player: PLAYER, game: 4, score: 900, timestampMs: 3 },
-		{ player: PLAYER, game: 9, score: 1, timestampMs: 4 },
+		{ player: PLAYER, game: 2, score: 40, timestampMs: LEADERBOARD_START_MS + 1 },
+		{ player: PLAYER, game: 3, score: 22, timestampMs: LEADERBOARD_START_MS + 2 },
+		{ player: PLAYER, game: 4, score: 900, timestampMs: LEADERBOARD_START_MS + 3 },
+		{ player: PLAYER, game: 9, score: 1, timestampMs: LEADERBOARD_START_MS + 4 },
 	]);
 	assert.equal(s.games.hop.topScore, 40);
 	assert.equal(s.games.slide.topScore, 22);
@@ -77,7 +77,7 @@ test('snapshot merges bests, counts and ranks', () => {
 	const base = emptySnapshot('testnet', '0xpkg', ARCADE);
 	const a = '0x' + 'aa'.repeat(32);
 	const b = '0x' + 'bb'.repeat(32);
-	const day = Date.UTC(2026, 10, 29);
+	const day = Date.UTC(2026, 11, 29);
 	const s1 = applyEvents(base, [
 		{ player: a, game: 0, score: 300, timestampMs: day },
 		{ player: a, game: 0, score: 200, timestampMs: day + 1 },
@@ -89,7 +89,7 @@ test('snapshot merges bests, counts and ranks', () => {
 	assert.equal(s1.games.runner.topScore, 900);
 	assert.deepEqual(s1.games.runner.top.map((r) => [r.player, r.score]), [[b, 900], [a, 300]]);
 	assert.equal(s1.games.stack.players, 1);
-	assert.equal(s1.games.runner.playsByDay['2026-11-29'], 3);
+	assert.equal(s1.games.runner.playsByDay['2026-12-29'], 3);
 	assert.equal(s1.eventsProcessed, 4);
 	// the base snapshot is not mutated, and a later batch builds on the earlier one
 	assert.equal(base.games.runner.plays, 0);
@@ -97,6 +97,33 @@ test('snapshot merges bests, counts and ranks', () => {
 	assert.deepEqual(s2.games.runner.top[0], { player: a, score: 1000, at: day + 10 });
 	assert.equal(s2.games.runner.players, 2);
 	assert.equal(s2.games.runner.plays, 4);
+});
+
+test('scores from before the leaderboard started are left out', () => {
+	const s = applyEvents(emptySnapshot('testnet', '0xpkg', ARCADE), [
+		{ player: PLAYER, game: 0, score: 9000, timestampMs: LEADERBOARD_START_MS - 1 },
+		{ player: PLAYER, game: 0, score: 50, timestampMs: LEADERBOARD_START_MS },
+	]);
+	assert.equal(s.games.runner.plays, 1);
+	assert.equal(s.games.runner.topScore, 50);
+});
+
+test('reading scores recovers when the saved place is older than the node keeps', async () => {
+	const event = { json: { player: PLAYER, game: 0, score: '70', timestamp_ms: String(LEADERBOARD_START_MS) } };
+	const asked: (string | null)[] = [];
+	const tooOld = Object.assign(new Error('too old'), { code: 'OUT_OF_RANGE' });
+	const list = async (after: string | null): Promise<EventPage> => {
+		asked.push(after);
+		if (after === 'old') throw tooOld;
+		return after ? { events: [], hasNextPage: false, endCursor: null } : { events: [event], hasNextPage: true, endCursor: 'c1' };
+	};
+	const r = await readScoreEvents(list, 'old', 10);
+	assert.deepEqual(asked, ['old', null, 'c1']);
+	assert.equal(r.events.length, 1);
+	assert.equal(r.events[0].score, 70);
+	assert.equal(r.cursor, 'c1');
+	// any other error still stops the run
+	await assert.rejects(readScoreEvents(async () => { throw new Error('down'); }, 'old', 10), /down/);
 });
 
 test('API: start and finish a run, then verify the signed ticket', async () => {

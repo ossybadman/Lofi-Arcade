@@ -18,6 +18,9 @@ export interface GameSnapshot {
 	playsByDay: Record<string, number>;
 }
 
+/** Scores saved before this moment were tests, so the leaderboard leaves them out (24 December 2026, UTC). */
+export const LEADERBOARD_START_MS = Date.UTC(2026, 11, 24);
+
 /** The JSON document stored on Walrus for each leaderboard snapshot. */
 export interface LeaderboardSnapshot {
 	version: 1;
@@ -25,6 +28,8 @@ export interface LeaderboardSnapshot {
 	packageId: string;
 	arcadeId: string;
 	generatedAt: number;
+	/** Scores before this time are left out. Missing on snapshots made before the leaderboard was reset. */
+	since?: number;
 	/** Event cursor to continue from in the next snapshot. */
 	cursor: string | null;
 	eventsProcessed: number;
@@ -43,6 +48,7 @@ export function emptySnapshot(network: string, packageId: string, arcadeId: stri
 		packageId,
 		arcadeId,
 		generatedAt: 0,
+		since: LEADERBOARD_START_MS,
 		cursor: null,
 		eventsProcessed: 0,
 		previousBlobId: null,

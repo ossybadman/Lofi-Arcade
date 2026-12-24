@@ -2,7 +2,6 @@ import { useDAppKit, useWalletConnection, useWallets } from '@mysten/dapp-kit-re
 import { isEnokiWallet, isGoogleWallet } from '@mysten/enoki';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { explorerAccount } from '../config';
-import { shortAddress } from '../lib/leaderboard';
 
 export function WalletButton({ onSignIn }: { onSignIn: () => void }) {
 	const connection = useWalletConnection();
@@ -42,10 +41,8 @@ export function WalletButton({ onSignIn }: { onSignIn: () => void }) {
 	const viaGoogle = isGoogleWallet(connection.wallet);
 	return (
 		<div className="wallet-menu" ref={ref}>
-			<button className="wallet-btn connected" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>
-				<span className="dot" aria-hidden="true" />
-				{viaGoogle ? 'Google · ' : ''}
-				{shortAddress(connection.account.address)}
+			<button className="avatar-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label="Your account">
+				<img src="art/lofi-head.png" alt="" />
 			</button>
 			{menu && (
 				<div className="wallet-pop" role="menu">

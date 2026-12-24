@@ -72,8 +72,13 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 	background: var(--sui); color: #04122a; font-weight: 800;
 	display: inline-flex; align-items: center; gap: 8px;
 }
-.wallet-btn.connected { background: var(--night-2); color: var(--snow); box-shadow: inset 0 0 0 1px var(--line); }
-.wallet-btn .dot { width: 8px; height: 8px; border-radius: 50%; background: #7fe0b0; }
+/* signed in: a round Lofi picture that opens the account menu */
+.avatar-btn {
+	display: block; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; overflow: hidden; cursor: pointer;
+	background: #2b5597; box-shadow: 0 0 0 2px var(--lofi);
+}
+.avatar-btn img { display: block; width: 36px; height: 36px; margin: 5px auto 0; object-fit: contain; }
+.avatar-btn:hover, .avatar-btn[aria-expanded='true'] { box-shadow: 0 0 0 2px var(--snow); }
 .wallet-btn:disabled { opacity: 0.7; cursor: progress; }
 .wallet-menu { position: relative; }
 .wallet-pop {
@@ -252,6 +257,7 @@ kbd {
 .about-lead { margin: 0; color: var(--ice); font-size: 15px; line-height: 1.45; }
 .about-body h2 { font-size: 18px; }
 .about-card .lb-meta { display: none; }
+.about-privacy { display: none; align-self: center; padding: 6px 12px; font-size: 14px; }
 .how-to ul { list-style: none; margin: 8px 0 0; padding: 0; color: var(--ice); font-size: 14px; }
 .how-to li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
 .how-to li::before {
@@ -330,6 +336,9 @@ kbd {
 	.wallet-btn, .ghost-btn { padding: 8px 12px; font-size: 14px; }
 	.brand span { display: none; }
 	.site-foot { display: none; }
+	.about-privacy { display: block; }
+	.avatar-btn { width: 38px; height: 38px; }
+	.avatar-btn img { width: 31px; height: 31px; margin-top: 4px; }
 	.topbar { flex-wrap: nowrap; }
 	/* hide the top bar while paused so the score shows */
 	.app[data-phase='paused'] .chrome { display: none; }

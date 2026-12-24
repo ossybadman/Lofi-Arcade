@@ -105,6 +105,10 @@ export function App() {
 							<p className="about-lead">{ABOUT[gameId]}</p>
 							<HowToPlay gameId={gameId} />
 							<Leaderboard initialGame={gameId} />
+							{/* phones hide the page footer, so the link lives here for them */}
+							<a className="about-privacy" href="/privacy.html">
+								Privacy
+							</a>
 						</div>
 					</section>
 				</aside>
