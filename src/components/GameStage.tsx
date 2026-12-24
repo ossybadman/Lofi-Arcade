@@ -1,5 +1,6 @@
 import { useCurrentAccount, useCurrentWallet } from '@mysten/dapp-kit-react';
 import { isEnokiWallet } from '@mysten/enoki';
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ON_CHAIN, explorerTx } from '../config';
 import { Sfx } from '../games/audio';
@@ -12,6 +13,7 @@ import { SnowballStack } from '../games/stack';
 import { GAME_IDS, GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
 import { finishRun, requestSnapshot, startRun, type SignedTicket } from '../lib/api';
 import { submitScore, type SubmitOutcome } from '../lib/chain';
+import { fetchArcade, fetchSnapshot } from '../lib/leaderboard';
 
 export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 
@@ -91,9 +93,23 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 	const wallet = useCurrentWallet();
 	const isZkLogin = !!wallet && isEnokiWallet(wallet);
 
+	// The device only knows runs played in this browser, and a home screen app keeps its own storage.
+	// Signed in players also get the best saved on Sui, so it follows them. Shares the leaderboard's cache.
+	const signedIn = ON_CHAIN && !!account;
+	const arcade = useQuery({ queryKey: ['arcade'], queryFn: fetchArcade, enabled: signedIn });
+	const blobId = arcade.data?.blobId ?? '';
+	const snapshot = useQuery({
+		queryKey: ['snapshot', blobId],
+		queryFn: () => fetchSnapshot(blobId),
+		enabled: signedIn && !!blobId,
+		staleTime: Infinity,
+	});
+	const savedBest = (account && snapshot.data?.games[gameId]?.bests[account.address]?.score) || 0;
+
 	const [phase, setPhase] = useState<Phase>('menu');
 	const [result, setResult] = useState<RunResult | null>(null);
-	const [best, setBest] = useState(() => readBest(gameId));
+	const [deviceBest, setDeviceBest] = useState(() => readBest(gameId));
+	const best = Math.max(deviceBest, savedBest);
 	const [isNewBest, setIsNewBest] = useState(false);
 	const [muted, setMuted] = useState(readMuted);
 	const [musicOn, setMusicOn] = useState(readMusicOn);
@@ -117,16 +133,17 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 			setResult(r);
 			setSave({ kind: 'idle' });
 			const prev = readBest(r.game);
-			const nb = r.score > prev;
-			setIsNewBest(nb);
-			if (nb) {
+			if (r.score > prev) {
 				writeBest(r.game, r.score);
-				setBest(r.score);
-				sfxRef.current.newBest();
-			} else sfxRef.current.over();
+				setDeviceBest(r.score);
+			}
+			const nb = r.score > Math.max(prev, savedBest);
+			setIsNewBest(nb);
+			if (nb) sfxRef.current.newBest();
+			else sfxRef.current.over();
 			setPhaseBoth('over');
 		},
-		[],
+		[savedBest],
 	);
 	const onOverRef = useRef(onOver);
 	onOverRef.current = onOver;
@@ -207,7 +224,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		}
 		setPhaseBoth('menu');
 		setResult(null);
-		setBest(readBest(gameId));
+		setDeviceBest(readBest(gameId));
 		tokenRef.current = null;
 	}, [gameId]);
 
@@ -549,7 +566,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 						<div className="end-card">
 							<h2>{result.headline}</h2>
 							<div className="score-big">{result.score}</div>
-							<div className="menu-best">{isNewBest ? 'New best!' : `Best ${best}`}</div>
+							<div className="menu-best">{isNewBest && result.score >= best ? 'New best!' : `Best ${best}`}</div>
 							<dl className="run-stats">
 								{result.stats.map((s) => (
 									<div key={s.label}>
