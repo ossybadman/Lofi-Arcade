@@ -154,9 +154,27 @@ fun init(otw: ARCADE, ctx: &mut TxContext) {
 
 // === Player functions ===
 
-/// Record a run using a ticket signed by the game server.
+/// Record the sender's own run using a ticket signed by the game server.
 public fun submit_score(
     arcade: &mut Arcade,
+    game: u8,
+    score: u64,
+    nonce: u64,
+    expires_ms: u64,
+    signature: vector<u8>,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    let player = ctx.sender();
+    submit_score_for(arcade, player, game, score, nonce, expires_ms, signature, clock, ctx);
+}
+
+/// Record a run for the player named in the ticket. The game server sends this the moment a run ends,
+/// so players sign nothing and may close the page. The signature covers the player, so whoever sends
+/// it, the score and any badges can only go to them.
+public fun submit_score_for(
+    arcade: &mut Arcade,
+    player: address,
     game: u8,
     score: u64,
     nonce: u64,
@@ -172,7 +190,6 @@ public fun submit_score(
     assert!(now <= expires_ms, ETicketExpired);
     assert!(!arcade.used_tickets.contains(nonce), ETicketUsed);
 
-    let player = ctx.sender();
     let msg = ticket_message(object::id(arcade), player, game, score, nonce, expires_ms);
     assert!(ed25519::ed25519_verify(&signature, &arcade.signer_public_key, &msg), EBadSignature);
 

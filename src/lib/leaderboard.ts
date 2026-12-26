@@ -13,6 +13,8 @@ export interface ArcadeState {
 	blobId: string;
 	updatedMs: number;
 	games: LiveGameStats[];
+	/** The scores that earn Bronze, Silver and Gold, by game. */
+	badgeTiers: number[][];
 }
 
 const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : 0);
@@ -32,6 +34,7 @@ export async function fetchArcade(): Promise<ArcadeState> {
 			topScore: num(g.top_score),
 			topPlayer: String(g.top_player ?? ''),
 		})),
+		badgeTiers: Array.isArray(j.badge_tiers) ? (j.badge_tiers as unknown[][]).map((t) => t.map(num)) : [],
 	};
 }
 

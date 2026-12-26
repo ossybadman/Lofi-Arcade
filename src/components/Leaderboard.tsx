@@ -1,14 +1,14 @@
-import { useCurrentAccount } from '@mysten/dapp-kit-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { GAME_ID, type GameKey } from '../../shared/games';
 import { ON_CHAIN, explorerAccount } from '../config';
 import { GAME_IDS, GAME_NAMES } from '../games/types';
 import { fetchArcade, fetchSnapshot, shortAddress } from '../lib/leaderboard';
+import { useName } from '../lib/names';
+import { Handle } from './PlayerName';
 
 export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 	const [game, setGame] = useState<GameKey>(initialGame);
-	const account = useCurrentAccount();
 	useEffect(() => setGame(initialGame), [initialGame]);
 
 	const arcade = useQuery({
@@ -37,8 +37,6 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 	const live = arcade.data?.games[GAME_ID[game]];
 	const snap = snapshot.data?.games[game];
 	const rows = snap?.top.slice(0, 10) ?? [];
-	const myRank = account && snap ? snap.top.findIndex((r) => r.player === account.address) : -1;
-	const myBest = account && snap ? snap.bests[account.address]?.score : undefined;
 
 	return (
 		<section className="leaderboard" aria-labelledby="lb-title">
@@ -66,21 +64,24 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 			{rows.length > 0 && (
 				<ol className="lb-rows">
 					{rows.map((r, i) => (
-						<li key={r.player} className={account?.address === r.player ? 'me' : undefined}>
+						<li key={r.player}>
 							<span className="rank">{i + 1}</span>
-							<a className="who" href={explorerAccount(r.player)} target="_blank" rel="noreferrer">
-								{account?.address === r.player ? 'You' : shortAddress(r.player)}
-							</a>
+							<Player address={r.player} />
 							<span className="pts">{r.score.toLocaleString()}</span>
 						</li>
 					))}
 				</ol>
 			)}
-			{myBest !== undefined && myRank >= 10 && (
-				<p className="muted lb-note">
-					You: #{myRank + 1} · {myBest.toLocaleString()}
-				</p>
-			)}
 		</section>
+	);
+}
+
+/** Who a score belongs to: the name they picked, or their short address until they have one. */
+function Player({ address }: { address: string }) {
+	const name = useName(address);
+	return (
+		<a className={name.data ? 'who named' : 'who'} href={explorerAccount(address)} target="_blank" rel="noreferrer">
+			{name.data ? <Handle name={name.data} /> : name.isPending ? null : shortAddress(address)}
+		</a>
 	);
 }

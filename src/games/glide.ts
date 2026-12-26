@@ -1,4 +1,4 @@
-import { COLORS, clamp, drawTexts, ell, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { COLORS, clamp, drawTexts, ell, label, rand, reduceMotion, showsScore, updateTexts, type FloatText } from './draw';
 import { drawLofiArt, lofiHand } from './lofi-art';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
@@ -56,6 +56,13 @@ export class BlizzardGlide implements Game {
 	private speed = 170;
 	/** Lofi's x on screen: starts at the left, flies to the centre, then the cave starts scrolling. */
 	private lx = LX;
+	/** How far the opening has got: 0 at the left start, 1 once Lofi is in the centre. */
+	private opening = 0;
+	/**
+	 * How much further on Lofi is when the opening ends, so the calm start and first icicle stay as far ahead as before.
+	 * Set when the cave is built, so turning a phone mid run leaves the cave ahead alone.
+	 */
+	private lead = 0;
 	private y = H / 2;
 	private vy = 0;
 	private holding = false;
@@ -79,7 +86,17 @@ export class BlizzardGlide implements Game {
 		this.vw = w;
 		this.vh = h;
 		// the menu world depends on the screen width (see lead), so rebuild it while it is only on show
-		if (this.state === 'idle') this.reset();
+		if (this.state === 'idle') {
+			this.reset();
+			return;
+		}
+		// mid run, such as when a phone is turned: Lofi keeps his place in the cave and his score, only the view moves
+		const moved = this.screenX - this.lx;
+		this.lx += moved;
+		this.dist -= moved;
+		this.travelled += moved;
+		for (const p of [...this.trail, ...this.puffs, ...this.texts]) p.x += moved;
+		this.fill();
 	}
 
 	/** How far Lofi flies from the left start to the centre. */
@@ -92,10 +109,14 @@ export class BlizzardGlide implements Game {
 		return clamp(this.toCentre / 115, 0.4, 4);
 	}
 
-	/** How much further on Lofi is when the opening ends, so the calm start and first icicle stay as far ahead as before. */
-	private get lead() {
-		// the scroll speeds up as u * (2 - u), so it covers two thirds of full speed times the opening
-		return this.toCentre + (170 * this.introTime * 2) / 3;
+	/** The opening, eased: quick at first, then gentle into the centre. */
+	private get eased() {
+		return this.opening * (2 - this.opening);
+	}
+
+	/** Where Lofi belongs on screen right now. */
+	private get screenX() {
+		return LX + this.toCentre * this.eased;
 	}
 
 	/** The cave is H tall in world space; centre it vertically in the window. */
@@ -107,6 +128,9 @@ export class BlizzardGlide implements Game {
 		this.t = 0;
 		this.dist = 0;
 		this.lx = LX;
+		this.opening = 0;
+		// the scroll speeds up with the opening, so it covers two thirds of full speed times the opening
+		this.lead = this.toCentre + (170 * this.introTime * 2) / 3;
 		this.speed = 170;
 		this.y = H / 2;
 		this.vy = 0;
@@ -123,7 +147,8 @@ export class BlizzardGlide implements Game {
 		this.cv = 0;
 		this.nextObs = 560 + this.lead;
 		this.travelled = 0;
-		while (this.genX < this.vw + 400) this.gen();
+		this.trimmed = 0;
+		this.fill();
 	}
 
 	start() {
@@ -132,8 +157,9 @@ export class BlizzardGlide implements Game {
 		this.state = 'play';
 	}
 
+	/** How tall the cave is where it is being built: 300 at first, narrowing evenly to 200 about 1,100 m in. */
 	private gap() {
-		return Math.max(150, 300 - Math.max(0, this.genX - 500 - this.lead) / 45);
+		return Math.max(200, 300 - Math.max(0, this.genX + this.trimmed - 500 - this.lead) / 110);
 	}
 
 	/** Extend the cave by one segment. The first 600px past Lofi's centre spot are a calm, straight tunnel. */
@@ -148,15 +174,21 @@ export class BlizzardGlide implements Game {
 		this.bot.push(this.center + gap / 2);
 		const x = this.genX;
 		if (x > this.nextObs) {
-			this.items.push({ type: 'spike', x, fromTop: Math.random() < 0.5, len: rand(0.25, 0.45) * gap, w: 26 });
-			this.nextObs = x + rand(220, 340) * Math.max(0.7, 1 - x / 12000);
+			this.items.push({ type: 'spike', x, fromTop: Math.random() < 0.5, len: rand(0.2, 0.36) * gap, w: 26 });
+			this.nextObs = x + rand(260, 380) * Math.max(0.85, 1 - (x + this.trimmed) / 20000);
 		}
 		this.genX += SEG;
 	}
 
+	/** Keep the cave built past the right edge of the view. */
+	private fill() {
+		while (this.genX < this.dist + this.vw + 400) this.gen();
+	}
+
 	private wallAt(wx: number) {
-		const i = wx / SEG;
-		const i0 = Math.max(0, Math.floor(i));
+		// a phone turned sideways can show a little cave from before the first segment: it carries on straight
+		const i = Math.max(0, wx / SEG);
+		const i0 = Math.floor(i);
 		const f = i - i0;
 		const a = this.top[i0] ?? this.top[this.top.length - 1];
 		const b = this.top[i0 + 1] ?? a;
@@ -220,18 +252,18 @@ export class BlizzardGlide implements Game {
 			}
 			return;
 		}
-		this.speed = Math.min(330, 170 + this.t * 3.2);
+		this.speed = Math.min(310, 170 + this.t * 2.4);
 		const ease = Math.min(1, 0.35 + this.t / 1.5);
 		this.vy += (this.holding ? -900 : 560 * ease) * dt;
 		this.vy = clamp(this.vy, -300, 320);
 		this.y += this.vy * dt;
 		// the opening: Lofi eases from the left to the centre while the cave starts slow and eases up to full speed
-		const u = Math.min(1, this.t / this.introTime);
+		this.opening = Math.min(1, this.opening + dt / this.introTime);
 		// the cave starts from a standstill the moment Start is pressed and eases smoothly up to full speed
-		const scroll = this.speed * dt * u * (2 - u);
-		this.lx = LX + this.toCentre * u * (2 - u);
+		const scroll = this.speed * dt * this.eased;
+		this.lx = this.screenX;
 		this.dist += scroll;
-		while (this.genX < this.dist + this.vw + 400) this.gen();
+		this.fill();
 
 		const w = this.wallAt(this.dist + this.lx);
 		if (this.y - R < w.top || this.y + R > w.bot) {
@@ -256,6 +288,7 @@ export class BlizzardGlide implements Game {
 				this.genX -= shift;
 				this.nextObs -= shift;
 				this.travelled += shift;
+				this.trimmed += shift;
 				for (const it of this.items) it.x -= shift;
 			}
 		}
@@ -271,6 +304,8 @@ export class BlizzardGlide implements Game {
 
 	/** Distance dropped from the arrays on long runs; added back for scoring. */
 	private travelled = 0;
+	/** Length of cave dropped from the arrays, so it goes on narrowing on long runs instead of starting over. */
+	private trimmed = 0;
 
 	private metres() {
 		return Math.floor((this.dist + this.travelled) / 10);
@@ -299,14 +334,14 @@ export class BlizzardGlide implements Game {
 		this.holding = false;
 	}
 	keyDown(key: string) {
-		if (key === ' ' || key === 'Enter' || key === 'ArrowUp' || key === 'w' || key === 'this.vw') {
+		if (key === ' ' || key === 'Enter' || key === 'ArrowUp' || key === 'w' || key === 'W') {
 			this.holding = true;
 			return true;
 		}
 		return false;
 	}
 	keyUp(key: string) {
-		if (key === ' ' || key === 'Enter' || key === 'ArrowUp' || key === 'w' || key === 'this.vw') this.holding = false;
+		if (key === ' ' || key === 'Enter' || key === 'ArrowUp' || key === 'w' || key === 'W') this.holding = false;
 	}
 	releaseInput() {
 		this.holding = false;
@@ -433,7 +468,7 @@ export class BlizzardGlide implements Game {
 		c.save();
 		c.translate(0, oy);
 
-		const i0 = Math.max(0, Math.floor(this.dist / SEG) - 1);
+		const i0 = Math.floor(this.dist / SEG) - 1;
 		const i1 = Math.min(this.top.length - 1, i0 + Math.ceil(this.vw / SEG) + 3);
 		// icicles first, so the wall covers their roots and they grow out of it
 		for (const it of this.items) this.drawSpike(c, it);
@@ -441,9 +476,11 @@ export class BlizzardGlide implements Game {
 			[this.top, true],
 			[this.bot, false],
 		] as const) {
+			// before the first segment the wall carries on straight, as in wallAt
+			const edge = (i: number) => arr[Math.max(0, i)];
 			c.beginPath();
 			c.moveTo(i0 * SEG - this.dist, isTop ? -oy - 10 : H + oy + 10);
-			for (let i = i0; i <= i1; i++) c.lineTo(i * SEG - this.dist, arr[i]);
+			for (let i = i0; i <= i1; i++) c.lineTo(i * SEG - this.dist, edge(i));
 			c.lineTo(i1 * SEG - this.dist, isTop ? -oy - 10 : H + oy + 10);
 			c.closePath();
 			c.save();
@@ -461,9 +498,9 @@ export class BlizzardGlide implements Game {
 			const into = isTop ? -1 : 1;
 			const along = (dy: number) => {
 				c.beginPath();
-				c.moveTo(i0 * SEG - this.dist - 200, arr[i0] + dy);
-				for (let i = i0; i <= i1; i++) c.lineTo(i * SEG - this.dist, arr[i] + dy);
-				c.lineTo(i1 * SEG - this.dist + 200, arr[i1] + dy);
+				c.moveTo(i0 * SEG - this.dist - 200, edge(i0) + dy);
+				for (let i = i0; i <= i1; i++) c.lineTo(i * SEG - this.dist, edge(i) + dy);
+				c.lineTo(i1 * SEG - this.dist + 200, edge(i1) + dy);
 			};
 			c.lineJoin = 'round';
 			along(0);
@@ -541,7 +578,9 @@ export class BlizzardGlide implements Game {
 		c.globalAlpha = 1;
 		drawTexts(c, this.texts);
 		c.restore();
-		label(c, String(this.metres()), this.vw / 2, 40, 38, COLORS.snow);
-		label(c, `${this.metres()} m`, this.vw / 2, 70, 13, COLORS.ice);
+		if (showsScore(this.state)) {
+			label(c, String(this.metres()), this.vw / 2, 40, 38, COLORS.snow);
+			label(c, `${this.metres()} m`, this.vw / 2, 70, 13, COLORS.ice);
+		}
 	}
 }

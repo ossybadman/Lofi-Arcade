@@ -1,8 +1,8 @@
 import { useCurrentAccount, useCurrentWallet } from '@mysten/dapp-kit-react';
 import { isEnokiWallet } from '@mysten/enoki';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ON_CHAIN, explorerTx } from '../config';
+import { ON_CHAIN } from '../config';
 import { Sfx } from '../games/audio';
 import { preloadArt } from '../games/draw';
 import { BlizzardGlide } from '../games/glide';
@@ -11,9 +11,10 @@ import { AvalancheRun } from '../games/runner';
 import { SlipperySlope } from '../games/slide';
 import { SnowballStack } from '../games/stack';
 import { GAME_IDS, GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
-import { finishRun, requestSnapshot, startRun, type SignedTicket } from '../lib/api';
-import { submitScore, type SubmitOutcome } from '../lib/chain';
+import { startRun, type EarnedBadge } from '../lib/api';
+import { TIER_NAMES, badgeArt, badgesKey } from '../lib/badges';
 import { fetchArcade, fetchSnapshot } from '../lib/leaderboard';
+import { quietly, saveRun } from '../lib/saves';
 
 export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 
@@ -29,9 +30,6 @@ const INTRO: Record<GameId, { text: string; controls: string; touch: string }> =
 	slide: { text: 'Grab every coin, then slide into the cave.', controls: 'Swipe or use the arrow keys', touch: 'Swipe to slide' },
 };
 const TOUCH = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-
-const TIER_NAMES = ['Bronze', 'Silver', 'Gold'];
-const GAME_SLUGS = ['runner', 'stack', 'hop', 'slide', 'glide'];
 
 function readBest(id: GameId) {
 	try {
@@ -71,27 +69,32 @@ function store(key: string, value: string) {
 	}
 }
 
-type SaveState =
-	| { kind: 'idle' }
-	| { kind: 'saving'; step: string }
-	| { kind: 'saved'; outcome: SubmitOutcome }
-	| { kind: 'error'; message: string };
+/** A run and its score. Each run holds its own token, so a slow save never touches the next run. */
+interface Run {
+	game: GameId;
+	/** Proves to the server when the run started. Null if the server could not be reached. */
+	token: Promise<string | null>;
+	/** Set when the run ends. */
+	score: number;
+	/** Handed over to be saved. From then on lib/saves looks after it. */
+	sent: boolean;
+}
 
 interface Props {
 	gameId: GameId;
 	onPick: (g: GameId) => void;
 	onPhaseChange: (p: Phase) => void;
-	onRequestConnect: () => void;
 	onScoreSaved: () => void;
 }
 
-export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onScoreSaved }: Props) {
+export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	/** Logical view size: the window scaled so it is at least W by H. */
 	const viewRef = useRef({ w: W, h: H });
 	const account = useCurrentAccount();
 	const wallet = useCurrentWallet();
-	const isZkLogin = !!wallet && isEnokiWallet(wallet);
+	const player = wallet && isEnokiWallet(wallet) ? account?.address : undefined;
+	const queryClient = useQueryClient();
 
 	// The device only knows runs played in this browser, and a home screen app keeps its own storage.
 	// Signed in players also get the best saved on Sui, so it follows them. Shares the leaderboard's cache.
@@ -114,13 +117,12 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 	const [muted, setMuted] = useState(readMuted);
 	const [musicOn, setMusicOn] = useState(readMusicOn);
 	const [settingsOpen, setSettingsOpen] = useState(false);
-	const [save, setSave] = useState<SaveState>({ kind: 'idle' });
-	const [runPlayer, setRunPlayer] = useState<string | null>(null);
+	const [badges, setBadges] = useState<EarnedBadge[]>([]);
 
 	const sfxRef = useRef<Sfx>(null!);
 	if (!sfxRef.current) sfxRef.current = new Sfx(readMuted(), readMusicOn());
 	const phaseRef = useRef<Phase>('menu');
-	const tokenRef = useRef<Promise<string | null> | null>(null);
+	const runRef = useRef<Run | null>(null);
 	const gamesRef = useRef<Record<GameId, Game> | null>(null);
 
 	const setPhaseBoth = (p: Phase) => {
@@ -128,10 +130,25 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		setPhase(p);
 	};
 
+	// Every finished run is saved the moment it ends, and players never have to think about it: the arcade does the
+	// saving, and only needs to know whose score it is. A guest's last run waits here, in case they sign in.
+	const save = useCallback(async () => {
+		const run = runRef.current;
+		if (!run?.score || run.sent || !player) return;
+		run.sent = true;
+		const earned = await saveRun({ game: run.game, score: run.score, player, at: Date.now(), token: null }, run.token);
+		if (!earned) return;
+		if (runRef.current === run) setBadges(earned);
+		queryClient.setQueryData<EarnedBadge[]>(badgesKey(player), (have) => have && [...have, ...earned]);
+		onScoreSaved();
+	}, [player, queryClient, onScoreSaved]);
+	useEffect(() => void save(), [save]);
+
 	const onOver = useCallback(
 		(r: RunResult) => {
 			setResult(r);
-			setSave({ kind: 'idle' });
+			if (runRef.current) runRef.current.score = r.score;
+			void save();
 			const prev = readBest(r.game);
 			if (r.score > prev) {
 				writeBest(r.game, r.score);
@@ -143,7 +160,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 			else sfxRef.current.over();
 			setPhaseBoth('over');
 		},
-		[savedBest],
+		[savedBest, save],
 	);
 	const onOverRef = useRef(onOver);
 	onOverRef.current = onOver;
@@ -225,7 +242,6 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		setPhaseBoth('menu');
 		setResult(null);
 		setDeviceBest(readBest(gameId));
-		tokenRef.current = null;
 	}, [gameId]);
 
 	const begin = useCallback(() => {
@@ -234,18 +250,11 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		const g = gamesRef.current![gameId];
 		g.start();
 		setResult(null);
-		setSave({ kind: 'idle' });
+		setBadges([]);
 		setPhaseBoth('playing');
-		const player = account?.address ?? null;
-		setRunPlayer(player);
-		tokenRef.current =
-			ON_CHAIN && player
-				? startRun(gameId, player)
-						.then((r) => r.token)
-						.catch(() => null)
-				: null;
+		runRef.current = ON_CHAIN ? { game: gameId, token: quietly(() => startRun(gameId).then((r) => r.token)), score: 0, sent: false } : null;
 		canvasRef.current?.focus({ preventScroll: true });
-	}, [account?.address, gameId]);
+	}, [gameId]);
 
 	const pause = useCallback(() => {
 		const g = gamesRef.current![gameId];
@@ -269,7 +278,6 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		if (phaseRef.current !== 'paused' && phaseRef.current !== 'over') return;
 		g.state = 'idle';
 		g.reset();
-		tokenRef.current = null;
 		setResult(null);
 		setPhaseBoth('menu');
 	}, [gameId]);
@@ -351,16 +359,27 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		const up = (e: KeyboardEvent) => gamesRef.current![gameId].keyUp(e.key);
 		// losing focus (clicking another window) only lets go of held keys; the run pauses only when the tab is hidden
 		const blur = () => gamesRef.current![gameId].releaseInput();
-		const vis = () => document.hidden && pause();
+		// Leaving during the last second, while the end of a run still plays out, must not cost the score: skip to the result.
+		const leave = () => {
+			const g = gamesRef.current![gameId];
+			for (let i = 0; i < 600 && g.state === 'ending'; i++) g.update(1 / 60);
+		};
+		const vis = () => {
+			if (!document.hidden) return;
+			leave();
+			pause();
+		};
 		window.addEventListener('keydown', down);
 		window.addEventListener('keyup', up);
 		window.addEventListener('blur', blur);
 		document.addEventListener('visibilitychange', vis);
+		window.addEventListener('pagehide', leave);
 		return () => {
 			window.removeEventListener('keydown', down);
 			window.removeEventListener('keyup', up);
 			window.removeEventListener('blur', blur);
 			document.removeEventListener('visibilitychange', vis);
+			window.removeEventListener('pagehide', leave);
 		};
 	}, [begin, pause, resume, quit, gameId, onPick]);
 
@@ -373,41 +392,6 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 		const i = GAME_IDS.indexOf(gameId);
 		onPick(GAME_IDS[(i + dir + GAME_IDS.length) % GAME_IDS.length]);
 	};
-
-	const saveScore = useCallback(async () => {
-		if (!result || !account) return;
-		const tokenPromise = tokenRef.current;
-		const token = tokenPromise ? await tokenPromise : null;
-		if (!token) {
-			setSave({ kind: 'error', message: 'This run was not registered with the server.' });
-			return;
-		}
-		// saving is handled for the player: retry quietly a few times and never show a failure
-		setSave({ kind: 'saving', step: '' });
-		let ticket: SignedTicket | null = null;
-		for (let attempt = 0; attempt < 4; attempt++) {
-			try {
-				if (!ticket) ticket = (await finishRun(token, result.score)).ticket;
-				const outcome = await submitScore(account.address, ticket);
-				setSave({ kind: 'saved', outcome });
-				tokenRef.current = null;
-				void requestSnapshot().then(() => onScoreSaved());
-				onScoreSaved();
-				return;
-			} catch (e) {
-				console.error('Score save failed, attempt', attempt + 1, e);
-				await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
-			}
-		}
-		setSave({ kind: 'error', message: 'Score save failed.' });
-	}, [account, onScoreSaved, result]);
-
-	// players sign in with Google (zkLogin), which needs no wallet popup, so every run saves automatically
-	useEffect(() => {
-		if (phase === 'over' && result && isZkLogin && ON_CHAIN && runPlayer === account?.address && save.kind === 'idle' && result.score > 0) {
-			void saveScore();
-		}
-	}, [phase, result, isZkLogin, runPlayer, account?.address, save.kind, saveScore]);
 
 	const toggleSound = () => {
 		const m = !muted;
@@ -564,80 +548,41 @@ export function GameStage({ gameId, onPick, onPhaseChange, onRequestConnect, onS
 				{phase === 'over' && result && (
 					<div className="overlay">
 						<div className="end-card">
-							<h2>{result.headline}</h2>
-							<div className="score-big">{result.score}</div>
-							<div className="menu-best">{isNewBest && result.score >= best ? 'New best!' : `Best ${best}`}</div>
-							<dl className="run-stats">
-								{result.stats.map((s) => (
-									<div key={s.label}>
-										<dt>{s.label}</dt>
-										<dd>{s.value}</dd>
+							<div className="end-score">
+								<h2>{result.headline}</h2>
+								<div className="score-big">{result.score}</div>
+								<div className="menu-best">{isNewBest && result.score >= best ? 'New best!' : `Best ${best}`}</div>
+							</div>
+							<div className="end-next">
+								<dl className="run-stats">
+									{result.stats.map((s) => (
+										<div key={s.label}>
+											<dt>{s.label}</dt>
+											<dd>{s.value}</dd>
+										</div>
+									))}
+								</dl>
+								{badges.length > 0 && (
+									<div className="badges-earned" role="status">
+										{badges.map((b) => (
+											<figure key={`${b.game}-${b.tier}`}>
+												<img src={badgeArt(b.game, b.tier)} alt="" width={64} height={64} />
+												<figcaption>{TIER_NAMES[b.tier]} badge</figcaption>
+											</figure>
+										))}
 									</div>
-								))}
-							</dl>
-							<SavePanel
-								save={save}
-								account={account?.address ?? null}
-								runPlayer={runPlayer}
-								score={result.score}
-								onSave={saveScore}
-								onConnect={onRequestConnect}
-							/>
-							<button className="btn" onClick={begin}>
-								Play again
-							</button>
-							<button className="link-btn small" onClick={quit}>
-								Quit to menu
-							</button>
+								)}
+								<button className="btn" onClick={begin}>
+									Play again
+								</button>
+								<button className="link-btn small" onClick={quit}>
+									Quit to menu
+								</button>
+							</div>
 						</div>
 					</div>
 				)}
 			</div>
 		</div>
 	);
-}
-
-function SavePanel(props: {
-	save: SaveState;
-	account: string | null;
-	runPlayer: string | null;
-	score: number;
-	onSave: () => void;
-	onConnect: () => void;
-}) {
-	const { save, account, runPlayer, score } = props;
-	// a guest sees the connect link below Play again instead (rendered by the end card)
-	if (!ON_CHAIN || score <= 0 || !account) return null;
-	if (runPlayer !== account) return <p className="muted small">You signed in during this run. Your next run will be saved on Sui.</p>;
-
-	switch (save.kind) {
-		// the run saves on its own in the background; nothing shows until it is saved
-		case 'idle':
-		case 'saving':
-		case 'error':
-			return null;
-		case 'saved': {
-			const { outcome } = save;
-			return (
-				<div className="save-done" role="status">
-					<p>
-						Saved on Sui{outcome.sponsored ? ' (gas paid by the arcade)' : ''}.{' '}
-						<a href={explorerTx(outcome.digest)} target="_blank" rel="noreferrer">
-							View transaction
-						</a>
-					</p>
-					{outcome.badges.length > 0 && (
-						<div className="badges-earned">
-							{outcome.badges.map((b) => (
-								<figure key={`${b.game}-${b.tier}`}>
-									<img src={`badges/${GAME_SLUGS[b.game]}-${TIER_NAMES[b.tier].toLowerCase()}.png`} alt="" width={64} height={64} />
-									<figcaption>{TIER_NAMES[b.tier]} badge</figcaption>
-								</figure>
-							))}
-						</div>
-					)}
-				</div>
-			);
-		}
-	}
 }

@@ -7,9 +7,9 @@
  * Upgrades must stay compatible: keep every public function signature and struct layout. New
  * functions, new modules and changed function bodies are fine.
  *
- * Writes the new PACKAGE_ID (and VITE_PACKAGE_ID) to .env.local. ORIGINAL_PACKAGE_ID never changes:
+ * Writes the new PACKAGE_ID to .env.local. ORIGINAL_PACKAGE_ID never changes:
  * event and object types keep it, so the leaderboard snapshot reads events by it.
- * Copy the new PACKAGE_ID / VITE_PACKAGE_ID into the Vercel project and redeploy afterwards.
+ * Copy the new PACKAGE_ID into the Vercel project and redeploy afterwards.
  */
 import { execFileSync } from 'node:child_process';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
@@ -51,7 +51,7 @@ await client.waitForTransaction({ digest: res.Transaction.digest });
 const newPackage = res.Transaction.effects.changedObjects.find((o) => o.outputState === 'PackageWrite')?.objectId;
 if (!newPackage) throw new Error(`No new package in ${res.Transaction.digest}`);
 console.log(`Upgraded (${res.Transaction.digest}). New package ${newPackage}`);
-updateEnvFile({ PACKAGE_ID: newPackage, VITE_PACKAGE_ID: newPackage });
+updateEnvFile({ PACKAGE_ID: newPackage });
 
 if (migrate) {
 	if (!ADMIN_CAP_ID || !ARCADE_ID) throw new Error('ADMIN_CAP_ID and ARCADE_ID are needed to migrate.');

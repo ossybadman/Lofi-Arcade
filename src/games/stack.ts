@@ -1,6 +1,8 @@
-import { COLORS, clamp, drawTexts, ell, label, mod, rand, updateTexts, type FloatText } from './draw';
-import { FUJI_HEIGHT, Fuji } from './fuji';
+import { COLORS, clamp, drawTexts, ell, label, mod, rand, showsScore, updateTexts, type FloatText } from './draw';
+import { Aurora } from './aurora';
+import { CLOUD_SEA, FUJI_HEIGHT, Fuji } from './fuji';
 import { drawLofiArt } from './lofi-art';
+import { drawMoon, drawNightSky, drawStars, makeStars } from './sky';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Ball {
@@ -51,13 +53,13 @@ const climbed = (n: number) => Math.min(1, n / SUMMIT_BALLS);
 /** The size of the next ball, after n have landed. */
 const ballRadius = (n: number) => LARGEST - (LARGEST - SMALLEST) * climbed(n);
 /** How fast the next ball swings, after n have landed. */
-const swingSpeed = (n: number) => 1.5 + 1.5 * climbed(n);
+const swingSpeed = (n: number) => 1.1 + 1.9 * climbed(n);
 
 /** How far off centre a ball can land and still count as Perfect. */
-const PERFECT = 7;
+const PERFECT = 8;
 
-/** Stars as fractions of the view, so they fill any window size. */
-const stars = Array.from({ length: 320 }, () => ({ x: Math.random(), y: Math.random(), r: rand(0.5, 1.6), tw: rand(0, 6) }));
+/** As many stars for the sky's size as over Iceberg Hop. */
+const stars = makeStars(210);
 /** Soft snow patches on the ground, like the Iceberg Hop ridge: position across a 360 wide tile, depth below the surface, and size. */
 const GROUND_PATCHES = Array.from({ length: 6 }, () => ({ x: rand(0, W), y: rand(18, 220), size: rand(16, 28) }));
 
@@ -73,7 +75,7 @@ export class SnowballStack implements Game {
 	private balls: Ball[] = [];
 	private swingR = 42;
 	private phase = -Math.PI / 2;
-	private swingSpeed = 1.6;
+	private swingSpeed = swingSpeed(0);
 	private drop: Drop | null = null;
 	private cam = 0;
 	private camV = 0;
@@ -93,10 +95,10 @@ export class SnowballStack implements Game {
 	private vw = W;
 	private vh = H;
 	private fuji = new Fuji();
+	private aurora = new Aurora();
 	/** Where the top of the tower will be once it is level with Fuji's summit. */
 	private summitY = 0;
 	/** The ground's grain texture, and the canvas it was made for. */
-	private auroraRay: HTMLCanvasElement | null = null;
 	private grain: CanvasPattern | null = null;
 	private grainFor: CanvasRenderingContext2D | null = null;
 
@@ -118,7 +120,7 @@ export class SnowballStack implements Game {
 		this.balls = [{ x: W / 2, y: G - 46, r: 46, a: 0, golden: false }];
 		this.swingR = 42;
 		this.phase = -Math.PI / 2;
-		this.swingSpeed = 1.6;
+		this.swingSpeed = swingSpeed(0);
 		this.drop = null;
 		this.cam = 0;
 		this.camV = 0;
@@ -464,6 +466,8 @@ export class SnowballStack implements Game {
 
 	private checkBalance() {
 		const b = this.balls;
+		// how far the snow above may lean before it topples; a young tower forgives a little more
+		const lean = 0.72 + 0.2 * Math.max(0, 1 - b.length / 25);
 		for (let k = 1; k < b.length; k++) {
 			let m = 0;
 			let mx = 0;
@@ -475,7 +479,7 @@ export class SnowballStack implements Game {
 			const com = mx / m;
 			const sup = b[k - 1];
 			const off = com - sup.x;
-			if (Math.abs(off) > sup.r * 0.72) {
+			if (Math.abs(off) > sup.r * lean) {
 				const dir = Math.sign(off);
 				const falling = b.splice(k);
 				// the broken part tips over: higher balls swing out faster, nothing is thrown upward
@@ -626,28 +630,17 @@ export class SnowballStack implements Game {
 		const vw = this.vw;
 		const vh = this.vh;
 		const { ox, oy } = this.offset();
-		const sky = c.createLinearGradient(0, 0, 0, vh);
-		sky.addColorStop(0, '#081329');
-		sky.addColorStop(1, '#25467a');
-		c.fillStyle = sky;
-		c.fillRect(0, 0, vw, vh);
+		drawNightSky(c, vw, vh);
+		// the stars sink slowly as the camera climbs, wrapping around out of sight
 		const span = vh * 1.6;
-		const nStars = Math.min(stars.length, Math.round((70 * vw * vh) / (W * H)));
-		for (let i = 0; i < nStars; i++) {
-			const s = stars[i];
-			const y = mod(s.y * span - cam * 0.25, span) - vh * 0.3;
-			c.globalAlpha = 0.5 + 0.5 * Math.sin(t * 2 + s.tw);
-			c.fillStyle = '#ffffff';
-			ell(c, s.x * vw, y, s.r, s.r);
-		}
-		c.globalAlpha = 1;
-
-		// the moon and the aurora stay up in the sky for the whole climb
-		this.drawMoon(c, vw);
-		this.drawAurora(c, vw, t);
-
+		drawStars(c, stars, t, (s) => [s.x * vw, mod(s.y * span - cam * 0.25, span) - vh * 0.3]);
 		// Mount Fuji sinks slower than the stack, so the climb shows more and more of it up to the summit
 		const fujiTop = G + oy + this.fujiSink() - FUJI_HEIGHT;
+		// the moon stays up in the sky for the whole climb, and the aurora waits above the cloud sea
+		const moonX = vw * 0.78;
+		this.aurora.draw(c, vw, fujiTop + CLOUD_SEA + 10, moonX, t);
+		drawMoon(c, moonX, 90);
+
 		const cloudBase = FUJI_HEIGHT - G - oy;
 		this.fuji.draw(c, vw, vh, fujiTop, t);
 
@@ -726,65 +719,10 @@ export class SnowballStack implements Game {
 		// the clouds drift past in front of the tower and the swinging ball
 		this.fuji.drawClouds(c, vw, vh, fujiTop, cloudBase, t);
 
-		label(c, String(this.score), vw / 2, 40, 38, COLORS.snow);
-		if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);
-	}
-
-	/** A full moon high on the right, with a soft glow and a few faint marks. */
-	private drawMoon(c: CanvasRenderingContext2D, vw: number) {
-		const x = vw * 0.8;
-		const y = 70;
-		const glow = c.createRadialGradient(x, y, 10, x, y, 120);
-		glow.addColorStop(0, 'rgba(230,238,255,.28)');
-		glow.addColorStop(1, 'rgba(230,238,255,0)');
-		c.fillStyle = glow;
-		c.beginPath();
-		c.arc(x, y, 120, 0, Math.PI * 2);
-		c.fill();
-		c.fillStyle = '#f4f1e6';
-		c.beginPath();
-		c.arc(x, y, 22, 0, Math.PI * 2);
-		c.fill();
-		c.fillStyle = 'rgba(200,196,180,.35)';
-		for (const [dx, dy, r] of [[-6, -5, 5], [7, 4, 4], [-2, 9, 3]]) {
-			c.beginPath();
-			c.arc(x + dx, y + dy, r, 0, Math.PI * 2);
-			c.fill();
+		if (showsScore(this.state)) {
+			label(c, String(this.score), vw / 2, 40, 38, COLORS.snow);
+			if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);
 		}
-	}
-
-	/**
-	 * A curtain of aurora like a real one: thin vertical rays of green hanging from a folded lower edge, a faint pink glow
-	 * above and a violet fringe along the bottom. Each ray is one stretched copy of a small gradient strip, so it stays cheap.
-	 */
-	private drawAurora(c: CanvasRenderingContext2D, vw: number, t: number) {
-		if (!this.auroraRay) {
-			const ray = document.createElement('canvas');
-			ray.width = 1;
-			ray.height = 256;
-			const rc = ray.getContext('2d');
-			if (!rc) return;
-			const g = rc.createLinearGradient(0, 0, 0, 256);
-			g.addColorStop(0, 'rgba(255,120,170,0)');
-			g.addColorStop(0.35, 'rgba(255,120,170,.18)');
-			g.addColorStop(0.62, 'rgba(120,235,170,.55)');
-			g.addColorStop(0.9, 'rgba(150,255,195,1)');
-			g.addColorStop(0.95, 'rgba(190,150,255,.7)');
-			g.addColorStop(1, 'rgba(190,150,255,0)');
-			rc.fillStyle = g;
-			rc.fillRect(0, 0, 1, 256);
-			this.auroraRay = ray;
-		}
-		const step = 3;
-		for (let x = -step; x < vw + step; x += step) {
-			const base = 215 + Math.sin(x / 260 + t * 0.12) * 34 + Math.sin(x / 97 - t * 0.21) * 12;
-			const ray = 0.5 + 0.5 * Math.sin(x * 0.11 + t * 0.5 + Math.sin(x * 0.023 + t * 0.1) * 4);
-			const glow = 0.55 + 0.45 * Math.sin(x / 180 - t * 0.18);
-			const height = 175 * (0.75 + 0.35 * Math.sin(x / 140 + t * 0.15));
-			c.globalAlpha = 0.75 * glow * (0.35 + 0.65 * ray * ray);
-			c.drawImage(this.auroraRay, x, base - height, step + 0.6, height * 1.08);
-		}
-		c.globalAlpha = 1;
 	}
 
 	/** A tile of tiny light and dark specks, made once and repeated over the ground as a grain texture. */

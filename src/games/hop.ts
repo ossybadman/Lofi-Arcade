@@ -1,5 +1,6 @@
-import { COLORS, drawTexts, ell, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { COLORS, drawTexts, ell, label, mod, rand, reduceMotion, showsScore, updateTexts, type FloatText } from './draw';
 import { drawLofiArt, drawLofiTree, drawWhiteTree } from './lofi-art';
+import { drawMoon, drawNightSky, drawStars, makeStars } from './sky';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Floe {
@@ -36,6 +37,8 @@ interface Ring {
 const LOFI_X = 100;
 const MAX_JUMP = 270;
 const JUMP_T = 0.62;
+/** The first jumps of a run show dots along the way Lofi will go. */
+const AIM_JUMPS = 10;
 
 /** White pines on the mountain crest: position along the range and relative size. */
 const TREES: [number, number][] = [
@@ -50,8 +53,7 @@ const GREEN_TREES: [number, number][] = [
 ];
 /** Texture on the mountain, soft snow patches: position along the range, depth below the crest (0 to 1), and size. */
 const RIDGE_PATCHES = Array.from({ length: 14 }, () => ({ at: rand(0, 1100), depth: rand(0.2, 0.7), size: rand(18, 40) }));
-/** Stars as fractions of the sky, so they fill any window size. */
-const stars = Array.from({ length: 80 }, () => ({ x: rand(0, 1), y: rand(0, 1), r: rand(0.5, 1.5), tw: rand(0, 6), sp: rand(0.6, 1.5) }));
+const stars = makeStars(80);
 
 export class IcebergHop implements Game {
 	readonly id = 'hop' as const;
@@ -151,10 +153,10 @@ export class IcebergHop implements Game {
 		const last = this.floes[this.floes.length - 1];
 		const n = this.nextId;
 		const w = Math.max(40, rand(72, 112) - n * 1.3);
-		const gap = rand(60, 115 + Math.min(70, n * 2.2));
+		const gap = rand(55, 95 + Math.min(65, n * 1.3));
 		const x = last.baseX + last.w / 2 + gap + w / 2;
-		const cracked = n > 8 && Math.random() < Math.min(0.35, n * 0.015);
-		const drift = n > 12 && Math.random() < 0.35 ? rand(12, 26) * (Math.random() < 0.5 ? 1 : -1) : 0;
+		const cracked = n > 14 && Math.random() < Math.min(0.3, (n - 10) * 0.012);
+		const drift = n > 20 && Math.random() < 0.35 ? rand(12, 26) * (Math.random() < 0.5 ? 1 : -1) : 0;
 		this.floes.push(this.makeFloe(x, w, cracked, drift));
 	}
 
@@ -510,7 +512,7 @@ export class IcebergHop implements Game {
 
 	/** Moon position: high on the right, fixed in the sky. */
 	private get moon() {
-		return { x: this.vw * 0.78, y: Math.min(120, this.sea * 0.2), r: 30 };
+		return { x: this.vw * 0.78, y: Math.min(120, this.sea * 0.2) };
 	}
 
 	/**
@@ -643,38 +645,11 @@ export class IcebergHop implements Game {
 	draw(c: CanvasRenderingContext2D, t: number) {
 		c.globalAlpha = 1;
 		const tt = reduceMotion ? 0 : t;
-		// night sky
-		const g = c.createLinearGradient(0, 0, 0, this.sea);
-		g.addColorStop(0, '#071330');
-		g.addColorStop(1, '#22508e');
-		c.fillStyle = g;
-		c.fillRect(0, 0, this.vw, this.sea + 20);
+		drawNightSky(c, this.vw, this.sea);
 		// stars drift with the camera, slower than the mountains, wrapping around the window
-		c.fillStyle = '#ffffff';
-		const drift = this.camX * 0.08;
-		for (const s of stars) {
-			// each star fades almost out and back in at its own pace, so they never pulse together
-			const base = 0.5 + s.r * 0.3;
-			const w = 0.5 + 0.5 * Math.sin(tt * s.sp + s.tw);
-			c.globalAlpha = base * (0.08 + 0.92 * w);
-			const x = (((s.x * this.vw - drift) % this.vw) + this.vw) % this.vw;
-			ell(c, x, s.y * (this.sea * 0.75), s.r, s.r);
-		}
-		c.globalAlpha = 1;
-
-		// full moon with a soft glow
+		drawStars(c, stars, t, (s) => [mod(s.x * this.vw - this.camX * 0.08, this.vw), s.y * this.sea * 0.75]);
 		const m = this.moon;
-		const glow = c.createRadialGradient(m.x, m.y, m.r * 0.9, m.x, m.y, m.r * 1.9);
-		glow.addColorStop(0, 'rgba(220,234,255,.1)');
-		glow.addColorStop(1, 'rgba(220,234,255,0)');
-		c.fillStyle = glow;
-		c.fillRect(m.x - m.r * 1.9, m.y - m.r * 1.9, m.r * 3.8, m.r * 3.8);
-		c.fillStyle = '#d3deee';
-		ell(c, m.x, m.y, m.r, m.r);
-		c.fillStyle = 'rgba(150,168,198,.35)';
-		ell(c, m.x - 9, m.y - 6, 7, 6);
-		ell(c, m.x + 10, m.y + 8, 5, 4);
-		ell(c, m.x + 6, m.y - 13, 3.5, 3);
+		drawMoon(c, m.x, m.y);
 
 		// one soft mountain ridge sliding with the camera
 		this.drawRidge(c);
@@ -763,7 +738,7 @@ export class IcebergHop implements Game {
 		const inWater = this.sink > 0 || this.reason !== '';
 		for (const f of this.floes) this.drawFloe(c, f, 'top');
 
-		if (this.charging && this.jumps < 3) {
+		if (this.charging && this.jumps < AIM_JUMPS) {
 			const d = 30 + this.power() * MAX_JUMP;
 			const h = 50 + d * 0.25;
 			c.fillStyle = 'rgba(255,207,92,.8)';
@@ -787,7 +762,9 @@ export class IcebergHop implements Game {
 		c.translate(-this.camX, 0);
 		drawTexts(c, this.texts);
 		c.restore();
-		label(c, String(this.score), this.vw / 2, 40, 38, COLORS.snow);
-		if (this.combo > 1) label(c, `combo ×${this.combo}`, this.vw / 2, 72, 14, COLORS.gold);
+		if (showsScore(this.state)) {
+			label(c, String(this.score), this.vw / 2, 40, 38, COLORS.snow);
+			if (this.combo > 1) label(c, `combo ×${this.combo}`, this.vw / 2, 72, 14, COLORS.gold);
+		}
 	}
 }

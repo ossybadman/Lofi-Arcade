@@ -15,9 +15,24 @@ const VECTOR_PK: vector<u8> = x"ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92
 const VECTOR_MSG: vector<u8> = x"4c4f46495f4152434144455f53434f52455f5631000000000000000000000000000000000000000000000000000000000000123400000000000000000000000000000000000000000000000000000000000a11ce012a0000000000000007000000000000006300000000000000";
 const VECTOR_SIG: vector<u8> = x"f47d2a0f8c2ac6b4a3ab3ad20cc75f8d14bb9d7aaf1e9f5c72ac7a02630ec9a8cfdd7e136d24824a6f6cb0df84eb760d5e9c5fe2b2c17ff35fe1c5418b090f0a";
 
+// A ticket for the arcade that `setup` makes, signed with the same key: ALICE, Snowball Stack, 80 points,
+// nonce 7, good until 1000. `setup` always gives the arcade the same id; if that changes, sign it again.
+const TICKET_SIG: vector<u8> = x"24a717373ac1bef45d45d9927a513e35f59e783f9132b0ea61491192ed32a87cce536ef7209f6ceba20d971e6dd0a83e3043a260b2d8321c459bf8c669cb5306";
+
 fun setup(): ts::Scenario {
     let mut sc = ts::begin(ADMIN);
     arcade::init_for_testing(sc.ctx());
+    sc
+}
+
+fun setup_with_signer(): ts::Scenario {
+    let mut sc = setup();
+    sc.next_tx(ADMIN);
+    let cap = sc.take_from_sender<AdminCap>();
+    let mut a = sc.take_shared<Arcade>();
+    arcade::set_signer(&cap, &mut a, VECTOR_PK);
+    ts::return_shared(a);
+    sc.return_to_sender(cap);
     sc
 }
 
@@ -122,6 +137,68 @@ fun rejects_expired_ticket() {
     let mut clk = clock::create_for_testing(sc.ctx());
     clk.set_for_testing(5000);
     arcade::submit_score(&mut a, 0, 10, 1, 1000, VECTOR_SIG, &clk, sc.ctx());
+    abort 99
+}
+
+#[test]
+fun anyone_can_send_a_run_and_it_goes_to_the_player_on_the_ticket() {
+    let mut sc = setup_with_signer();
+    // BOB stands in for the game server
+    sc.next_tx(BOB);
+    {
+        let mut a = sc.take_shared<Arcade>();
+        let clk = clock::create_for_testing(sc.ctx());
+        arcade::submit_score_for(&mut a, ALICE, 1, 80, 7, 1000, TICKET_SIG, &clk, sc.ctx());
+        assert!(a.best_of(ALICE, 1) == 80);
+        assert!(a.best_of(BOB, 1) == 0);
+        assert!(a.plays(1) == 1);
+        assert!(a.players(1) == 1);
+        assert!(a.top_player(1) == ALICE);
+        assert!(a.has_badge(ALICE, 1, 1));
+        assert!(!a.has_badge(BOB, 1, 0));
+        clk.destroy_for_testing();
+        ts::return_shared(a);
+    };
+    sc.next_tx(ALICE);
+    {
+        // 80 points earn bronze and silver
+        assert!(ts::ids_for_address<Badge>(ALICE).length() == 2);
+        assert!(ts::ids_for_address<Badge>(BOB).length() == 0);
+    };
+    sc.end();
+}
+
+#[test]
+fun players_can_still_send_their_own_run() {
+    let mut sc = setup_with_signer();
+    sc.next_tx(ALICE);
+    let mut a = sc.take_shared<Arcade>();
+    let clk = clock::create_for_testing(sc.ctx());
+    arcade::submit_score(&mut a, 1, 80, 7, 1000, TICKET_SIG, &clk, sc.ctx());
+    assert!(a.best_of(ALICE, 1) == 80);
+    clk.destroy_for_testing();
+    ts::return_shared(a);
+    sc.end();
+}
+
+#[test, expected_failure(abort_code = arcade::EBadSignature)]
+fun a_ticket_cannot_be_sent_for_another_player() {
+    let mut sc = setup_with_signer();
+    sc.next_tx(BOB);
+    let mut a = sc.take_shared<Arcade>();
+    let clk = clock::create_for_testing(sc.ctx());
+    arcade::submit_score_for(&mut a, BOB, 1, 80, 7, 1000, TICKET_SIG, &clk, sc.ctx());
+    abort 99
+}
+
+#[test, expected_failure(abort_code = arcade::ETicketUsed)]
+fun a_run_is_saved_only_once() {
+    let mut sc = setup_with_signer();
+    sc.next_tx(BOB);
+    let mut a = sc.take_shared<Arcade>();
+    let clk = clock::create_for_testing(sc.ctx());
+    arcade::submit_score_for(&mut a, ALICE, 1, 80, 7, 1000, TICKET_SIG, &clk, sc.ctx());
+    arcade::submit_score_for(&mut a, ALICE, 1, 80, 7, 1000, TICKET_SIG, &clk, sc.ctx());
     abort 99
 }
 

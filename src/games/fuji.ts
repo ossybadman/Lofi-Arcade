@@ -1,6 +1,7 @@
 /**
- * Mount Fuji behind Snowball Stack: one very tall, symmetrical cone with a flat notched crater, a plain snow cap,
+ * Mount Fuji behind Snowball Stack: one very tall, symmetrical cone with a flat notched crater, a snow cap,
  * a small bump on the right flank (the Hoei crater) and a calm sea of cloud below its summit.
+ * The moon lights its right side: a ridge runs down the middle, and long plain planes run from the crater to the foot.
  * Everything is placed by its distance below the summit, so y = 0 is the summit and y = FUJI_HEIGHT the ground.
  */
 
@@ -29,29 +30,35 @@ const across = (u: number, d: number) => u * half(d) + (u > 0.9 ? hoei(d) : 0);
 const place = ([u, d]: Point): Point => [across(u, d), d];
 
 const RIM: Point[] = [[-36, 5], [-27, -4], [-15, 1], [-5, -3], [7, 2], [20, -7], [36, 5]];
-/** The snow's lower edge, as [u, depth]: one gentle wave across the mountain. */
-const SNOW_EDGE: Point[] = list(9, (i) => [-1.05 + i * 0.3 + (rnd() - 0.5) * 0.075, (i % 2 ? 885 : 945) + (rnd() - 0.5) * 10]);
-/** The crest that splits the light side from the shaded side, as [u, depth]. */
-const CREST: Point[] = list(25, (i) => [(i % 2 ? 0.16 : 0.05) + (rnd() - 0.5) * 0.04, i * 105]);
+/** The snow's lower edge, as [u, depth]: one soft wave across the mountain, no two swells alike. */
+const SNOW_EDGE: Point[] = [[-1.1, 926], [-0.84, 900], [-0.62, 966], [-0.42, 898], [-0.25, 950], [-0.07, 902], [0.12, 962], [0.34, 890], [0.55, 970], [0.76, 902], [0.94, 948], [1.1, 915]];
+/** The ridge between the side in shade and the side in moonlight, as [x, depth]: small bends, so it runs quietly up behind the tower. */
+const RIDGE: Point[] = [[0, -40], [5, 120], [-22, 310], [6, 540], [-38, 780], [2, 1030], [-56, 1300], [-8, 1570], [-78, 1850], [-18, 2120], [-92, 2350], [-60, DEPTH + 60]];
 
-interface Gully {
-	u: number;
-	top: number;
-	length: number;
-	width: number;
-}
-/** Gullies in tiers down the slope, so every part of the climb has some; lower tiers are wider, so they hold more. */
-const gullies = (tiers: number, from: number, step: number, width: number): Gully[] =>
-	list(tiers, (tier) => {
-		const n = 22 + tier * 8;
-		return list(n, (i) => ({
-			u: -0.95 + (i * 1.9) / (n - 1) + (rnd() - 0.5) * 0.03,
-			top: from + tier * step + rnd() * step,
-			length: 170 + rnd() * 260,
-			width: width * (0.55 + rnd() * 0.75),
-		}));
-	}).flat();
-const ROCK_GULLIES = gullies(5, 950, 230, 7);
+/** A long plane of the slope, as the [u, depth] points down its left and right edges. */
+type Plane = [left: Point[], right: Point[]];
+/** Planes turned a little away from the moon, on the lit side. */
+const DIMMER: Plane[] = [
+	[
+		[[0.4, -40], [0.47, 330], [0.4, 700], [0.45, 1090], [0.38, 1490], [0.42, 1900], [0.37, 2260], [0.4, DEPTH + 60]],
+		[[1.3, -40], [1.3, 440], [0.8, 760], [0.72, 1130], [0.61, 1530], [0.62, 1940], [0.56, 2280], [0.58, DEPTH + 60]],
+	],
+	[[[0.1, 1030], [0.125, 1440], [0.105, 1800], [0.135, 2160], [0.12, DEPTH + 60]], [[0.1, 1030], [0.2, 1490], [0.19, 1870], [0.245, 2220], [0.24, DEPTH + 60]]],
+	[[[0.8, 900], [0.76, 1300], [0.79, 1760], [0.74, 2200], [0.75, DEPTH + 60]], [[0.8, 900], [0.86, 1350], [0.85, 1800], [0.89, 2200], [0.87, DEPTH + 60]]],
+];
+/** Planes that catch a little moonlight, on the side in shade. */
+const BRIGHTER: Plane[] = [
+	[
+		[[-1.3, -40], [-1.3, 400], [-0.8, 700], [-0.69, 1090], [-0.61, 1480], [-0.6, 1920], [-0.54, 2260], [-0.56, DEPTH + 60]],
+		[[-0.42, -40], [-0.5, 350], [-0.42, 720], [-0.46, 1130], [-0.38, 1530], [-0.41, 1950], [-0.36, 2290], [-0.38, DEPTH + 60]],
+	],
+	[[[-0.13, 1300], [-0.215, 1700], [-0.2, 2060], [-0.25, 2320], [-0.24, DEPTH + 60]], [[-0.13, 1300], [-0.12, 1740], [-0.14, 2110], [-0.115, 2400], [-0.12, DEPTH + 60]]],
+	[[[-0.8, 960], [-0.87, 1400], [-0.85, 1860], [-0.89, DEPTH + 60]], [[-0.8, 960], [-0.75, 1380], [-0.77, 1820], [-0.72, DEPTH + 60]]],
+];
+
+/** The colors of the rock and of the snow, top to bottom, with the tones laid over them. */
+const ROCK = { from: 850, to: FUJI_HEIGHT, stops: ['#7fa8e2', '#5a88cd', '#4373b8', '#33629f'], shade: 'rgba(16,38,98,.36)', dimmer: 'rgba(16,38,98,.12)', brighter: 'rgba(160,196,250,.1)' };
+const SNOW = { from: 0, to: 960, stops: ['#f3f7fe', '#d6e3f6'], shade: 'rgba(62,104,178,.4)', dimmer: 'rgba(62,104,178,.13)', brighter: 'rgba(255,255,255,.16)' };
 
 /** How far the cloud sea reaches to each side of the middle. */
 const REACH = 2600;
@@ -101,9 +108,11 @@ function puffSprite(color: string) {
 	c.fillRect(0, 0, 128, 128);
 	return sprite;
 }
+/** How far below the summit the cloud sea starts. */
+export const CLOUD_SEA = 350;
 /** The cloud sea: two flat layers with low swells along the top, which the summit pokes out of. */
 const SEA = [
-	{ y: 350, color: '214,226,244' },
+	{ y: CLOUD_SEA, color: '214,226,244' },
 	{ y: 640, color: '184,203,232' },
 ].map((layer) => {
 	const swells: { x: number; r: number }[] = [];
@@ -114,8 +123,9 @@ const SEA = [
 	}
 	return { ...layer, swells };
 });
-/** How flat the swells are, and how far down the lowest layer fades away. */
+/** How flat the swells are, how far each layer reaches under the next, and how far down the lowest one thins out. */
 const SWELL = 0.3;
+const SEA_LAP = 20;
 const SEA_FADE = 420;
 
 /** Continue a path as one flowing curve past the points, ending on the last one. */
@@ -137,69 +147,68 @@ function outline(c: CanvasRenderingContext2D) {
 	c.closePath();
 }
 
-function fillShade(c: CanvasRenderingContext2D, color: string) {
-	c.fillStyle = color;
-	c.beginPath();
-	c.moveTo(across(0.12, 0), -40);
-	flow(c, CREST.map(place));
-	c.lineTo(4000, CREST[CREST.length - 1][1]);
-	c.lineTo(4000, -40);
-	c.closePath();
-	c.fill();
+/** Continue a path down a bent line, with its corners softly rounded. */
+function bend(c: CanvasRenderingContext2D, points: Point[], radius: number) {
+	c.lineTo(...points[0]);
+	for (let i = 1; i < points.length - 1; i++) c.arcTo(...points[i], ...points[i + 1], radius);
+	c.lineTo(...points[points.length - 1]);
 }
 
-function fillGullies(c: CanvasRenderingContext2D, gullies: Gully[], color: string, from: number, to: number) {
+/** Fill the rock or the snow, then lay its side in shade and its planes over it. */
+function fillSlope(c: CanvasRenderingContext2D, { from, to, stops, shade, dimmer, brighter }: typeof ROCK) {
+	const color = c.createLinearGradient(0, from, 0, to);
+	stops.forEach((stop, i) => color.addColorStop(i / (stops.length - 1), stop));
 	c.fillStyle = color;
-	for (const g of gullies) {
-		if (g.top > to || g.top + g.length < from) continue;
-		const edge = (k: number, side: number) => {
-			const d = g.top + g.length * k;
-			c.lineTo(across(g.u + Math.sin(k * 5 + g.top) * 0.008, d) + side * g.width * Math.sin(Math.PI * Math.min(1, k * 0.9 + 0.05)), d);
-		};
-		c.beginPath();
-		for (let i = 0; i <= 10; i++) edge(i / 10, -1);
-		for (let i = 10; i >= 0; i--) edge(i / 10, 1);
-		c.closePath();
-		c.fill();
+	c.fillRect(-4000, -40, 8000, DEPTH + 40);
+
+	c.fillStyle = shade;
+	c.beginPath();
+	bend(c, RIDGE, 40);
+	c.lineTo(-4000, DEPTH + 60);
+	c.lineTo(-4000, -40);
+	c.closePath();
+	c.fill();
+	for (const [planes, tone] of [[DIMMER, dimmer], [BRIGHTER, brighter]] as const) {
+		c.fillStyle = tone;
+		for (const [left, right] of planes) {
+			c.beginPath();
+			bend(c, left.map(place), 30);
+			bend(c, right.map(place).reverse(), 30);
+			c.closePath();
+			c.fill();
+		}
 	}
 }
 
-
-/** Paint the part of the mountain between two depths; the canvas edge crops its sides. */
-function paint(c: CanvasRenderingContext2D, from: number, to: number) {
+/** Paint the whole mountain; the canvas edge crops it to the part on show. */
+function paint(c: CanvasRenderingContext2D) {
 	c.save();
 	outline(c);
 	c.clip();
-	const rock = c.createLinearGradient(0, 750, 0, FUJI_HEIGHT);
-	rock.addColorStop(0, '#7593c0');
-	rock.addColorStop(0.55, '#5b7bab');
-	rock.addColorStop(1, '#48689a');
-	c.fillStyle = rock;
-	c.fillRect(-4000, -40, 8000, DEPTH + 40);
-	fillGullies(c, ROCK_GULLIES, 'rgba(38,62,108,.2)', from, to);
-	fillShade(c, 'rgba(30,54,100,.3)');
+	fillSlope(c, ROCK);
+	// a light mist at the foot sets the mountain back from the snow in front of it
+	const mist = c.createLinearGradient(0, 2060, 0, FUJI_HEIGHT);
+	mist.addColorStop(0, 'rgba(130,180,242,0)');
+	mist.addColorStop(1, 'rgba(130,180,242,.24)');
+	c.fillStyle = mist;
+	c.fillRect(-4000, 2060, 8000, DEPTH);
 
 	c.save();
 	const edge = SNOW_EDGE.map(place);
 	c.beginPath();
 	c.moveTo(-2000, -40);
 	c.lineTo(-2000, edge[0][1]);
-	c.lineTo(edge[0][0], edge[0][1]);
+	c.lineTo(...edge[0]);
 	flow(c, edge);
 	c.lineTo(2000, edge[edge.length - 1][1]);
 	c.lineTo(2000, -40);
 	c.closePath();
 	c.clip();
-	const snow = c.createLinearGradient(0, 0, 0, 1150);
-	snow.addColorStop(0, '#eef4fc');
-	snow.addColorStop(1, '#c6d6ec');
-	c.fillStyle = snow;
-	c.fillRect(-2000, -40, 4000, 1400);
-	fillShade(c, 'rgba(84,116,166,.42)');
+	fillSlope(c, SNOW);
 	c.restore();
 
 	// the crater's hollow, just inside the rim
-	c.fillStyle = 'rgba(84,116,166,.5)';
+	c.fillStyle = 'rgba(70,108,176,.45)';
 	c.beginPath();
 	c.moveTo(-27, 0);
 	flow(c, [[-27, -1], [-12, 5], [4, 5], [20, 1], [30, 2]]);
@@ -207,14 +216,14 @@ function paint(c: CanvasRenderingContext2D, from: number, to: number) {
 	c.quadraticCurveTo(0, 12, -27, 0);
 	c.fill();
 	c.restore();
-
 }
-
 
 /** The mountain is kept as painted strips this tall, so only the part on screen takes up memory. */
 const STRIP = 400;
+/** Each strip runs on a little under the next one, so no seam shows. */
+const LAP = 2;
 
-/** Draws Fuji. Strips are painted once as they come into view, as the detail is too much to redraw every frame. */
+/** Draws Fuji. Strips are painted once as they come into view, which leaves each frame with very little to draw. */
 export class Fuji {
 	private strips = new Map<number, HTMLCanvasElement>();
 	private key = '';
@@ -225,7 +234,7 @@ export class Fuji {
 	 */
 	draw(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, t: number) {
 		const width = Math.min(vw, 2 * half(DEPTH));
-		const scale = Math.min(2, c.getTransform().a || 1);
+		const scale = Math.min(3, c.getTransform().a || 1);
 		const key = `${width}x${scale}`;
 		if (key !== this.key) this.strips.clear();
 		this.key = key;
@@ -234,7 +243,7 @@ export class Fuji {
 		for (const i of this.strips.keys()) if (i < first || i > last) this.strips.delete(i);
 		for (let i = first; i <= last; i++) {
 			const strip = this.strips.get(i) ?? this.paintStrip(i, width, scale);
-			if (strip) c.drawImage(strip, (vw - width) / 2, top - HEADROOM + i * STRIP, width, STRIP + 1);
+			if (strip) c.drawImage(strip, (vw - width) / 2, top - HEADROOM + i * STRIP, width, STRIP + LAP);
 		}
 		this.drawSea(c, vw, vh, top, t);
 	}
@@ -269,18 +278,16 @@ export class Fuji {
 			}
 		}
 	}
-	/** The cloud sea, upper layer first. The lower one covers its end, then fades out over the mountain. */
+	/** The cloud sea, upper layer first. The lower one covers its end, then thins out into mist. */
 	private drawSea(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, t: number) {
 		SEA.forEach(({ y: d, color, swells }, i) => {
 			const y = top + d;
 			const below = SEA[i + 1];
-			const depth = below ? below.y - d + 20 : SEA_FADE;
+			const depth = below ? below.y - d + SEA_LAP : SEA_FADE;
 			if (y + depth < 0 || y - 70 > vh) return;
-			const fill = c.createLinearGradient(0, y, 0, y + depth);
-			fill.addColorStop(0, `rgb(${color})`);
-			fill.addColorStop(0.25, `rgba(${color},${below ? 1 : 0.95})`);
-			fill.addColorStop(1, `rgba(${color},${below ? 1 : 0})`);
-			c.fillStyle = fill;
+			const mist = c.createLinearGradient(0, y + SEA_LAP, 0, y + depth);
+			for (let k = 0; k <= 1; k += 0.125) mist.addColorStop(k, `rgba(${color},${1 - k * k * (3 - 2 * k)})`);
+			c.fillStyle = below ? `rgb(${color})` : mist;
 			c.beginPath();
 			c.rect(0, y, vw, depth);
 			const drift = vw / 2 + Math.sin(t * 0.06 + d) * 16;
@@ -294,17 +301,16 @@ export class Fuji {
 		});
 	}
 
-	/** Each strip is a pixel taller than its place, so neighbours overlap and no seam shows. */
 	private paintStrip(i: number, width: number, scale: number) {
 		const strip = document.createElement('canvas');
 		strip.width = Math.ceil(width * scale);
-		strip.height = Math.ceil((STRIP + 1) * scale);
+		strip.height = Math.ceil((STRIP + LAP) * scale);
 		const c = strip.getContext('2d');
 		if (!c) return null;
 		const from = i * STRIP - HEADROOM;
-		c.scale(strip.width / width, strip.height / (STRIP + 1));
+		c.scale(strip.width / width, strip.height / (STRIP + LAP));
 		c.translate(width / 2, -from);
-		paint(c, from, from + STRIP + 1);
+		paint(c);
 		this.strips.set(i, strip);
 		return strip;
 	}

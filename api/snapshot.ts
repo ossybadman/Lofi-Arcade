@@ -1,76 +1,19 @@
-import { Transaction } from '@mysten/sui/transactions';
-import { applyEvents, readScoreEvents } from '../shared/build-snapshot.js';
-import { LEADERBOARD_START_MS, emptySnapshot, type LeaderboardSnapshot } from '../shared/snapshot.js';
 import { env } from './_lib/env.js';
 import { fail, json } from './_lib/http.js';
-import { arcadeSigner, readArcade, suiClient } from './_lib/sui.js';
-import { getBlobJson, putBlob } from './_lib/walrus.js';
-
-/** Players can trigger a refresh after saving; this stops it from running more than twice a minute. */
-const MIN_INTERVAL_MS = 30_000;
-const MAX_PAGES = 60;
+import { publishLeaderboard } from './_lib/leaderboard.js';
 
 /**
- * Builds the leaderboard and play counts from on-chain ScoreSubmitted events, stores the
- * result on Walrus, and points the Arcade object at the new blob.
- *
- * Each snapshot carries the event cursor and every player's best, so the next run only
- * reads new events. If the previous blob is gone (for example it expired), the snapshot is
- * rebuilt from the events the node still has. Any other read error stops the run, so a brief
- * Walrus outage can't wipe older scores.
+ * Publishes the leaderboard to Walrus.
  *
  * GET is used by the daily Vercel cron (which also renews the blob before it expires).
- * POST is called by the site after a player saves a score.
+ * POST is called by the site after a player's score is saved.
  */
 async function handle(request: Request) {
 	const e = env();
 	if (!e.packageId || !e.arcadeId || !e.signerSecret) return fail(503, 'Leaderboard publishing is not configured.');
 	const isCron = !!e.cronSecret && request.headers.get('authorization') === `Bearer ${e.cronSecret}`;
 	if (request.method === 'GET' && !isCron) return fail(401, 'Unauthorized.');
-
-	const arcade = await readArcade();
-	if (!isCron && Date.now() - arcade.updatedMs < MIN_INTERVAL_MS) {
-		return json({ skipped: true, reason: 'Updated recently', blobId: arcade.blobId });
-	}
-
-	let base: LeaderboardSnapshot | null = null;
-	if (arcade.blobId) {
-		base = await getBlobJson<LeaderboardSnapshot>(e.walrusAggregator, arcade.blobId);
-		if (base && (base.version !== 1 || base.arcadeId !== e.arcadeId || base.since !== LEADERBOARD_START_MS)) base = null;
-	}
-	const rebuilt = !base;
-	base ??= emptySnapshot(e.network, e.packageId, e.arcadeId);
-
-	const client = suiClient();
-	// event types always carry the original package id, even after upgrades
-	const eventType = `${e.originalPackageId}::arcade::ScoreSubmitted`;
-	const { events, cursor } = await readScoreEvents(
-		(after) => client.listEvents(after ? { filter: { eventType }, after, limit: 50 } : { filter: { eventType }, order: 'ascending', limit: 50 }),
-		base.cursor,
-		MAX_PAGES,
-	);
-
-	if (events.length === 0 && arcade.blobId && !isCron && !rebuilt) {
-		return json({ skipped: true, reason: 'No new scores', blobId: arcade.blobId });
-	}
-
-	const snap = applyEvents(base, events);
-	snap.cursor = cursor;
-	snap.generatedAt = Date.now();
-	snap.previousBlobId = arcade.blobId || null;
-
-	const blobId = await putBlob(e.walrusPublisher, e.walrusEpochs, JSON.stringify(snap));
-
-	const tx = new Transaction();
-	tx.moveCall({
-		target: `${e.packageId}::arcade::set_leaderboard`,
-		arguments: [tx.object(e.arcadeId), tx.pure.string(blobId), tx.object.clock()],
-	});
-	const result = await client.signAndExecuteTransaction({ transaction: tx, signer: arcadeSigner() });
-	if (result.FailedTransaction) {
-		return fail(502, `Stored blob ${blobId} but could not update the pointer: ${result.FailedTransaction.status.error?.message ?? 'failed'}`);
-	}
-	return json({ blobId, digest: result.Transaction.digest, newEvents: events.length });
+	return json(await publishLeaderboard(isCron));
 }
 
 export const GET = handle;

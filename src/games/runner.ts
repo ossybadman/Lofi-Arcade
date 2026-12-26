@@ -8,6 +8,7 @@ import {
 	rand,
 	reduceMotion,
 	rrect,
+	showsScore,
 	updateTexts,
 	type FloatText,
 } from './draw';
@@ -71,6 +72,10 @@ const POINTS_JUMP = 50;
 const AIR_TIME = 0.8;
 const JUMP_REF_SPEED = 360;
 const airTimeFor = (speed: number) => AIR_TIME * clamp(speed / JUMP_REF_SPEED, 0.75, 1.75);
+/** How fast the slope carries Lofi after t seconds. It speeds up gently and reaches top speed after about 70 s. */
+export const slopeSpeed = (t: number) => Math.min(540, 240 + t * 4.3);
+/** How fast the avalanche chases. It ramps with the slope but always stays slower: it only catches players who keep getting hit. */
+export const avalancheSpeed = (t: number) => Math.min(500, 200 + t * 4);
 /** Width of the spawn band in the original 360 wide game. Spawns scale with view width to keep the same density. */
 const BASE_SPAN = W - 52;
 
@@ -335,11 +340,9 @@ export class AvalancheRun implements Game {
 		if (this.stumble > 0) this.stumble = Math.max(0, this.stumble - dt);
 		if (this.boost > 0) this.boost -= dt;
 		if (this.squash > 0) this.squash = Math.max(0, this.squash - dt * 4);
-		// the slope speeds up gently, reaching top speed after about 70 s; the avalanche ramps the same way
-		// so the chase stays balanced (it only gains on Lofi after hits)
-		const base = Math.min(540, 240 + this.t * 4.3);
+		const base = slopeSpeed(this.t);
 		this.speed += (base + (this.boost > 0 ? 150 : 0) - this.speed) * Math.min(1, dt * 1.2);
-		const aval = Math.min(500, 200 + this.t * 4);
+		const aval = avalancheSpeed(this.t);
 
 		if (this.dying > 0) {
 			this.dying -= dt;
@@ -355,7 +358,6 @@ export class AvalancheRun implements Game {
 				this.gap = 0;
 				this.dying = 0.8;
 				this.state = 'ending';
-				this.text('Caught!', this.px, this.py - 80, COLORS.ember, 22);
 				sfx.over();
 			}
 		}
@@ -533,8 +535,8 @@ export class AvalancheRun implements Game {
 							o.shakeT = 0.35;
 							this.burst(o.x, o.y - 10 * o.s, '#bfe8ff', 10, 140);
 						}
-						this.speed *= big ? 0.4 : 0.65;
-						this.gap -= big ? 28 : 14;
+						this.speed *= big ? 0.5 : 0.7;
+						this.gap -= big ? 22 : 11;
 						this.text(big ? 'Oof!' : 'Bonk!', this.px, this.py - 80, COLORS.ember, 20);
 						this.burst(this.px, this.py - 20, '#ffffff', 12, 120);
 						sfx.hit();
@@ -546,6 +548,8 @@ export class AvalancheRun implements Game {
 
 	private finish() {
 		this.state = 'over';
+		// no word is left behind the end screen
+		this.texts = [];
 		const meters = Math.floor(this.dist / 20);
 		this.host.onOver({
 			game: this.id,
@@ -975,7 +979,7 @@ export class AvalancheRun implements Game {
 		// the same style as the other games: a big score at the top, with the avalanche gap bar under it
 		const cx = this.vw / 2;
 		const bw = 110;
-		label(c, String(this.score()), cx, 40, 38, COLORS.snow);
+		if (showsScore(this.state)) label(c, String(this.score()), cx, 40, 38, COLORS.snow);
 		// the bar and the shield only show during a run, not on the menu
 		if (this.state !== 'play' && this.state !== 'ending') return;
 		const pct = clamp(this.gap / GAP_MAX, 0, 1);

@@ -1,3 +1,5 @@
+import type { GameState } from './types';
+
 export const FONT = "'Gluten', 'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif";
 
 export const COLORS = {
@@ -19,6 +21,12 @@ export const rand = (a: number, b: number) => a + Math.random() * (b - a);
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const reduceMotion =
 	typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/** In a narrow window the logo and buttons on the menu and end screen sit where the score goes. Same query as in styles.css. */
+const NARROW = '(max-width: 720px), (max-width: 840px) and (orientation: portrait)';
+const narrow = typeof window !== 'undefined' ? window.matchMedia?.(NARROW) : undefined;
+/** Whether to draw the score at the top. A narrow window only shows it during a run; the end screen has its own. */
+export const showsScore = (state: GameState) => !narrow?.matches || (state !== 'idle' && state !== 'over');
 
 export function ell(c: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rot = 0) {
 	c.beginPath();

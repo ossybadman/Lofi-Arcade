@@ -67,7 +67,6 @@ updateEnvFile({
 	UPGRADE_CAP_ID: upgradeCapId,
 	ARCADE_ID: arcadeId,
 	ADMIN_CAP_ID: adminCapId,
-	VITE_PACKAGE_ID: packageId,
 	VITE_ORIGINAL_PACKAGE_ID: packageId,
 	VITE_ARCADE_ID: arcadeId,
 	...(site ? { SITE_URL: site } : {}),

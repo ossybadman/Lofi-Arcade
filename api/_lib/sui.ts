@@ -25,6 +25,7 @@ export async function readArcade() {
 	return {
 		blobId: typeof j.leaderboard_blob_id === 'string' ? j.leaderboard_blob_id : '',
 		updatedMs: num(j.leaderboard_updated_ms),
+		usedTicketsId: String((j.used_tickets as { id?: string } | undefined)?.id ?? ''),
 		games: (Array.isArray(j.games) ? (j.games as Record<string, unknown>[]) : []).map((g) => ({
 			plays: num(g.plays),
 			players: num(g.players),

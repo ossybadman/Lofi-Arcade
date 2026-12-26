@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
+import { bcs } from '@mysten/sui/bcs';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
-import { Ed25519PublicKey } from '@mysten/sui/keypairs/ed25519';
+import type { Transaction } from '@mysten/sui/transactions';
 import { fromBase64, toHex } from '@mysten/sui/utils';
 import { applyEvents, readScoreEvents, type EventPage } from '../shared/build-snapshot.js';
-import { GAME_KEYS, maxPlausibleScore } from '../shared/games.js';
+import { GAME_KEYS, MAX_RUN_MS, maxPlausibleScore } from '../shared/games.js';
 import { LEADERBOARD_START_MS, emptySnapshot } from '../shared/snapshot.js';
 import { ticketMessage } from '../shared/ticket.js';
 import { issueRunToken, verifyRunToken } from '../api/_lib/token.js';
@@ -126,38 +127,129 @@ test('reading scores recovers when the saved place is older than the node keeps'
 	await assert.rejects(readScoreEvents(async () => { throw new Error('down'); }, 'old', 10), /down/);
 });
 
-test('API: start and finish a run, then verify the signed ticket', async () => {
-	const signer = new Ed25519Keypair();
+// the server keeps its signing key once loaded, so the API tests share one
+const signer = new Ed25519Keypair();
+/** The API with a stand in for the Sui node. `sent` fills with what the arcade sends to it. */
+async function api(node: { fails?: boolean; used?: boolean } = {}) {
 	process.env.RUN_TOKEN_SECRET = 'test-run-secret';
 	process.env.ARCADE_SIGNER_SECRET = signer.getSecretKey();
 	process.env.ARCADE_ID = ARCADE;
 	process.env.PACKAGE_ID = '0x' + 'cd'.repeat(32);
+	delete process.env.ENOKI_PRIVATE_KEY;
 	const { POST: start } = await import('../api/run/start.js');
 	const { POST: finish } = await import('../api/run/finish.js');
-	const post = (body: unknown) => new Request('http://x', { method: 'POST', body: JSON.stringify(body) });
+	const { suiClient } = await import('../api/_lib/sui.js');
+	const sent: { target: string; player: string; game: number; score: number; nonce: string; expiresMs: number; signature: Uint8Array }[] = [];
+	Object.assign(suiClient(), {
+		signAndExecuteTransaction: async ({ transaction }: { transaction: Transaction }) => {
+			if (node.fails) throw new Error('down');
+			const { commands, inputs } = transaction.getData();
+			assert.equal(commands.length, 1);
+			const call = commands[0].MoveCall!;
+			const pure = (i: number) => fromBase64(inputs[i].Pure!.bytes);
+			sent.push({
+				target: `${call.package}::${call.module}::${call.function}`,
+				player: bcs.Address.parse(pure(1)),
+				game: bcs.u8().parse(pure(2)),
+				score: Number(bcs.u64().parse(pure(3))),
+				nonce: bcs.u64().parse(pure(4)),
+				expiresMs: Number(bcs.u64().parse(pure(5))),
+				signature: Uint8Array.from(bcs.vector(bcs.u8()).parse(pure(6))),
+			});
+			return { Transaction: { digest: 'digest' } };
+		},
+		waitForTransaction: async () => ({
+			Transaction: {
+				status: { success: true },
+				events: [
+					{ eventType: '0x1::arcade::ScoreSubmitted', json: { game: 1, score: '50' } },
+					{ eventType: '0x1::arcade::BadgeMinted', json: { game: 1, tier: 0 } },
+				],
+			},
+		}),
+		getObject: async () => ({ object: { json: { used_tickets: { id: '0x5' } } } }),
+		getDynamicField: async () => {
+			if (!node.used) throw new Error('not found');
+			return {};
+		},
+	});
+	return { start, finish, sent };
+}
+const post = (body: unknown) => new Request('http://x', { method: 'POST', body: JSON.stringify(body) });
+/** After each save the server looks at the leaderboard again half a minute later. The tests do not wait for that. */
+const noWaiting = (t: TestContext) => t.mock.timers.enable({ apis: ['setTimeout'] });
 
-	const bad = await start(post({ game: 'pong', player: PLAYER }));
-	assert.equal(bad.status, 400);
+test('API: a finished run is saved for its player in one request', async (t) => {
+	noWaiting(t);
+	const { start, finish, sent } = await api();
 
+	assert.equal((await start(post({ game: 'pong', player: PLAYER }))).status, 400);
 	const r1 = await start(post({ game: 'stack', player: PLAYER }));
 	assert.equal(r1.status, 200);
 	const { token } = (await r1.json()) as { token: string };
-
-	// too soon after starting
-	assert.equal((await finish(post({ token, score: 1 }))).status, 400);
+	// right after the start a run looks too short, and the page may ask again a little later
+	assert.equal((await finish(post({ token, score: 1 }))).status, 422);
 
 	// pretend the run started 20 seconds ago
-	const claims = verifyRunToken('test-run-secret', token)!;
 	const old = issueRunToken('test-run-secret', 'stack', PLAYER, Date.now() - 20_000);
 	assert.equal((await finish(post({ token: old, score: 100_000 }))).status, 422);
-	const ok = await finish(post({ token: old, score: 50 }));
+	assert.equal(sent.length, 0);
+
+	const ok = await finish(post({ token: old, score: 50, player: PLAYER }));
 	assert.equal(ok.status, 200);
-	const { ticket } = (await ok.json()) as { ticket: { game: number; score: number; nonce: string; expiresMs: number; signature: string } };
-	assert.equal(ticket.game, 1);
-	assert.equal(ticket.score, 50);
-	assert.ok(ticket.expiresMs > Date.now());
-	const msg = ticketMessage({ arcade: ARCADE, player: PLAYER, game: 1, score: 50, nonce: ticket.nonce, expiresMs: ticket.expiresMs });
-	const pk = new Ed25519PublicKey(signer.getPublicKey().toRawBytes());
-	assert.equal(await pk.verify(msg, fromBase64(ticket.signature)), true);
-	assert.ok(claims.n.length > 0);
+	assert.deepEqual(await ok.json(), { badges: [{ game: 1, tier: 0 }] });
+	assert.equal(sent.length, 1);
+	const [run] = sent;
+	assert.equal(run.target, '0x' + 'cd'.repeat(32) + '::arcade::submit_score_for');
+	assert.deepEqual([run.player, run.game, run.score], [PLAYER, 1, 50]);
+	assert.equal(run.nonce, verifyRunToken('test-run-secret', old)!.n);
+	// the signature holds for this player only
+	const signed = (player: string) => signer.getPublicKey().verify(ticketMessage({ arcade: ARCADE, ...run, player }), run.signature);
+	assert.equal(await signed(PLAYER), true);
+	assert.equal(await signed('0x' + '22'.repeat(32)), false);
+});
+
+test('API: a run that started as a guest is saved for the player who signs in', async (t) => {
+	noWaiting(t);
+	const { start, finish, sent } = await api();
+
+	const r = await start(post({ game: 'hop' }));
+	assert.equal(r.status, 200);
+	const { token } = (await r.json()) as { token: string };
+	assert.equal(verifyRunToken('test-run-secret', token)?.p, undefined);
+	assert.equal((await start(post({ game: 'hop', player: 'nobody' }))).status, 400);
+
+	// nobody has signed in yet, so there is no one to save it for
+	const old = issueRunToken('test-run-secret', 'hop', undefined, Date.now() - 20_000);
+	assert.equal((await finish(post({ token: old, score: 30 }))).status, 400);
+	assert.equal((await finish(post({ token: old, score: 30, player: 'nobody' }))).status, 400);
+
+	assert.equal((await finish(post({ token: old, score: 30, player: PLAYER }))).status, 200);
+	assert.equal(sent[0].player, PLAYER);
+	// sent again, it keeps its number, so the contract can only ever save it once
+	await finish(post({ token: old, score: 30, player: PLAYER }));
+	assert.equal(sent[1].nonce, sent[0].nonce);
+});
+
+test('API: a run that arrives days late still saves, but the wait earns it nothing', async (t) => {
+	noWaiting(t);
+	const { finish, sent } = await api();
+	const old = issueRunToken('test-run-secret', 'hop', PLAYER, Date.now() - 3 * 24 * 60 * 60 * 1000);
+	assert.equal((await finish(post({ token: old, score: 55 }))).status, 200);
+	assert.equal(sent[0].score, 55);
+	// more than an hour of play could give: this can never be saved
+	assert.equal((await finish(post({ token: old, score: maxPlausibleScore('hop', MAX_RUN_MS) + 1 }))).status, 400);
+	assert.equal(sent.length, 1);
+});
+
+test('API: a save that fails is reported, unless the run is already on Sui', async (t) => {
+	noWaiting(t);
+	t.mock.method(console, 'error', () => undefined);
+	const old = issueRunToken('test-run-secret', 'hop', PLAYER, Date.now() - 20_000);
+	const down = await api({ fails: true });
+	assert.equal((await down.finish(post({ token: old, score: 30 }))).status, 502);
+	const saved = await api({ fails: true, used: true });
+	const r = await saved.finish(post({ token: old, score: 30 }));
+	assert.equal(r.status, 200);
+	assert.deepEqual(await r.json(), { badges: [] });
 });

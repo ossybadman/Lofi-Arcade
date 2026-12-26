@@ -5,6 +5,8 @@ import { ABOUT, HowToPlay } from './components/HowToPlay';
 import { Leaderboard } from './components/Leaderboard';
 import { SignInDialog, WalletButton } from './components/Wallet';
 import { GAME_IDS, type GameId } from './games/types';
+import { requestSnapshot } from './lib/api';
+import { sendUnsaved } from './lib/saves';
 
 function gameFromHash(): GameId {
 	const h = window.location.hash.slice(1);
@@ -37,9 +39,22 @@ export function App() {
 		if (live) setBoardOpen(false);
 	}, []);
 
-	const onScoreSaved = useCallback(() => {
+	const onScoreSaved = useCallback(async () => {
 		void queryClient.invalidateQueries({ queryKey: ['arcade'] });
+		await requestSnapshot();
+		void queryClient.invalidateQueries({ queryKey: ['arcade'] });
+		void queryClient.invalidateQueries({ queryKey: ['badges'] });
 	}, [queryClient]);
+	// scores that could not be saved on an earlier visit go out now, or as soon as the connection is back
+	useEffect(() => {
+		const send = async () => {
+			if (await sendUnsaved()) void onScoreSaved();
+		};
+		void send();
+		window.addEventListener('online', send);
+		return () => window.removeEventListener('online', send);
+	}, [onScoreSaved]);
+
 	// a click or tap anywhere outside the About card closes it, including the drawer's empty space
 	// around the card on phones; the card, its close button and the About toggle handle themselves
 	useEffect(() => {
@@ -64,7 +79,6 @@ export function App() {
 					gameId={gameId}
 					onPick={pick}
 					onPhaseChange={onPhaseChange}
-					onRequestConnect={openSignIn}
 					onScoreSaved={onScoreSaved}
 				/>
 			</main>
@@ -80,7 +94,7 @@ export function App() {
 					<button className="ghost-btn" onClick={() => setBoardOpen((o) => !o)} aria-expanded={boardOpen} aria-controls="board">
 						About
 					</button>
-					<WalletButton onSignIn={openSignIn} />
+					<WalletButton onSignIn={openSignIn} playing={playing} />
 				</div>
 			</header>
 
@@ -105,10 +119,6 @@ export function App() {
 							<p className="about-lead">{ABOUT[gameId]}</p>
 							<HowToPlay gameId={gameId} />
 							<Leaderboard initialGame={gameId} />
-							{/* phones hide the page footer, so the link lives here for them */}
-							<a className="about-privacy" href="/privacy.html">
-								Privacy
-							</a>
 						</div>
 					</section>
 				</aside>
@@ -116,9 +126,13 @@ export function App() {
 
 			<footer className="site-foot chrome">
 				<p>
-					Built for CLAY Hackathon III on <a href="https://sui.io" target="_blank" rel="noreferrer">Sui</a> and{' '}
-					<a href="https://walrus.xyz" target="_blank" rel="noreferrer">Walrus</a>. Lofi the Yeti art ©{' '}
-					<a href="https://lofitheyeti.com" target="_blank" rel="noreferrer">Lofi</a>. <a href="/privacy.html">Privacy</a>
+					{/* phones only have room for the Privacy link */}
+					<span className="foot-credits">
+						Built for CLAY Hackathon III on <a href="https://sui.io" target="_blank" rel="noreferrer">Sui</a> and{' '}
+						<a href="https://walrus.xyz" target="_blank" rel="noreferrer">Walrus</a>. Lofi the Yeti art ©{' '}
+						<a href="https://lofitheyeti.com" target="_blank" rel="noreferrer">Lofi</a>.{' '}
+					</span>
+					<a href="/privacy.html">Privacy</a>
 				</p>
 			</footer>
 

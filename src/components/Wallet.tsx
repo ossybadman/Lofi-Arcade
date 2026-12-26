@@ -2,20 +2,48 @@ import { useDAppKit, useWalletConnection, useWallets } from '@mysten/dapp-kit-re
 import { isEnokiWallet, isGoogleWallet } from '@mysten/enoki';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { explorerAccount } from '../config';
+import { dropOldSignIn } from '../dapp-kit';
+import { useBadges } from '../lib/badges';
+import { bestBadge } from '../lib/best-badge';
+import { useName } from '../lib/names';
+import { BadgeArt, Badges } from './Badges';
+import { PlayerName } from './PlayerName';
 
-export function WalletButton({ onSignIn }: { onSignIn: () => void }) {
+export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; playing: boolean }) {
 	const connection = useWalletConnection();
 	const dAppKit = useDAppKit();
 	const [menu, setMenu] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
+	const badges = useBadges(connection.account?.address);
+	const best = bestBadge(badges.data ?? []);
+	const name = useName(connection.account?.address).data;
+	const justSignedIn = useRef(false);
+
+	// a player who signs in and has no name yet gets to pick one: the menu opens for them, once
+	useEffect(() => {
+		if (connection.status === 'connecting') justSignedIn.current = true;
+		if (!justSignedIn.current || playing || name === undefined) return;
+		justSignedIn.current = false;
+		if (!name) setMenu(true);
+	}, [connection.status, playing, name]);
+
+	// Space starts a run even with the menu open, so it must not be in the way when the run ends
+	useEffect(() => {
+		if (playing) setMenu(false);
+	}, [playing]);
 
 	useEffect(() => {
 		if (!menu) return;
 		const close = (e: MouseEvent) => {
 			if (ref.current && !ref.current.contains(e.target as Node)) setMenu(false);
 		};
+		const escape = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
 		document.addEventListener('mousedown', close);
-		return () => document.removeEventListener('mousedown', close);
+		document.addEventListener('keydown', escape);
+		return () => {
+			document.removeEventListener('mousedown', close);
+			document.removeEventListener('keydown', escape);
+		};
 	}, [menu]);
 
 	// only Google (zkLogin) sign in is supported: drop any browser wallet that reconnects on its own
@@ -23,6 +51,10 @@ export function WalletButton({ onSignIn }: { onSignIn: () => void }) {
 	useEffect(() => {
 		if (otherWallet) void dAppKit.disconnectWallet();
 	}, [otherWallet, dAppKit]);
+
+	useEffect(() => {
+		if (connection.wallet && isEnokiWallet(connection.wallet)) void dropOldSignIn(connection.wallet);
+	}, [connection.wallet]);
 
 	if (connection.status === 'connecting' || connection.status === 'reconnecting') {
 		return (
@@ -38,38 +70,41 @@ export function WalletButton({ onSignIn }: { onSignIn: () => void }) {
 			</button>
 		);
 	}
-	const viaGoogle = isGoogleWallet(connection.wallet);
 	return (
 		<div className="wallet-menu" ref={ref}>
-			<button className="avatar-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label="Your account">
-				<img src="art/lofi-head.png" alt="" />
+			<button
+				className={best ? `avatar-btn tier-${best.tier}` : 'avatar-btn'}
+				onClick={() => setMenu((m) => !m)}
+				aria-expanded={menu}
+				aria-label="Your account"
+			>
+				{best ? <BadgeArt {...best} /> : <Person />}
 			</button>
 			{menu && (
-				<div className="wallet-pop" role="menu">
-					<p className="muted small">
-						{viaGoogle ? 'Signed in with Google (zkLogin)' : `Connected with ${connection.wallet.name}`}
-					</p>
-					<a href={explorerAccount(connection.account.address)} target="_blank" rel="noreferrer">
-						View account on Suiscan
-					</a>
-					<button
-						className="link-btn"
-						onClick={() => {
-							setMenu(false);
-							void navigator.clipboard?.writeText(connection.account!.address).catch(() => undefined);
-						}}
-					>
-						Copy address
-					</button>
-					<button
-						className="link-btn danger"
-						onClick={() => {
-							setMenu(false);
-							void dAppKit.disconnectWallet();
-						}}
-					>
-						Sign out
-					</button>
+				<div className="wallet-pop" role="dialog" aria-label="Your account">
+					<PlayerName player={connection.account.address} />
+					<Badges player={connection.account.address} />
+					<div className="account-links">
+						<button
+							onClick={() => {
+								setMenu(false);
+								void navigator.clipboard?.writeText(connection.account!.address).catch(() => undefined);
+							}}
+						>
+							Copy address
+						</button>
+						<a href={explorerAccount(connection.account.address)} target="_blank" rel="noreferrer">
+							View on Suiscan
+						</a>
+						<button
+							onClick={() => {
+								setMenu(false);
+								void dAppKit.disconnectWallet();
+							}}
+						>
+							Sign out
+						</button>
+					</div>
 				</div>
 			)}
 		</div>
@@ -115,6 +150,16 @@ export function SignInDialog({ open, onClose }: { open: boolean; onClose: () => 
 				<GoogleMark /> Continue with Google
 			</button>
 		</dialog>
+	);
+}
+
+/** Head and shoulders, for a player with no badge yet. */
+function Person() {
+	return (
+		<svg viewBox="0 0 44 44" aria-hidden="true">
+			<circle cx="22" cy="17" r="7.5" />
+			<path d="M7 44c0-10 6.500-16 15-16s15 6 15 16z" />
+		</svg>
 	);
 }
 

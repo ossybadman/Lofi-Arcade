@@ -37,5 +37,5 @@ export function maxPlausibleScore(game: GameKey, elapsedMs: number): number {
 
 /** Shortest run the server accepts, in ms. */
 export const MIN_RUN_MS = 1500;
-/** Longest gap between starting and finishing a run, in ms. */
+/** The most time a run is given credit for when its score is checked, in ms. */
 export const MAX_RUN_MS = 60 * 60 * 1000;
