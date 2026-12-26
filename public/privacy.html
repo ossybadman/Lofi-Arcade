@@ -94,7 +94,7 @@
 	<body>
 		<canvas id="scene" aria-hidden="true"></canvas>
 		<canvas id="stars" aria-hidden="true"></canvas>
-		<a class="brand" href="/"><img src="/apple-touch-icon.png" alt="" /><span>Lofi <b>Snow</b> Arcade</span></a>
+		<a class="brand" href="/"><img src="/apple-touch-icon.png?v=2" alt="" /><span>Lofi <b>Snow</b> Arcade</span></a>
 
 		<main class="wrap">
 			<div class="title">
@@ -139,6 +139,13 @@
 		</footer>
 
 		<script>
+			// Opened over the game (src/components/Privacy.tsx), going back only closes this page: the game is still there.
+			if (parent !== window) {
+				const back = (e) => { e.preventDefault(); parent.history.back(); };
+				for (const link of document.querySelectorAll('a[href="/"]')) link.addEventListener('click', back);
+				addEventListener('keydown', (e) => { if (e.key === 'Escape') back(e); });
+			}
+
 			// The Iceberg Hop sky, stars, moon, snow texture and pines (src/games/hop.ts), with the snow shaped like the one in the logo.
 			(() => {
 				const rand = (a, b) => a + Math.random() * (b - a);

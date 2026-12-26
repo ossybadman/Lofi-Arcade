@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { GameStage, type Phase } from './components/GameStage';
 import { ABOUT, HowToPlay } from './components/HowToPlay';
 import { Leaderboard } from './components/Leaderboard';
+import { PrivacyLink } from './components/Privacy';
 import { SignInDialog, WalletButton } from './components/Wallet';
 import { GAME_IDS, type GameId } from './games/types';
 import { requestSnapshot } from './lib/api';
@@ -85,7 +86,7 @@ export function App() {
 
 			<header className="topbar chrome">
 				<a className="brand" href="#runner" onClick={() => pick('runner')}>
-					<img src="apple-touch-icon.png" alt="" width={40} height={40} />
+					<img src="/apple-touch-icon.png?v=2" alt="" width={40} height={40} />
 					<span>
 						Lofi <em>Snow</em> Arcade
 					</span>
@@ -126,13 +127,13 @@ export function App() {
 
 			<footer className="site-foot chrome">
 				<p>
-					{/* phones only have room for the Privacy link */}
-					<span className="foot-credits">
+					<span>
 						Built for CLAY Hackathon III on <a href="https://sui.io" target="_blank" rel="noreferrer">Sui</a> and{' '}
-						<a href="https://walrus.xyz" target="_blank" rel="noreferrer">Walrus</a>. Lofi the Yeti art ©{' '}
-						<a href="https://lofitheyeti.com" target="_blank" rel="noreferrer">Lofi</a>.{' '}
+						<a href="https://walrus.xyz" target="_blank" rel="noreferrer">Walrus</a>.
+					</span>{' '}
+					<span>
+						Lofi the Yeti art © <a href="https://lofitheyeti.com" target="_blank" rel="noreferrer">Lofi</a>. <PrivacyLink />
 					</span>
-					<a href="/privacy.html">Privacy</a>
 				</p>
 			</footer>
 

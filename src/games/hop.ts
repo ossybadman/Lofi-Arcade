@@ -763,7 +763,7 @@ export class IcebergHop implements Game {
 		drawTexts(c, this.texts);
 		c.restore();
 		if (showsScore(this.state)) {
-			label(c, String(this.score), this.vw / 2, 40, 38, COLORS.snow);
+			label(c, String(this.score), this.vw / 2, 40, 38, COLORS.score);
 			if (this.combo > 1) label(c, `combo ×${this.combo}`, this.vw / 2, 72, 14, COLORS.gold);
 		}
 	}

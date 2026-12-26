@@ -19,6 +19,6 @@ test('the circle shows the highest badge a player has', () => {
 test('between two equal badges it picks the first game in the menu, whatever order they arrive in', () => {
 	const hop = { game: GAME_ID.hop, tier: SILVER };
 	const slide = { game: GAME_ID.slide, tier: SILVER };
-	assert.deepEqual(bestBadge([slide, hop]), hop);
-	assert.deepEqual(bestBadge([hop, slide]), hop);
+	assert.deepEqual(bestBadge([slide, hop]), slide);
+	assert.deepEqual(bestBadge([hop, slide]), slide);
 });

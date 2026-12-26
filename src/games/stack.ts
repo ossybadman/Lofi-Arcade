@@ -720,7 +720,7 @@ export class SnowballStack implements Game {
 		this.fuji.drawClouds(c, vw, vh, fujiTop, cloudBase, t);
 
 		if (showsScore(this.state)) {
-			label(c, String(this.score), vw / 2, 40, 38, COLORS.snow);
+			label(c, String(this.score), vw / 2, 40, 38, COLORS.score);
 			if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);
 		}
 	}

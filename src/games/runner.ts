@@ -979,7 +979,7 @@ export class AvalancheRun implements Game {
 		// the same style as the other games: a big score at the top, with the avalanche gap bar under it
 		const cx = this.vw / 2;
 		const bw = 110;
-		if (showsScore(this.state)) label(c, String(this.score()), cx, 40, 38, COLORS.snow);
+		if (showsScore(this.state)) label(c, String(this.score()), cx, 40, 38, COLORS.score);
 		// the bar and the shield only show during a run, not on the menu
 		if (this.state !== 'play' && this.state !== 'ending') return;
 		const pct = clamp(this.gap / GAP_MAX, 0, 1);

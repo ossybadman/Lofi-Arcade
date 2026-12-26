@@ -1409,7 +1409,7 @@ export class SlipperySlope implements Game {
 		const low = this.low && this.state === 'play';
 		const pulse = this.flashT > 0 ? 1 + 0.25 * Math.abs(Math.sin(this.flashT * 10)) : 1;
 		const mult = pointsMult(this.level);
-		label(c, String(this.score), 26, 56, 38, COLORS.snow, 'left');
+		label(c, String(this.score), 26, 56, 38, COLORS.score, 'left');
 		if (this.streak >= 2) label(c, `${this.streak} in a row`, 26, 88, 12, COLORS.gold, 'left');
 		label(c, String(this.budget), W / 2, 56, Math.round(30 * pulse), low ? COLORS.ember : COLORS.snow);
 		label(c, this.budget === 1 ? 'move left' : 'moves left', W / 2, 80, 12, low ? COLORS.ember : COLORS.ice);

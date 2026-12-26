@@ -579,7 +579,7 @@ export class BlizzardGlide implements Game {
 		drawTexts(c, this.texts);
 		c.restore();
 		if (showsScore(this.state)) {
-			label(c, String(this.metres()), this.vw / 2, 40, 38, COLORS.snow);
+			label(c, String(this.metres()), this.vw / 2, 40, 38, COLORS.score);
 			label(c, `${this.metres()} m`, this.vw / 2, 70, 13, COLORS.ice);
 		}
 	}

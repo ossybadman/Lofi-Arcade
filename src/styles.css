@@ -12,6 +12,7 @@
 	--ember: #ff8a5b;
 	--ember-deep: #c4552c;
 	--gold: #ffcf5c;
+	--score: #8ad4ff;
 	--danger: #ff7b7b;
 	--display: 'Gluten', 'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif;
 	--body: 'Nunito', ui-rounded, 'Segoe UI', system-ui, sans-serif;
@@ -233,7 +234,7 @@ kbd {
 .menu-controls { font-size: 13px; color: var(--muted) !important; }
 .menu-best { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--gold); min-height: 1.3em; }
 .pause-actions { display: flex; gap: 18px; justify-content: center; }
-.score-big { font-family: var(--display); font-weight: 800; font-size: 64px; line-height: 1; color: var(--snow); }
+.score-big { font-family: var(--display); font-weight: 800; font-size: 64px; line-height: 1; color: var(--score); }
 .stat-line { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--gold); }
 /* Game over: same quiet layout as the menu */
 .end-card { width: min(720px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
@@ -385,6 +386,24 @@ kbd {
 }
 .site-foot p { margin: 0; }
 .site-foot a { pointer-events: auto; }
+/* a narrow window gives each sentence its own line, clear of the gear, in white with a shadow to read on snow and sea alike */
+@media (max-width: 567px) {
+	.site-foot {
+		bottom: max(14px, env(safe-area-inset-bottom, 0px)); padding: 0 52px; color: var(--snow);
+		font-size: clamp(11.5px, 3.2vw, 12px); line-height: 17px; text-shadow: 0 0 3px rgba(8, 18, 36, 0.95), 0 1px 6px rgba(8, 18, 36, 0.8);
+	}
+	.site-foot span { display: block; }
+	/* more room for a thumb below the words, without moving them */
+	.site-foot a { padding: 0 5px 12px; margin: 0 -5px; color: inherit; }
+}
+/* the smallest phones: it lines up with the logo, which leaves room for two lines beside the gear */
+@media (max-width: 359px) {
+	.site-foot { padding-left: 16px; text-align: left; }
+}
+
+/* Privacy fills the window, over the game; its own night sky shows while it loads */
+.privacy { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: linear-gradient(#071330, #22508e); }
+.privacy iframe { display: block; width: 100%; height: 100%; border: 0; }
 
 @media (prefers-reduced-motion: reduce) {
 	.btn:active { transform: none; }
@@ -397,10 +416,6 @@ kbd {
 	.wallet-btn, .ghost-btn { padding: 8px 12px; font-size: 14px; }
 	.brand span { display: none; }
 	.overlay { padding-top: 48px; padding-bottom: 48px; }
-	/* the footer is just the Privacy link: room around it for a thumb, and white with a shadow to read on snow and sea alike */
-	.foot-credits { display: none; }
-	.site-foot { bottom: max(4px, env(safe-area-inset-bottom, 0px)); }
-	.site-foot a { display: inline-block; padding: 8px 14px; color: var(--snow); text-shadow: 0 0 3px rgba(8, 18, 36, 0.95), 0 1px 6px rgba(8, 18, 36, 0.8); }
 	.avatar-btn { width: 38px; height: 38px; }
 	.topbar { flex-wrap: nowrap; }
 	.drawer { left: 12px; right: 12px; width: auto; bottom: 12px; }

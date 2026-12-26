@@ -9,6 +9,8 @@ export const COLORS = {
 	ice: '#cfe6ff',
 	lofi: '#62b6ff',
 	ember: '#ff8a5b',
+	/** the running score, on every game and the end screen (--score in styles.css); gold is for the best */
+	score: '#8ad4ff',
 	gold: '#ffcf5c',
 	fur: '#ffffff',
 	furShade: '#cfdbee',
