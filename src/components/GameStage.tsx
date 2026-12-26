@@ -1,4 +1,4 @@
-import { useCurrentAccount, useCurrentWallet } from '@mysten/dapp-kit-react';
+import { useCurrentAccount, useCurrentWallet, useWalletConnection } from '@mysten/dapp-kit-react';
 import { isEnokiWallet } from '@mysten/enoki';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -13,6 +13,7 @@ import { SnowballStack } from '../games/stack';
 import { GAME_IDS, GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
 import { startRun, type EarnedBadge } from '../lib/api';
 import { TIER_NAMES, badgeArt, badgesKey } from '../lib/badges';
+import { bestLine } from '../lib/best';
 import { fetchArcade, fetchSnapshot } from '../lib/leaderboard';
 import { quietly, saveRun } from '../lib/saves';
 
@@ -109,6 +110,14 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 		staleTime: Infinity,
 	});
 	const savedBest = (account && snapshot.data?.games[gameId]?.bests[account.address]?.score) || 0;
+	const signingBackIn = useWalletConnection().status === 'reconnecting';
+	// the page finds out that someone is still signed in just after it opens
+	const [opened, setOpened] = useState(false);
+	useEffect(() => {
+		const t = setTimeout(() => setOpened(true));
+		return () => clearTimeout(t);
+	}, []);
+	const bestLoading = !opened || signingBackIn || arcade.isLoading || snapshot.isLoading;
 
 	const [phase, setPhase] = useState<Phase>('menu');
 	const [result, setResult] = useState<RunResult | null>(null);
@@ -524,7 +533,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 							</div>
 							<p className="menu-goal">{intro.text}</p>
 							<p className="menu-controls">{TOUCH ? intro.touch : intro.controls}</p>
-							<div className="menu-best">{best > 0 ? `Best ${best}` : ' '}</div>
+							<div className="menu-best">{bestLine(best, bestLoading)}</div>
 							<button className="btn" onClick={begin}>
 								Play
 							</button>
