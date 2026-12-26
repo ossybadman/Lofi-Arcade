@@ -443,8 +443,8 @@ const SCENES: Scene[] = [
 		live: winterClouds,
 		board(scale: number, grid: Cell[][]) {
 			const cv = document.createElement('canvas');
-			cv.width = Math.ceil(BW * scale);
-			cv.height = Math.ceil(BH * scale);
+			cv.width = Math.ceil((BW + 3) * scale);
+			cv.height = Math.ceil((BH + 7) * scale);
 			const c = cv.getContext('2d')!;
 			c.scale(scale, scale);
 			c.translate(-BX, -BY);
@@ -514,8 +514,8 @@ const SCENES: Scene[] = [
 		},
 		board(scale: number, grid: Cell[][]) {
 			const cv = document.createElement('canvas');
-			cv.width = Math.ceil(BW * scale);
-			cv.height = Math.ceil(BH * scale);
+			cv.width = Math.ceil((BW + 4) * scale);
+			cv.height = Math.ceil((BH + 8) * scale);
 			const c = cv.getContext('2d')!;
 			c.scale(scale, scale);
 			c.translate(-BX, -BY);
@@ -1342,7 +1342,8 @@ export class SlipperySlope implements Game {
 			this.boardTheme = theme;
 			this.boardScale = scale;
 		}
-		c.drawImage(this.board, BX, BY, BW, BH);
+		// some themes make the picture a little larger than the board, for its shadow
+		c.drawImage(this.board, BX, BY, this.board.width / scale, this.board.height / scale);
 		for (let y = 0; y < GR; y++) {
 			for (let x = 0; x < GC; x++) {
 				if (this.p.grid[y][x] === 'exit') {
