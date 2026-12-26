@@ -44,8 +44,10 @@ export interface Game {
 	state: GameState;
 	reset(): void;
 	start(): void;
-	/** Set the logical view size (always at least W by H). */
-	resize(w: number, h: number): void;
+	/** Set the logical view size (always at least W by H), and how far up its bottom edge the footer's words reach. */
+	resize(w: number, h: number, foot?: number): void;
+	/** True while the footer lies on bright snow, where its words must be dark. */
+	readonly snowy: boolean;
 	update(dt: number): void;
 	draw(c: CanvasRenderingContext2D, t: number, dt: number): void;
 	pointerDown(x: number, y: number): void;

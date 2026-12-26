@@ -62,7 +62,10 @@ type Box = { x: number; y: number; w: number; h: number };
 
 /** One look for the puzzle: the background behind it, the board (frame, tiles, rocks) and the buttons. */
 interface Scene {
-	bg(c: CanvasRenderingContext2D, vw: number, vh: number): void;
+	/** True when the bottom of the scene is bright snow. */
+	snowy: boolean;
+	/** foot is how far up the footer's words reach. */
+	bg(c: CanvasRenderingContext2D, vw: number, vh: number, foot: number): void;
 	board(scale: number, grid: Cell[][]): HTMLCanvasElement;
 	button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean): void;
 	/** The hearts in the HUD: fill and outline while a heart is left, and once it is spent. */
@@ -439,6 +442,7 @@ function auroraLights(c: CanvasRenderingContext2D, vw: number, vh: number, t: nu
 const SCENES: Scene[] = [
 	// winter day: blue sky with clouds, snowy hills and pines, soft white snow tiles
 	{
+		snowy: true,
 		bg: winterHills,
 		live: winterClouds,
 		board(scale: number, grid: Cell[][]) {
@@ -481,7 +485,8 @@ const SCENES: Scene[] = [
 	},
 	// cozy dusk: purple to pink sky, low sun and pines, soft rounded snow tiles
 	{
-		bg(c: CanvasRenderingContext2D, vw: number, vh: number) {
+		snowy: true,
+		bg(c: CanvasRenderingContext2D, vw: number, vh: number, foot: number) {
 			const g = c.createLinearGradient(0, 0, 0, vh);
 			g.addColorStop(0, '#2b1d4a');
 			g.addColorStop(0.6, '#7a4a78');
@@ -498,19 +503,21 @@ const SCENES: Scene[] = [
 			c.beginPath();
 			c.arc(sx, sy, 55, 0, Math.PI * 2);
 			c.fill();
-			// pine silhouettes along the bottom
+			// pine silhouettes behind a strip of snow, which lies under the whole footer
+			const snow = vh - Math.max(26, foot + 6);
+			const root = snow + 26;
 			c.fillStyle = '#3a2547';
 			for (let i = 0; i < 30; i++) {
 				const x = i * 44 - 10 + (i % 3) * 7;
 				const h = 34 + ((i * 37) % 30);
 				c.beginPath();
-				c.moveTo(x, vh);
-				c.lineTo(x + 18, vh - h);
-				c.lineTo(x + 36, vh);
+				c.moveTo(x, root);
+				c.lineTo(x + 18, root - h);
+				c.lineTo(x + 36, root);
 				c.fill();
 			}
 			c.fillStyle = '#f3e9f0';
-			c.fillRect(0, vh - 26, vw, 26);
+			c.fillRect(0, snow, vw, vh - snow);
 		},
 		board(scale: number, grid: Cell[][]) {
 			const cv = document.createElement('canvas');
@@ -545,6 +552,7 @@ const SCENES: Scene[] = [
 	},
 	// glacier glass: deep blue glass with light streaks, bevelled glass tiles
 	{
+		snowy: false,
 		bg(c: CanvasRenderingContext2D, vw: number, vh: number) {
 			const g = c.createLinearGradient(0, 0, 0, vh);
 			g.addColorStop(0, '#0b1a36');
@@ -610,6 +618,7 @@ const SCENES: Scene[] = [
 	},
 	// moonlit pond: night sky, moon and a snowfield, the board a frozen pond in a snowbank
 	{
+		snowy: true,
 		bg: moonlitSky,
 		live: moonlitStars,
 		board(scale: number, grid: Cell[][]) {
@@ -665,6 +674,7 @@ const SCENES: Scene[] = [
 	},
 	// aurora night: dark teal sky with moving northern lights and blinking stars, frosted mint tiles on slate
 	{
+		snowy: false,
 		live: auroraLights,
 		bg(c: CanvasRenderingContext2D, vw: number, vh: number) {
 			const g = c.createLinearGradient(0, 0, 0, vh);
@@ -836,6 +846,7 @@ export class SlipperySlope implements Game {
 
 	private vw = W;
 	private vh = H;
+	private foot = 0;
 
 	private t = 0;
 	private score = 0;
@@ -889,9 +900,18 @@ export class SlipperySlope implements Game {
 		this.reset();
 	}
 
-	resize(w: number, h: number) {
+	resize(w: number, h: number, foot = 0) {
 		this.vw = w;
 		this.vh = h;
+		this.foot = foot;
+	}
+
+	private get theme() {
+		return Math.min(SCENES.length - 1, Math.floor(this.level / 10));
+	}
+
+	get snowy() {
+		return SCENES[this.theme].snowy;
 	}
 
 	/**
@@ -1314,17 +1334,17 @@ export class SlipperySlope implements Game {
 	}
 
 	draw(c: CanvasRenderingContext2D, t: number) {
-		const theme = Math.min(SCENES.length - 1, Math.floor(this.level / 10));
+		const { theme } = this;
 		const scene = SCENES[theme];
 		const scale = Math.abs(c.getTransform().a) || 1;
-		const key = `${theme} ${this.vw} ${this.vh} ${scale}`;
+		const key = `${theme} ${this.vw} ${this.vh} ${this.foot} ${scale}`;
 		if (!this.bg || this.bgKey !== key) {
 			const cv = document.createElement('canvas');
 			cv.width = Math.ceil(this.vw * scale);
 			cv.height = Math.ceil(this.vh * scale);
 			const bc = cv.getContext('2d')!;
 			bc.scale(scale, scale);
-			scene.bg(bc, this.vw, this.vh);
+			scene.bg(bc, this.vw, this.vh, this.foot);
 			this.bg = cv;
 			this.bgKey = key;
 		}
@@ -1417,9 +1437,13 @@ export class SlipperySlope implements Game {
 		label(c, `Puzzle ${this.level + 1}${mult > 1 ? `  x${mult}` : ''}`, W - 20, 52, 13, COLORS.ice, 'right');
 		for (let i = 0; i < HEARTS; i++) this.heart(c, scene.heart, W - 30 - (HEARTS - 1 - i) * 24, 76, 9, i < this.hearts);
 
-		scene.button(c, this.restartBox, 'Restart', this.canRestart);
-		scene.button(c, this.undoBox, `Undo  -${UNDO_COST}`, this.canUndo);
-		scene.button(c, this.hintBox, `Hint  -${HINT_COST}`, this.canHint);
+		// outside a run the footer is on show; in a short window it lies over the buttons, so they stay out of it
+		const running = this.state === 'play' || this.state === 'ending';
+		if (running || oy + this.restartBox.y + this.restartBox.h <= this.vh - this.foot) {
+			scene.button(c, this.restartBox, 'Restart', this.canRestart);
+			scene.button(c, this.undoBox, `Undo  -${UNDO_COST}`, this.canUndo);
+			scene.button(c, this.hintBox, `Hint  -${HINT_COST}`, this.canHint);
+		}
 		c.restore();
 	}
 }

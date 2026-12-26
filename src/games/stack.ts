@@ -94,6 +94,7 @@ export class SnowballStack implements Game {
 	private t = 0;
 	private vw = W;
 	private vh = H;
+	private foot = 0;
 	private fuji = new Fuji();
 	private aurora = new Aurora();
 	/** Where the top of the tower will be once it is level with Fuji's summit. */
@@ -106,9 +107,15 @@ export class SnowballStack implements Game {
 		this.reset();
 	}
 
-	resize(w: number, h: number) {
+	resize(w: number, h: number, foot = 0) {
 		this.vw = w;
 		this.vh = h;
+		this.foot = foot;
+	}
+
+	/** The ground is under the footer until the camera climbs: it reaches at least the middle of its words. */
+	get snowy() {
+		return H - G + this.cam >= this.foot * 0.75;
 	}
 
 	/** Shift from world space to screen space: centre the tower and keep the ground near the bottom. */

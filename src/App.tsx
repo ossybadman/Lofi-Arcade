@@ -19,6 +19,7 @@ export function App() {
 	const [boardOpen, setBoardOpen] = useState(false);
 	const [playing, setPlaying] = useState(false);
 	const [phase, setPhase] = useState<Phase>('menu');
+	const [snowy, setSnowy] = useState(true);
 	const queryClient = useQueryClient();
 
 	useEffect(() => {
@@ -33,10 +34,11 @@ export function App() {
 	}, []);
 
 	// while a run is live the page is just the game: hide the floating chrome
-	const onPhaseChange = useCallback((p: Phase) => {
+	const onPhaseChange = useCallback((p: Phase, onSnow: boolean) => {
 		const live = p === 'playing';
 		setPlaying(live);
 		setPhase(p);
+		setSnowy(onSnow);
 		if (live) setBoardOpen(false);
 	}, []);
 
@@ -125,16 +127,12 @@ export function App() {
 				</aside>
 			)}
 
-			<footer className="site-foot chrome">
-				<p>
-					<span>
-						Built for CLAY Hackathon III on <a href="https://sui.io" target="_blank" rel="noreferrer">Sui</a> and{' '}
-						<a href="https://walrus.xyz" target="_blank" rel="noreferrer">Walrus</a>.
-					</span>{' '}
-					<span>
-						Lofi the Yeti art © <a href="https://lofitheyeti.com" target="_blank" rel="noreferrer">Lofi</a>. <PrivacyLink />
-					</span>
-				</p>
+			<footer className="site-foot chrome" data-snowy={snowy ? '' : undefined}>
+				<span>CLAY Hackathon III</span>
+				<a href="https://lofitheyeti.com" target="_blank" rel="noreferrer">
+					© Lofi
+				</a>
+				<PrivacyLink />
 			</footer>
 
 			<SignInDialog open={signInOpen} onClose={closeSignIn} />

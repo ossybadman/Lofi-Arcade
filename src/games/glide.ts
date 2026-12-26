@@ -46,6 +46,7 @@ function hash(n: number) {
 
 export class BlizzardGlide implements Game {
 	readonly id = 'glide' as const;
+	readonly snowy = false;
 	state: GameState = 'idle';
 
 	private vw = W;

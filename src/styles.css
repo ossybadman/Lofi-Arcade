@@ -380,25 +380,28 @@ kbd {
 .wallet-list button:hover { border-color: var(--lofi); }
 .wallet-list img { border-radius: 6px; }
 
+/* three names on one line, level with the settings button: light on night scenes, dark on snow */
 .site-foot {
-	position: absolute; z-index: 4; left: 0; right: 0; bottom: max(12px, env(safe-area-inset-bottom, 0px));
-	color: var(--muted); font-size: 13px; text-align: center; pointer-events: none;
+	position: absolute; z-index: 4; left: 64px; right: 64px; bottom: max(16px, env(safe-area-inset-bottom, 0px)); height: 32px;
+	display: flex; justify-content: center; align-items: center; gap: 30px;
+	color: var(--snow); font-size: 13px; font-weight: 600; line-height: 20px; white-space: nowrap; pointer-events: none;
+	text-shadow: 0 0 4px rgba(12, 18, 40, 0.6), 0 0 10px rgba(12, 18, 40, 0.45);
 }
-.site-foot p { margin: 0; }
-.site-foot a { pointer-events: auto; }
-/* a narrow window gives each sentence its own line, clear of the gear, in white with a shadow to read on snow and sea alike */
-@media (max-width: 567px) {
-	.site-foot {
-		bottom: max(14px, env(safe-area-inset-bottom, 0px)); padding: 0 52px; color: var(--snow);
-		font-size: clamp(11.5px, 3.2vw, 12px); line-height: 17px; text-shadow: 0 0 3px rgba(8, 18, 36, 0.95), 0 1px 6px rgba(8, 18, 36, 0.8);
-	}
-	.site-foot span { display: block; }
-	/* more room for a thumb below the words, without moving them */
-	.site-foot a { padding: 0 5px 12px; margin: 0 -5px; color: inherit; }
+.site-foot[data-snowy] { color: var(--night); font-weight: 700; text-shadow: none; }
+.site-foot a { pointer-events: auto; padding: 6px; margin: 0 -6px; color: inherit; text-decoration: none; }
+.site-foot a:hover { text-decoration: underline; }
+/* phones: the names sit close together, still in the middle */
+@media (max-width: 599px) {
+	.site-foot { gap: 18px; font-size: 12.5px; }
 }
-/* the smallest phones: it lines up with the logo, which leaves room for two lines beside the gear */
-@media (max-width: 359px) {
-	.site-foot { padding-left: 16px; text-align: left; }
+/* the smallest phones: a little to the left, clear of the settings button */
+@media (max-width: 349px) {
+	.site-foot { left: 16px; }
+}
+/* the shortest sideways phones: lower, clear of the Play button and still on the snow */
+@media (max-height: 350px) and (min-width: 540px) {
+	.site-foot { bottom: max(8px, env(safe-area-inset-bottom, 0px)); height: 20px; }
+	.site-foot a { padding: 0 6px; }
 }
 
 /* Privacy fills the window, over the game; its own night sky shows while it loads */
@@ -456,7 +459,6 @@ kbd {
 	.brand span { font-size: 19px; }
 	.wallet-btn, .ghost-btn { padding: 7px 14px; font-size: 14px; }
 	.avatar-btn { width: 36px; height: 36px; }
-	.site-foot { bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
 	.overlay { padding: 50px 24px calc(max(8px, env(safe-area-inset-bottom, 0px)) + 24px); }
 	.overlay h2 { font-size: 32px; }
 	.menu-card { gap: 4px; }

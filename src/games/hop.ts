@@ -57,6 +57,7 @@ const stars = makeStars(80);
 
 export class IcebergHop implements Game {
 	readonly id = 'hop' as const;
+	readonly snowy = false;
 	state: GameState = 'idle';
 
 	private vw = W;

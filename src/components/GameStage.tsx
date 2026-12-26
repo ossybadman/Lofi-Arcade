@@ -83,7 +83,8 @@ interface Run {
 interface Props {
 	gameId: GameId;
 	onPick: (g: GameId) => void;
-	onPhaseChange: (p: Phase) => void;
+	/** Also tells whether the footer lies on bright snow in the game shown. */
+	onPhaseChange: (p: Phase, snowy: boolean) => void;
 	onScoreSaved: () => void;
 }
 
@@ -192,7 +193,10 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 			canvas.height = Math.round(ch * dpr);
 			ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
 			viewRef.current = { w: cw / scale, h: ch / scale };
-			for (const g of Object.values(gamesRef.current!)) g.resize(cw / scale, ch / scale);
+			// the footer's words fill the middle 20 pixels of its row; read from its style, as it is not on show during a run
+			const row = getComputedStyle(document.querySelector('.site-foot')!);
+			const foot = parseFloat(row.bottom) + parseFloat(row.height) / 2 + 10;
+			for (const g of Object.values(gamesRef.current!)) g.resize(cw / scale, ch / scale, foot / scale);
 		};
 		fit();
 		const ro = new ResizeObserver(fit);
@@ -213,8 +217,6 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 			canvas.removeEventListener('contextmenu', block);
 		};
 	}, []);
-
-	useEffect(() => onPhaseChange(phase), [phase, onPhaseChange]);
 
 	// music: one song for every game, muffled while paused or on the results screen
 	useEffect(() => sfxRef.current.duck(phase === 'paused' || phase === 'over'), [phase]);
@@ -243,6 +245,8 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 		setResult(null);
 		setDeviceBest(readBest(gameId));
 	}, [gameId]);
+
+	useEffect(() => onPhaseChange(phase, gamesRef.current![gameId].snowy), [phase, gameId, onPhaseChange]);
 
 	const begin = useCallback(() => {
 		sfxRef.current.unlock();

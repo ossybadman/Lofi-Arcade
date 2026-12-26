@@ -90,6 +90,7 @@ const bumps = Array.from({ length: 18 }, () => ({ x: rand(0, W), y: rand(0, H + 
 
 export class AvalancheRun implements Game {
 	readonly id = 'runner' as const;
+	readonly snowy = true;
 	state: GameState = 'idle';
 
 	/** Player x in world space. The slope is endless sideways and the camera follows Lofi. */
@@ -97,6 +98,7 @@ export class AvalancheRun implements Game {
 	private camX = 0;
 	private vw = W;
 	private vh = H;
+	private foot = 0;
 	private spawnCarry = 0;
 	private vx = 0;
 	private target: number | null = null;
@@ -144,9 +146,10 @@ export class AvalancheRun implements Game {
 		return Math.floor(this.dist / 20) + this.jumps * POINTS_JUMP;
 	}
 
-	resize(w: number, h: number) {
+	resize(w: number, h: number, foot = 0) {
 		this.vw = w;
 		this.vh = h;
+		this.foot = foot;
 	}
 
 	/** Screen x of a world x. */
@@ -743,7 +746,9 @@ export class AvalancheRun implements Game {
 			}
 		}
 
-		const sorted = this.objs.slice().sort((a, b) => a.y - b.y);
+		// in the menu and on the end screen, nothing stands behind the footer's words
+		const end = this.state === 'idle' || this.state === 'over' ? vh - this.foot - 18 : Infinity;
+		const sorted = this.objs.filter((o) => o.y < end).sort((a, b) => a.y - b.y);
 		// the jump pad and speed boost lie on the snow, so they always go under Lofi; everything else
 		// draws behind him while it is higher up the slope and in front once it is lower down
 		const underfoot = (o: Obj) => o.type === 'ramp' || o.type === 'ice';
