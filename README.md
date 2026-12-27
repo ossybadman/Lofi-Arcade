@@ -2,7 +2,7 @@
 
 Five browser mini-games starring **Lofi the Yeti**, built for **CLAY Hackathon III** on Sui.
 
-- **Avalanche Run**: Lofi skis downhill ahead of an avalanche. Dodge trees, rocks and rolling snowballs, hit ramps for big air, and pick up the shield, a small Sui drop he holds in one hand. It takes one hit for him and breaks.
+- **Avalanche Run**: Lofi skis downhill ahead of an avalanche. Dodge trees, rocks and rolling snowballs, hit pillows for big air, and pick up the shield, a small Sui drop he holds in one hand. It takes one hit for him and breaks.
 - **Snowball Stack**: drop snowballs to build the tallest tower you can. Land off-centre and the tower leans, then topples. Perfect drops build streaks, golden snowballs give bonus points, and the climb goes up Mount Fuji and out above the clouds.
 - **Iceberg Hop**: hold to charge, release to jump between drifting ice floes. Landings in the middle build a combo, and a bottle off the ice is worth 5. Get off cracked ice before it sinks. The water clears behind Lofi, and the night turns into morning.
 - **Slippery Slope**: an ice-slide puzzle. Lofi slides until something stops him. Collect every coin to open the door, then slide to it. The day goes by from sunrise to the northern lights: ten places, ten puzzles in each. Each puzzle adds its par plus a few spare moves to a shared budget, and the run ends when the moves run out. Points rise every 10 puzzles, par streaks earn a bonus, Undo takes back a slide for 1 move, and a hint costs 2 moves.
