@@ -541,52 +541,160 @@ export function drawSnowball(c: CanvasRenderingContext2D, x: number, y: number, 
 
 // ---------- jump pad ----------
 
-/** The jump pad: a round yellow pad that lies on the snow, with its middle at (x, y). */
+/** Draw on to the last point, softly past the ones before it. */
+function flow(c: CanvasRenderingContext2D, points: readonly XY[]) {
+	for (let i = 0; i < points.length - 1; i++) {
+		const [[x, y], [p, q]] = [points[i], points[i + 1]];
+		if (i === points.length - 2) c.quadraticCurveTo(x, y, p, q);
+		else c.quadraticCurveTo(x, y, (x + p) / 2, (y + q) / 2);
+	}
+}
+
+/** The pillow: its left corner, and the way from there to the far one, the right one, the near one and back. */
+const CORNER: XY = [-36.4, 0.4];
+const SIDES: readonly (readonly XY[])[] = [
+	[[-29.6, -2.6], [-22.6, -15.6], [-8.4, -20], [-0.6, -20.4], [4.6, -23.8]],
+	[[8.6, -19.8], [18.6, -19.4], [28.4, -11.6], [30, -7.4], [36.6, -6.2]],
+	[[30.6, -2.6], [23.4, 6.4], [7.4, 11.8], [0.4, 11.6], [-4.4, 16]],
+	[[-8, 11.6], [-20.4, 11.6], [-29.4, 5.4], [-30.6, 2.8], CORNER],
+];
+/** Where its upper and lower half are sewn together, from the left corner past the near one to the right one. */
+const SEAM: readonly (readonly XY[])[] = [
+	[[-26, 1.6], [-12.4, 6], [-4.4, 16]],
+	[[1.6, 5.4], [18.6, -1.4], [36.6, -6.2]],
+];
+/** The folds that run in from its corners. */
+const FOLDS: readonly (readonly [from: XY, past: XY, to: XY])[] = [
+	[[-31, -0.4], [-27.4, -2], [-23.4, -1.6]],
+	[[-29.4, 1], [-26, 0.8], [-22.8, 2]],
+	[[31.6, -6], [28, -7.8], [24.4, -7.2]],
+	[[29.8, -4.4], [27, -5], [24, -3.8]],
+	[[-5.2, 11.6], [-5, 8.4], [-7, 5.8]],
+	[[-2.8, 10.8], [-1, 8.2], [-1, 6]],
+];
+
+/** The jump pad: a pillow with a target on it that lies on the snow, with its middle at (x, y). */
 export function drawJumpPad(c: CanvasRenderingContext2D, x: number, y: number) {
+	const path = () => {
+		c.beginPath();
+		c.moveTo(...CORNER);
+		for (const side of SIDES) flow(c, side);
+		c.closePath();
+	};
+	const seam = () => {
+		c.beginPath();
+		c.moveTo(...CORNER);
+		for (const way of SEAM) flow(c, way);
+	};
 	c.save();
 	c.translate(x, y);
-	shade(c, 4, 6, 34, 7.4);
-	for (const [dy, color] of [[2.3, '#dc9a1e'], [-2.3, '#ffcf3a']] as const) {
+	shade(c, 6, 6.4, 33, 10);
+	path();
+	fill(c, '#e8483f');
+	inside(c, path, () => {
+		// its lower half, the side away from the light, and the light on it
+		seam();
+		c.lineTo(40, 30);
+		c.lineTo(-40, 30);
+		c.closePath();
+		fill(c, '#b52c34');
 		c.beginPath();
-		c.ellipse(0, dy, 32, 12, 0, 0, Math.PI * 2);
-		fill(c, color);
-		outline(c, 1.9);
+		c.moveTo(13, -30);
+		c.bezierCurveTo(27, -16, 21, -4, 5.6, 9);
+		c.bezierCurveTo(17, 1.6, 27, -4, 36.6, -6.2);
+		c.lineTo(40, -30);
+		c.closePath();
+		fill(c, '#cf3639');
+		soft(c, [[-28, -3.4], [-20.6, -13], [-8, -18.8], [1.6, -18.6], [-8.4, -14.6], [-17.4, -7.6], [-22.6, -1.6]]);
+		fill(c, '#fb7466');
+		for (const [k, color] of [[1, SNOW], [0.76, '#e8483f'], [0.5, SNOW], [0.22, '#e8483f']] as const) {
+			c.beginPath();
+			c.ellipse(0.4, -6.8, 15.6 * k, 6.9 * k, -0.06, 0, Math.PI * 2);
+			fill(c, color);
+		}
+	});
+	seam();
+	outline(c, 1.5);
+	path();
+	outline(c, 1.9);
+	c.strokeStyle = '#8f1f2a';
+	c.lineWidth = 1.2;
+	for (const [from, past, to] of FOLDS) {
+		c.beginPath();
+		c.moveTo(...from);
+		c.quadraticCurveTo(...past, ...to);
+		c.stroke();
 	}
+	// snow has fallen on its far side, and lies against it at the front
+	const snow = () => soft(c, [[6.6, -20.6], [12, -23.4], [21.6, -22], [28.6, -16], [33, -8.6], [29.8, -7.4], [26.6, -11.8], [22.4, -10], [18.6, -15.4], [13.4, -13.6], [11, -18.2]]);
+	snow();
+	fill(c, SNOW);
+	inside(c, snow, () => {
+		soft(c, [[8, -18], [14, -17.8], [20, -14.6], [26, -13.6], [32.6, -8.6], [30, -4], [20, -7], [10, -11]]);
+		fill(c, SNOW_SHADE);
+	});
+	snow();
+	outline(c, 1.4);
+	drifted(c, -32, -12, 10.2);
+	drifted(c, 8, 28, 9.8);
 	c.restore();
 }
 
 // ---------- speed ice ----------
 
-/** The edge of the ice, where the snow has been swept off it. */
-const RINK: readonly XY[] = [[-30.6, -2.6], [-27, -12.4], [-13, -11.6], [-1, -14.6], [13, -11.8], [26, -13], [31.4, -3], [28.4, 9.4], [15, 11.6], [2, 14.2], [-12, 11.4], [-26.6, 11.8]];
+/** The edge of the puddle. */
+const PUDDLE: readonly XY[] = [[-33.6, -1.7], [-29.4, -10.9], [-18.5, -8.4], [-12.6, -16], [0.8, -10.9], [8.4, -16.8], [21, -13.4], [21.8, -6.7], [33.6, -5.9], [33.6, 4.2], [22.7, 6.7], [16.8, 14.3], [4.2, 10.1], [-5, 15.1], [-17.6, 12.6], [-20.2, 5.9], [-31.1, 6.7]];
+/** Two drops that froze beside it: their middle, and how wide and high they are. */
+const DROPS = [[33, 11.6, 3.8, 2.2], [-33.4, -12.4, 2.9, 1.7]] as const;
 
-/** A sheet of bare blue ice, with its middle at (x, y). */
+/** Speed ice: a frozen puddle, with its middle at (x, y). */
 export function drawSpeedIce(c: CanvasRenderingContext2D, x: number, y: number) {
-	const path = () => soft(c, RINK);
+	const path = () => soft(c, PUDDLE);
+	/** The same line, moved down and made larger or smaller. */
+	const like = (down: number, wide: number, high: number) => {
+		c.save();
+		c.translate(0, down);
+		c.scale(wide, high);
+		path();
+		c.restore();
+	};
+	const ice = () => like(2.8, 1, 1);
 	c.save();
 	c.translate(x, y);
 	// the snow round it stands a little higher
-	c.save();
-	c.scale(1.07, 1.12);
-	path();
-	fill(c, '#ffffff');
-	c.restore();
-	path();
-	fill(c, '#79c3f7');
-	inside(c, path, () => {
-		// the snow throws its shade on the ice at the top
-		c.save();
-		c.translate(0, 2.6);
-		path();
-		c.restore();
-		fill(c, '#a5d9fb');
-		c.fillStyle = 'rgba(255,255,255,.6)';
-		for (const [sx, w] of [[-24, 4], [-17.6, 1.8], [19, 3]]) {
-			poly(c, [[sx, 15], [sx + 8, -15], [sx + 8 + w, -15], [sx + w, 15]]);
-			c.fill();
+	like(2.6, 1.07, 1.12);
+	fill(c, 'rgba(110,150,200,.34)');
+	like(-0.2, 1.09, 1.16);
+	fill(c, SNOW);
+	for (const [dx, dy, rx, ry] of DROPS) {
+		for (const [more, color] of [[1.9, SNOW], [0, '#8fd0fb']] as const) {
+			c.beginPath();
+			c.ellipse(dx, dy, rx + more, ry + more * 0.8, 0, 0, Math.PI * 2);
+			fill(c, color);
 		}
-	});
+		outline(c, 1.3);
+		c.fillStyle = SNOW;
+		ell(c, dx - rx * 0.3, dy - ry * 0.25, rx * 0.36, ry * 0.3);
+	}
+	// the ice lies lower than the snow, so one sees the side of the hole at the top
 	path();
-	outline(c, 1.7);
+	fill(c, '#2366b4');
+	inside(c, path, () =>
+		inside(c, ice, () => {
+			// frost along its edge, and clearer toward the middle
+			ice();
+			fill(c, '#e4f4ff');
+			like(2.7, 0.9, 0.87);
+			fill(c, '#8fd0fb');
+			like(2.8, 0.7, 0.62);
+			fill(c, '#5db3f3');
+			for (const [sx, w] of [[-26, 6], [-16.6, 2.2]]) {
+				poly(c, [[sx, 18], [sx + 13, -18], [sx + 13 + w, -18], [sx + w, 18]]);
+				fill(c, 'rgba(255,255,255,.72)');
+			}
+		}),
+	);
+	path();
+	outline(c, 1.8);
 	c.restore();
 }

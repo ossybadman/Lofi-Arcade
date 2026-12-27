@@ -22,6 +22,21 @@ const reach = (paper: Paper) => {
 	const all = [...paper.pens.flatMap(({ loops }) => loops.flat()), ...paper.ovals.flatMap(([x, y, r]) => [[x - r, y], [x + r, y]])];
 	return [Math.min(...all.map(([x]) => x)), Math.min(...all.map(([, y]) => y)), Math.max(...all.map(([x]) => x)), Math.max(...all.map(([, y]) => y))];
 };
+/** How wide something with these lines is. */
+const wide = (loops: readonly (readonly (readonly number[])[])[]) => Math.max(...loops.flat().map(([x]) => x)) - Math.min(...loops.flat().map(([x]) => x));
+/** Whether a place lies inside a closed line. */
+const within = (edge: readonly (readonly number[])[], x: number, y: number) =>
+	edge.reduce((odd, [ax, ay], i) => {
+		const [bx, by] = edge[(i + 1) % edge.length];
+		return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !odd : odd;
+	}, false);
+/** The line drawn with a pen that goes round the most room: the edge of a thing. */
+const edgeOf = ({ pens }: Paper) => {
+	const room = (loops: (typeof pens)[number]['loops']) => wide(loops) * wide(loops.map((loop) => loop.map(([x, y]) => [y, x])));
+	const [first, ...others] = pens.reduce((most, pen) => (room(pen.loops) > room(most.loops) ? pen : most)).loops[0];
+	// it ends where it began, and that place counts once
+	return [first, ...others.filter(([x, y]) => Math.hypot(x - first[0], y - first[1]) > 0.01)];
+};
 function ride() {
 	const game = new AvalancheRun({ sfx, onOver() {} } as never) as unknown as Open;
 	game.resize(1130, 635, 37);
@@ -122,12 +137,39 @@ test('the jump pad and the speed ice lie still, before he goes over them and aft
 	}
 });
 
-test('the jump pad and the speed ice are plain: no arrows or anything else is painted on them', () => {
-	const pad = drawn((c) => drawJumpPad(c, 0, 0));
-	assert.deepEqual([pad.ovals.length, pad.shapes.length, pad.pens.length], [3, 0, 0], 'its shade, its side and its top');
-	const ice = drawn((c) => drawSpeedIce(c, 0, 0));
-	assert.equal(ice.shapes.filter(({ color }) => color === '#ffffff').length, 1, 'only the snow round it is white');
-	assert.equal(ice.pens.length, 1, 'and the only line is its edge');
+test('the jump pad is a pillow: four corners, a target in its middle, and snow on its far side', () => {
+	const pillow = drawn((c) => drawJumpPad(c, 0, 0));
+	const edge = edgeOf(pillow);
+	// a corner is where its line turns sharply
+	const turns = edge.map(([x, y], i) => {
+		const [[px, py], [nx, ny]] = [edge.at(i - 1)!, edge[(i + 1) % edge.length]];
+		const by = Math.abs(Math.atan2(ny - y, nx - x) - Math.atan2(y - py, x - px));
+		return Math.min(by, Math.PI * 2 - by);
+	});
+	assert.equal(turns.filter((by) => by > 0.9).length, 4, 'corners');
+	// white and red in turn round one middle, all of it on the pillow and where he takes off
+	const [x, y, rx] = pillow.ovals.at(-1)!;
+	const rings = pillow.ovals.filter((o) => o[0] === x && o[1] === y);
+	assert.equal(rings.length, 4, 'white, red, white, red');
+	assert.ok(rings.every((ring, i) => !i || ring[2] < rings[i - 1][2]), 'one inside the other');
+	assert.ok(rx < 6 && Math.abs(x) < 3 && Math.abs(y) < 14, `its middle is at ${x}, ${y}`);
+	const [, , out, up] = rings[0];
+	for (let a = 0; a < 6.3; a += 0.3) assert.ok(within(edge, x + Math.cos(a) * out, y + Math.sin(a) * up), 'no ring hangs over its edge');
+	const snow = pillow.pens.map(({ loops }) => loops[0]).filter((loop) => loop.every(([px, py]) => px > 5 && py < -5) && Math.min(...loop.map(([, py]) => py)) < -18);
+	assert.equal(snow.length, 1, 'one patch of snow, on the right behind the target');
+});
+
+test('the boost is a frozen puddle: bays all round its edge, snow round it, and no crack in the ice', () => {
+	const puddle = drawn((c) => drawSpeedIce(c, 0, 0));
+	const edge = edgeOf(puddle);
+	const far = edge.map(([x, y]) => Math.hypot(x, y * 2.2));
+	const bays = far.filter((d, i) => d > far.at(i - 1)! && d >= far[(i + 1) % far.length]).length;
+	assert.ok(bays >= 5, `${bays} bays`);
+	// he gets the boost where he sees ice
+	assert.ok(edge.every(([x]) => Math.abs(x) < 36));
+	const snow = puddle.shapes.filter(({ color, loops }) => color === '#ffffff' && wide(loops) > wide([edge]));
+	assert.equal(snow.length, 1, 'one rim of snow');
+	assert.equal(puddle.pens.length, 1, 'the only line is its edge');
 });
 
 test('nothing rushes past him on speed ice', () => {

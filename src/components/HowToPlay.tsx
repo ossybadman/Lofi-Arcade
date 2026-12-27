@@ -11,7 +11,7 @@ export const ABOUT: Record<GameId, string> = {
 
 /** Short rules for each game, shown in the About drawer for the game the player is on. */
 const RULES: Record<GameId, string[]> = {
-	runner: ['Steer to dodge trees, ice and snowballs.', 'Jump pads give big air.', 'Hits let the avalanche catch up.'],
+	runner: ['Steer to dodge trees, rocks and snowballs.', 'Pillows give big air, frozen puddles make you fast.', 'Hits let the avalanche catch up.'],
 	stack: ['Tap to drop the snowball.', 'Land it in the middle for a Perfect.', 'Keep the tower balanced.'],
 	hop: ['Hold to charge, release to jump.', 'Land in the middle for a Perfect.', 'Cracked floes sink fast.'],
 	slide: ['Lofi slides until something stops him.', 'Grab every coin, then reach the door.', 'Moves are limited.'],
