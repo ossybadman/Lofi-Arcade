@@ -1,6 +1,6 @@
 import { Clouds } from './clouds';
 import { drawSky, drawSun, ease, glass, lightAt, morningAt } from './dawn';
-import { COLORS, drawTexts, ell, inRun, label, mod, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { COLORS, drawTexts, ell, label, mod, rand, reduceMotion, showsScore, updateTexts, type FloatText } from './draw';
 import { drawFlag } from './flag';
 import { drawAdrift, drawBottle } from './litter';
 import { drawLofi } from './lofi';
@@ -859,7 +859,8 @@ export class IcebergHop implements Game {
 		}
 		c.globalAlpha = 1;
 		const x = this.lx - this.camX;
-		const inWater = this.sink > 0;
+		// once Lofi falls in he stays in the water, also behind the game over card
+		const inWater = this.sink > 0 || this.reason !== '';
 		for (const f of this.floes) {
 			this.drawFloe(c, f, 'top');
 			if (f.bottle !== null) drawBottle(c, f.x - this.camX + f.bottle, this.floeY(f) - 19, 0.95, f.bottle > 0 ? 0.08 : -0.08);
@@ -880,7 +881,7 @@ export class IcebergHop implements Game {
 			}
 		}
 
-		if (inRun(this.state)) this.drawLofi(c, x, t, inWater);
+		this.drawLofi(c, x, t, inWater);
 		// a bottle he has picked up goes up and fades
 		for (const p of this.picks) {
 			const k = p.t / PICK_T;
@@ -902,7 +903,7 @@ export class IcebergHop implements Game {
 		c.translate(-this.camX, 0);
 		drawTexts(c, this.texts);
 		c.restore();
-		if (inRun(this.state)) {
+		if (showsScore(this.state)) {
 			label(c, String(this.score), this.vw / 2, 40, 38, COLORS.score);
 			if (this.combo > 1) label(c, `combo ×${this.combo}`, this.vw / 2, 72, 14, COLORS.gold);
 		}

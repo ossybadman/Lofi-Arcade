@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { maxPlausibleScore } from '../shared/games.js';
 import { updateTexts, type FloatText } from '../src/games/draw.js';
-import { SlipperySlope } from '../src/games/slide.js';
+import { LINES } from '../src/games/lofi-lines.js';
+import { PAINT } from '../src/games/lofi.js';
+import { drawCoin, drawDoor } from '../src/games/slide-blocks.js';
+import { SCENES } from '../src/games/slide-scenes.js';
+import { bestMove, SlipperySlope, slide } from '../src/games/slide.js';
 import { DROPLET_D } from '../src/games/sui-coin.js';
 import { Paper, standInBrowser } from './paper.js';
-import { yeti } from './yeti.js';
+import { corners } from './spots.js';
 
 const sfx = new Proxy({}, { get: () => () => undefined });
 
@@ -28,12 +33,34 @@ test('Slippery Slope: the board and its shadow are never cut off, in every theme
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Open = Record<string, any>;
-/** A puzzle with Lofi in this row and column. */
+
+test('Slippery Slope: the land is painted to the edge of its picture and shown at its own size, so no dark line is left at the edge of the window', () => {
+	standInBrowser();
+	const game = new SlipperySlope({ sfx, onOver() {} } as never) as unknown as Open;
+	// at 2 screen points each this window ends between two of them, as most do on a screen set to 125 or 150 percent
+	game.resize(1129.7, 634.8);
+	const screen = new Paper();
+	const sizes: number[][] = [];
+	const scene = { ...game.scene, bg: (_: unknown, w: number, h: number) => sizes.push([w * 2, h * 2]), live: (_: unknown, w: number, h: number) => sizes.push([w * 2, h * 2]) };
+	const draw = (one: object, t: number) => (Object.defineProperty(game, 'scene', { value: one, configurable: true }), game.draw(screen.getContext(), t));
+	draw(scene, 0);
+	const first = game.bg;
+	assert.deepEqual([first.width, first.height], [2260, 1270], 'the picture covers the whole window');
+	// and so does the one that fades out when the next scene comes
+	game.level = 10;
+	draw({ ...scene }, 1);
+	const shown = screen.pictures.filter(([what]) => what === first || what === game.bg);
+	assert.deepEqual(shown.map(([what]) => (what === first ? 'first' : 'next')), ['first', 'next', 'first']);
+	for (const [what, w, h] of shown) assert.deepEqual([w * 2, h * 2], [(what as Paper).width, (what as Paper).height], 'shown at its own size');
+	for (const size of sizes) assert.deepEqual(size, [2260, 1270], 'painted to its edge, and what moves on it fits it');
+});
+
+/** A puzzle with Lofi in this row and column. The one after it starts in the same column, at the bottom. */
 function inRow(row: number, column = 3) {
 	const game = new SlipperySlope({ sfx, onOver() {} } as never) as unknown as Open;
 	game.resize(1130, 635);
 	game.start();
-	Object.assign(game, { x: column, y: row, p: { ...game.p, sx: column, sy: row }, texts: [] });
+	Object.assign(game, { x: column, y: row, p: { ...game.p, sx: column, sy: row }, texts: [], next: () => Object.assign(game, { x: column, y: 8 }) });
 	return game;
 }
 /** The score, the moves and the hearts end here. */
@@ -68,39 +95,21 @@ test('Slippery Slope: the words by Lofi stay on the board, in whatever column he
 		for (let column = 0; column < 7; column++) {
 			const game = inRow(4, column);
 			say(game);
+			assert.equal(game.texts.length, 1, 'one thing at a time');
 			// a letter is a little over half as wide as it is tall
-			const wide = (game.texts as FloatText[]).map(({ txt, size, x }) => ({ txt, x, half: txt.length * size * 0.28 }));
-			for (const { txt, x, half } of wide) assert.ok(x - half >= left && x + half <= right, `${name}, column ${column + 1}: "${txt}" goes from ${(x - half).toFixed(0)} to ${(x + half).toFixed(0)}`);
-			assert.equal(new Set(wide.map(({ x }) => x)).size, 1, 'two lines are right under each other');
+			const [{ txt, size, x }]: FloatText[] = game.texts;
+			const half = txt.length * size * 0.28;
+			assert.ok(x - half >= left && x + half <= right, `${name}, column ${column + 1}: "${txt}" goes from ${(x - half).toFixed(0)} to ${(x + half).toFixed(0)}`);
 		}
 });
 
-test('Slippery Slope: at a win the row of wins is said by him, and not by the score at the same time', () => {
+test('Slippery Slope: a win says its points by him, and the row of wins stands under the score', () => {
 	standInBrowser();
-	const said = (game: Open) => {
-		const screen = new Paper();
-		game.draw(screen.getContext(), 0);
-		return screen.words.filter((words) => words === '3 in a row').length;
-	};
 	const game = inRow(0, 0);
+	SAYS['an undo'](game);
 	SAYS['a third win at par in a row'](game);
-	assert.equal(said(game), 1);
-	// the next puzzle: by the score again
-	while (game.winT > 0) game.update(1 / 60);
-	assert.deepEqual([game.texts.length, said(game)], [0, 1]);
-});
-
-test('Slippery Slope: a win says its own words only, one under the other', () => {
-	standInBrowser();
-	for (let row = 0; row < 9; row++) {
-		const game = inRow(row);
-		SAYS['an undo'](game);
-		assert.equal(game.texts.length, 1);
-		SAYS['a third win at par in a row'](game);
-		const [first, second, ...more]: FloatText[] = game.texts;
-		assert.ok(first.txt.startsWith('Par!') && second.txt === '3 in a row' && !more.length, game.texts.map(({ txt }: FloatText) => txt).join(', '));
-		assert.ok(second.y - first.y > (first.size + second.size) / 2);
-	}
+	assert.deepEqual(game.texts.map(({ txt }: FloatText) => txt.replace(/\d+$/, 'n')), ['Par! +n'], 'and nothing said before gets in the way');
+	assert.equal(shown(game).words.filter((words) => words === '3 in a row').length, 1);
 });
 
 /** An open board: the door at the top of a column, a coin half way up, and Lofi at the bottom. */
@@ -113,9 +122,9 @@ function straightUp(row = 1, column = 3) {
 	Object.assign(game, { p: { grid, sx: column, sy: 8, coins: [5 * 7 + column], par: 1 }, x: column, y: 8, mask: 0, texts: [] });
 	return game;
 }
-const shown = (game: Open) => {
+const shown = (game: Open, t = 0) => {
 	const screen = new Paper();
-	game.draw(screen.getContext(), 0);
+	game.draw(screen.getContext(), t);
 	return screen;
 };
 /** The middle of the tile he is on, as it is on the screen. */
@@ -126,9 +135,55 @@ const pass = (game: Open, seconds: number) => {
 	for (let i = 0; i < Math.round(seconds * 60); i++) game.update(1 / 60);
 };
 
+/** How big the round parts of the coin over his head are for its size, from its edge to its middle. */
+const TRACED = (() => {
+	const far = (line: string) => {
+		const [xs, ys] = [0, 1].map((i) => corners(line).flat().map((p) => p[i]));
+		return (Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)) / 4;
+	};
+	const { ink, rim, coin, drop } = LINES.coin;
+	const ys = corners(drop).flat().map(([, y]) => y);
+	return { rim: far(rim) / far(ink), face: far(coin) / far(ink), drop: (Math.max(...ys) - Math.min(...ys)) / far(ink) };
+})();
+
+test('Slippery Slope: the coins on the board are the one he holds over his head, painted whole', () => {
+	standInBrowser();
+	const paper = new Paper();
+	drawCoin(paper.getContext() as CanvasRenderingContext2D, 100, 100);
+	assert.deepEqual([...new Set(paper.colors)], [PAINT.ink, PAINT.rim, PAINT.dim, PAINT.coin, PAINT.drop], 'its colors and no others');
+	assert.deepEqual([paper.stops.length, paper.boxes.length, paper.words.length], [0, 0, 0], 'no glow and no glint');
+	// all of it is inside of its edge
+	const [edge, rim, , face] = paper.dots;
+	for (const [x, y, r] of paper.dots) assert.ok(Math.hypot(x - 100, y - 100) + r <= edge[2] + 2);
+	assert.ok(edge[2] >= 11 && edge[2] <= 14, `it is ${edge[2]} big`);
+	// small as it is, its lines are a little wider than in the picture
+	assert.ok(Math.abs(rim[2] / edge[2] - TRACED.rim) < 0.08 && Math.abs(face[2] / edge[2] - TRACED.face) < 0.1, `${rim[2] / edge[2]}, ${face[2] / edge[2]}`);
+	const [[, by]] = paper.stamps.filter(([from]) => from === DROPLET_D);
+	assert.ok(Math.abs((by[3] * 1000) / edge[2] - TRACED.drop) < 0.06, `its drop is ${(by[3] * 1000) / edge[2]} tall, in the picture ${TRACED.drop}`);
+	// that is how they lie on the board
+	const game = straightUp();
+	const [{ x, y }] = drops(shown(game));
+	const { x: left } = tile(game);
+	assert.ok(Math.abs(x - left) < 1 && Math.abs(y - (tile(game).y - 3 * 44)) < 2);
+});
+
+test('Slippery Slope: the number on the door stands on the same coin', () => {
+	standInBrowser();
+	for (const { door } of SCENES) {
+		const paper = new Paper();
+		drawDoor(paper.getContext() as CanvasRenderingContext2D, 0, 0, { open: 0, left: 2, t: 0, look: door });
+		const [rim, face] = [PAINT.rim, PAINT.coin].map((color) => paper.colors.indexOf(color));
+		assert.ok(rim >= 0 && face > rim);
+		assert.ok(paper.words.includes('2'));
+	}
+});
+
 test('Slippery Slope: the door opens when he has the last coin, and shuts again when he goes back to the start', () => {
 	standInBrowser();
 	const game = straightUp();
+	// he stops under a rock, right after the coin
+	game.p.grid[3][3] = 'rock';
+	game.score = 7;
 	assert.ok(shown(game).words.includes('1'), 'it wants one coin');
 	assert.equal(game.door, 0);
 	game.move('up');
@@ -146,142 +201,106 @@ test('Slippery Slope: the door opens when he has the last coin, and shuts again 
 	assert.equal(again.door, 0);
 });
 
-test('Slippery Slope: at the door he holds up the Sui coin he picked, and the next puzzle waits a little', () => {
+const WAYS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
+/** The first way he can slide from where he is. */
+const free = (game: Open) => (Object.keys(WAYS) as (keyof typeof WAYS)[]).find((dir) => slide(game.p, game.x, game.y, game.mask, WAYS[dir][0], WAYS[dir][1]).path.length)!;
+
+test('Slippery Slope: at the door the next puzzle is there at once, and he can slide on right away', () => {
 	standInBrowser();
 	for (const row of [0, 1, 2]) {
 		const game = straightUp(row);
+		const last = game.p;
 		game.move('up');
 		while (game.anim) game.update(1 / 60);
-		assert.equal(game.level, 0);
-		const held = game.winT;
-		assert.ok(held >= 1.1 && held <= 1.8, `he has ${held} s`);
-		// once he has it up there it stays there until the end
-		for (const at of [held * 0.6, held * 0.8, held - 0.1]) {
-			const now = straightUp(row);
-			now.move('up');
-			while (now.anim) now.update(1 / 60);
-			pass(now, at);
-			const { x, y } = tile(now);
-			const coins = drops(shown(now)).filter((drop) => Math.hypot(drop.x - x, drop.y - y) < 60);
-			assert.equal(coins.length, 1, `row ${row + 1}, after ${at.toFixed(1)} s`);
-			assert.ok(Math.abs(coins[0].x - x) < 20 && coins[0].y < y - 18, 'high in his hand');
-		}
-		pass(game, held + 0.05);
-		assert.equal(game.level, 1);
-		assert.equal(drops(shown(game)).length, game.p.coins.length, 'and on he goes: only the coins of the new puzzle');
+		assert.notEqual(game.p, last);
+		assert.deepEqual([game.level, game.x, game.y, game.mask, game.door], [1, game.p.sx, game.p.sy, 0, 0]);
+		assert.ok(game.score > 0 && game.solved === 1);
+		assert.equal(drops(shown(game)).length, game.p.coins.length, 'only the coins of the new puzzle lie there');
+		game.move(free(game));
+		assert.ok(game.anim, 'he is off');
+		assert.equal(game.moves, 1);
 	}
 });
 
-test('Slippery Slope: no words touch him or his coin, whatever he does and wherever he is', () => {
+test('Slippery Slope: a key that is held down slides him once, and never takes a move from the next puzzle', () => {
+	standInBrowser();
+	const game = straightUp();
+	assert.ok(game.keyDown('ArrowUp'));
+	for (let i = 0; i < 90; i++) {
+		game.update(1 / 60);
+		assert.ok(game.keyDown('ArrowUp', true), 'the page never scrolls with it');
+	}
+	assert.deepEqual([game.level, game.moves, game.anim], [1, 0, null]);
+	// another key counts, and so does the same one when it is pressed again
+	game.p.grid = game.p.grid.map((row: string[]) => row.map(() => 'ice'));
+	game.keyDown('ArrowDown', true);
+	pass(game, 1);
+	game.keyDown('ArrowUp');
+	assert.deepEqual([game.moves, game.anim.dir], [game.p.sy === 8 ? 1 : 2, 'up']);
+});
+
+test('Slippery Slope: a swipe that began on the last puzzle does nothing on the next one', () => {
+	standInBrowser();
+	const game = straightUp();
+	game.move('up');
+	const swipe = () => {
+		const { x, y } = tile(game);
+		const [dx, dy] = WAYS[free(game)];
+		return [x + dx * 60, y + dy * 60];
+	};
+	game.pointerDown(500, 400);
+	while (!game.level) game.update(1 / 60);
+	game.pointerUp(...swipe());
+	assert.deepEqual([game.moves, game.anim], [0, null]);
+	const { x, y } = tile(game);
+	game.pointerDown(x, y);
+	game.pointerUp(...swipe());
+	assert.equal(game.moves, 1, 'the one after it counts');
+});
+
+test('Slippery Slope: the last board melts away over the next one in a moment', () => {
+	standInBrowser();
+	const game = straightUp();
+	shown(game, 7);
+	const last = game.board;
+	game.move('up');
+	while (!game.level) game.update(1 / 60);
+	const seen = (t: number) => shown(game, t).pictures.filter(([what]) => what === last || what === game.board).map(([what, , , alpha]) => [what === last ? 'last' : 'next', alpha]);
+	assert.deepEqual(seen(8), [['next', 1], ['last', 1]]);
+	const [, [, half]] = seen(8.1);
+	assert.ok(Number(half) > 0.3 && Number(half) < 0.7, `half way it is at ${half}`);
+	assert.deepEqual(seen(8.25), [['next', 1]], 'and then it is gone');
+});
+
+test('Slippery Slope: a perfect player who never stops to think gets no more than the server believes', () => {
+	standInBrowser();
+	const game = new SlipperySlope({ sfx, onOver() {} } as never) as unknown as Open;
+	game.resize(1130, 635);
+	game.start();
+	let most = 0;
+	for (let i = 1; game.level < 70; i++) {
+		if (!game.anim) game.move(bestMove(game.p, game.x, game.y, game.mask)!.dir);
+		game.update(1 / 60);
+		most = Math.max(most, game.score / maxPlausibleScore('slide', (i / 60) * 1000));
+	}
+	assert.ok(most < 0.9, `he gets ${(most * 100).toFixed(0)} percent of it`);
+});
+
+test('Slippery Slope: no words touch him, whatever he does and wherever he is', () => {
 	standInBrowser();
 	for (const [name, say] of Object.entries(SAYS))
-		for (let row = 0; row < (name.includes('win') ? 3 : 9); row++)
+		for (let row = 0; row < 9; row++)
 			for (const column of [0, 3, 6]) {
 				const game = inRow(row, column);
 				say(game);
-				const feet = 104 + (row + 0.5) * 44 + 20;
-				// with the coin he is taller
-				const [top, bottom] = [feet - (name.includes('win') ? 66 : 48), feet];
+				const feet = 104 + (game.y + 0.5) * 44 + 20;
+				// with the coin over his head he is taller
+				const top = feet - (name.includes('win') ? 66 : 48);
 				for (let texts: FloatText[] = game.texts; texts.length; texts = updateTexts(texts, 1 / 60))
 					for (const { txt, y, size, life } of texts) {
 						// all but gone by then
 						if (life < 0.12) continue;
-						assert.ok(y + size / 2 < top || y - size / 2 > bottom, `${name}, row ${row + 1}: "${txt}" is at ${y.toFixed(0)}, he goes from ${top} to ${bottom}`);
+						assert.ok(y + size / 2 < top || y - size / 2 > feet, `${name}, row ${row + 1}: "${txt}" is at ${y.toFixed(0)}, he goes from ${top} to ${feet}`);
 					}
 			}
-});
-
-test('Slippery Slope: at the door in the top row his coin stays clear of the score, the moves and the hearts', () => {
-	standInBrowser();
-	const game = straightUp(0);
-	game.move('up');
-	while (game.anim) game.update(1 / 60);
-	const above = (635 - 540) / 2 - 25;
-	for (; game.winT > 0; game.update(1 / 60)) {
-		const { x, y } = tile(game);
-		// the ovals of a coin: its line is the widest one that is not see through
-		for (const drop of drops(shown(game)).filter((drop) => Math.hypot(drop.x - x, drop.y - y) < 70)) assert.ok(drop.y - 9.5 - above > 86, `its top is at ${(drop.y - 9.5 - above).toFixed(1)}`);
-	}
-});
-
-type Spot = readonly number[];
-const gap = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-/** Him and his coin, frame by frame, from his last slide until the next puzzle comes. */
-function film(row: number, dir: 'up' | 'left') {
-	const game = straightUp(row);
-	if (dir === 'left') Object.assign(game, { x: 6, y: row, p: { ...game.p, sx: 6, sy: row, coins: [row * 7 + 5] } });
-	game.move(dir);
-	const shots = [];
-	while (!game.level) {
-		const screen = shown(game);
-		const him = yeti(screen)!;
-		// the coin in his hands is the last one that is painted
-		const [, [a, , , , e, f]] = game.winT ? (screen.stamps.filter(([from]) => from === DROPLET_D).at(-1) ?? [0, [0, 0, 0, 0, NaN, NaN]]) : [0, [0, 0, 0, 0, NaN, NaN]];
-		shots.push({ door: game.winT > 0, him, coin: a ? { at: [e + 391.2 * a, f + 500 * a], r: (a * 1000) / 1.056 } : null });
-		game.update(1 / 60);
-	}
-	return shots;
-}
-const WAYS = [[2, 'up'], [2, 'left'], [0, 'up'], [0, 'left']] as const;
-
-test('Slippery Slope: at the door nothing about him or his coin jumps, from the end of his slide to the next puzzle', () => {
-	standInBrowser();
-	for (const [row, dir] of WAYS) {
-		const shots = film(row, dir);
-		const name = (i: number) => `row ${row + 1}, sliding ${dir}, frame ${i}`;
-		const first = shots.findIndex(({ door }) => door);
-		shots.forEach(({ door, him, coin }, i) => {
-			const before = shots[i - 1];
-			if (!before) return;
-			if (!before.door) {
-				// he slides right onto the doorstep: up all the way, or along and never back
-				if (dir === 'up') assert.ok(him.feet[0][1] <= before.him.feet[0][1] + 0.01, `${name(i)}: his feet go back down`);
-				else assert.ok(him.feet[0][0] <= before.him.feet[0][0] + 0.8, `${name(i)}: his feet go back`);
-				return;
-			}
-			for (const side of [0, 1]) {
-				assert.ok(gap(him.feet[side], before.him.feet[side]) < 0.7, `${name(i)}: a foot jumps by ${gap(him.feet[side], before.him.feet[side]).toFixed(1)}`);
-				assert.ok(gap(him.fists[side], before.him.fists[side]) < 3.5, `${name(i)}: a fist jumps by ${gap(him.fists[side], before.him.fists[side]).toFixed(1)}`);
-			}
-			assert.ok(gap(him.head, before.him.head) < 1.6, `${name(i)}: his head jumps by ${gap(him.head, before.him.head).toFixed(1)}`);
-			if (coin && !before.coin) assert.ok(coin.r < 2, `${name(i)}: the coin is there at once, ${coin.r.toFixed(1)} big`);
-			if (!coin || !before.coin) return;
-			assert.ok(gap(coin.at, before.coin.at) < 3.5, `${name(i)}: the coin jumps by ${gap(coin.at, before.coin.at).toFixed(1)}`);
-			assert.ok(Math.abs(coin.r - before.coin.r) < 1, `${name(i)}: the coin gets ${(coin.r - before.coin.r).toFixed(1)} bigger at once`);
-		});
-		assert.ok(first > 0 && shots.at(-1)!.coin, 'he has it at the end');
-	}
-});
-
-test('Slippery Slope: he lifts the coin slowly at first and softly to a stop, and then he holds it still', () => {
-	standInBrowser();
-	for (const [row, dir] of WAYS) {
-		const way = film(row, dir).flatMap(({ coin }) => (coin ? [coin.at] : []));
-		assert.ok(way[0][1] - way.at(-1)![1] > 30, `from ${way[0][1].toFixed(0)} up to ${way.at(-1)![1].toFixed(0)}`);
-		// how far it goes from one frame to the next
-		const steps = way.slice(1).map((at, i) => gap(at, way[i]));
-		const [fast, when] = steps.reduce<[number, number]>((most, step, i) => (step > most[0] ? [step, i] : most), [0, 0]);
-		// after a slide to the side he is still coming upright
-		assert.ok(steps[0] < fast * (dir === 'up' ? 0.15 : 0.4), `it starts with ${steps[0].toFixed(2)}, and goes ${fast.toFixed(2)} at most`);
-		steps.slice(1).forEach((step, i) => assert.ok(Math.abs(step - steps[i]) < fast * 0.12, `row ${row + 1}, frame ${i}: from ${steps[i].toFixed(2)} to ${step.toFixed(2)}`));
-		const still = steps.findIndex((step, i) => i > when && step < 0.12);
-		assert.ok(still - when > 12, `it takes ${still - when} frames to stop`);
-		assert.ok(steps.length - still > 35 && steps.slice(still).every((step) => step < 0.12), `he holds it for ${steps.length - still} frames`);
-	}
-});
-
-test('Slippery Slope: he holds the coin up beside his head, on the side he looks at, and it never hides his face or his hat', () => {
-	standInBrowser();
-	for (const [row, dir] of WAYS) {
-		const shots = film(row, dir);
-		// on its way up it is beside him, and only its last bit is as high as his head
-		for (const { him, coin } of shots) if (coin && coin.at[1] < him.head[1] + 14) assert.ok((coin.at[0] - him.head[0]) * him.way - coin.r > 6.5, `it comes ${((coin.at[0] - him.head[0]) * him.way - coin.r).toFixed(1)} near to the middle of his head`);
-		const { him, coin } = shots.at(-1)!;
-		const [[x, y], r] = [coin!.at, coin!.r];
-		assert.ok(r > 8.5 && r < 11, `it is ${r.toFixed(1)} big`);
-		assert.ok(y < him.head[1], 'as high as his head and more');
-		const [low, high] = him.fists.toSorted(([, a], [, b]) => b - a);
-		assert.ok(Math.abs(gap(high, [x, y]) - r) < 3 && high[1] > y + 4, `his hand at ${high.map((v) => v.toFixed(0))} is under the coin at ${[x, y].map((v) => v.toFixed(0))}`);
-		assert.ok(low[1] > him.head[1] + 14, 'his other hand is on his hip');
-	}
 });

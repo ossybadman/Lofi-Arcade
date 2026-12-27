@@ -541,13 +541,6 @@ export function drawSnowball(c: CanvasRenderingContext2D, x: number, y: number, 
 
 // ---------- jump pad ----------
 
-/** An arrow with its middle at (0, y), as painted on the pads: `tip` is how far its point is below its ends, or above them when it is below 0. */
-function drawArrow(c: CanvasRenderingContext2D, y: number, wide: number, tip: number) {
-	poly(c, [[-wide, y - tip / 2 - 2], [0, y + tip / 2 - 2], [wide, y - tip / 2 - 2], [wide, y - tip / 2 + 2], [0, y + tip / 2 + 2], [-wide, y - tip / 2 + 2]]);
-	fill(c, '#ffffff');
-	outline(c, 1.1);
-}
-
 /** The jump pad: a round yellow pad that lies on the snow, with its middle at (x, y). */
 export function drawJumpPad(c: CanvasRenderingContext2D, x: number, y: number) {
 	c.save();
@@ -559,7 +552,6 @@ export function drawJumpPad(c: CanvasRenderingContext2D, x: number, y: number) {
 		fill(c, color);
 		outline(c, 1.9);
 	}
-	drawArrow(c, -2.3, 12, -6.8);
 	c.restore();
 }
 
@@ -568,7 +560,7 @@ export function drawJumpPad(c: CanvasRenderingContext2D, x: number, y: number) {
 /** The edge of the ice, where the snow has been swept off it. */
 const RINK: readonly XY[] = [[-30.6, -2.6], [-27, -12.4], [-13, -11.6], [-1, -14.6], [13, -11.8], [26, -13], [31.4, -3], [28.4, 9.4], [15, 11.6], [2, 14.2], [-12, 11.4], [-26.6, 11.8]];
 
-/** A sheet of bare blue ice, with its middle at (x, y), and arrows on it that point down the slope. */
+/** A sheet of bare blue ice, with its middle at (x, y). */
 export function drawSpeedIce(c: CanvasRenderingContext2D, x: number, y: number) {
 	const path = () => soft(c, RINK);
 	c.save();
@@ -594,7 +586,6 @@ export function drawSpeedIce(c: CanvasRenderingContext2D, x: number, y: number) 
 			c.fill();
 		}
 	});
-	for (const ay of [-4.2, 4.6]) drawArrow(c, ay, 12, 5.6);
 	path();
 	outline(c, 1.7);
 	c.restore();

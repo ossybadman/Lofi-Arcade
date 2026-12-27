@@ -10,7 +10,7 @@ import { CORAL, DENIM, drawBib, drawBoots, drawOveralls, drawPants, drawShorts, 
 import { outfit, type ItemId, type Outfit } from './outfit';
 import { drawFleeceCollar, drawHood, drawHoodDown, drawJerseyCollar, FLEECE, HOODIE, HOOPS, JERSEY, PARKA, ribs, SWEATER, TSHIRT } from './shirts';
 import { drawDrop } from './sui-coin';
-import { levelOf, longOf, pinned, seenFrom, waistOf, type Legs, type Limb, type Paint, type Wearer } from './wearer';
+import { levelOf, longOf, pinned, seenFrom, waistOf, type Limb, type Paint, type Wearer } from './wearer';
 
 /** also his gloves */
 export const WOOL: Colors = ['#e2483d', '#b32f2c'];
@@ -300,8 +300,8 @@ interface Clothes {
 	/** a jacket goes over a bib, and a shirt under it */
 	jacket?: boolean;
 	/** on his legs, and what goes round their ends */
-	legs?: Legs;
-	hem?: Legs;
+	legs?: Paint;
+	hem?: Paint;
 	/** its cloth, for his knees when they are in front, and whether it ends above them */
 	knee?: { cloth: Colors; short?: boolean };
 	/** on his trunk, under his arms */
@@ -311,7 +311,7 @@ interface Clothes {
 	/** and what goes round his hips begins this far down */
 	high?: (body: Body) => number;
 	bib?: Paint;
-	feet?: Legs;
+	feet?: Paint;
 	/** on one of his arms */
 	arm?: Limb;
 	/** round his head or his neck, behind his face and his beard */
@@ -352,36 +352,29 @@ const CLOTHES: Record<ItemId, Clothes> = {
 	helmet: { front: pinned('brow', drawHelmet) },
 };
 
-/** He is dressed step by step, between the parts of a drawing: behind him, on his body under his arms, round his hips, on a leg he has up in front, round his head and his neck behind his face, and in front of all of him. */
-export type Step = 'behind' | 'body' | 'hips' | 'raised' | 'hood' | 'front';
+/** He is dressed step by step, between the parts of a drawing: behind him, on his body under his arms, round his hips, round his head and his neck behind his face, and in front of all of him. */
+export type Step = 'behind' | 'body' | 'hips' | 'hood' | 'front';
 
 /** One step of dressing him in what he has on. */
 export function dress(c: C, step: Step, wearer: Wearer, on: Outfit = outfit()) {
 	const get = (place: keyof Outfit): Clothes => (on[place] ? CLOTHES[on[place]] : {});
 	const him = { ...wearer, low: Math.max(0, ...(['back', 'neck'] as const).map((place) => get(place).low?.(wearer.body) ?? 0)), high: get('hips').high?.(wearer.body) };
-	const { raised } = him.body;
 	if (step === 'behind') for (const place of ['back', 'hips', 'neck', 'head'] as const) get(place).behind?.(c, him);
 	if (step === 'body') {
-		const sides = ([0, 1] as const).filter((side) => side !== raised?.leg);
 		const { legs, hem, bib, knee } = get('legs');
 		const { trunk: shirt, jacket } = get('body');
 		// with a bib his shirt goes into his pants, but a jacket goes over it all
 		const inside = bib && !jacket;
 		if (inside) shirt?.(c, { ...him, bib: true });
 		bib?.(c, him);
-		legs?.(c, him, sides);
+		legs?.(c, him);
 		if (!inside) shirt?.(c, him);
 		get('back').trunk?.(c, him);
 		if (legs || on.body) him.knees?.(knee?.cloth, knee?.short);
-		hem?.(c, him, sides);
-		get('feet').feet?.(c, him, sides);
+		hem?.(c, him);
+		get('feet').feet?.(c, him);
 	}
 	if (step === 'hips') get('hips').trunk?.(c, him);
-	if (step === 'raised' && raised) {
-		get('legs').legs?.(c, him, [raised.leg]);
-		get('legs').hem?.(c, him, [raised.leg]);
-		get('feet').feet?.(c, him, [raised.leg]);
-	}
 	if (step === 'hood') {
 		get('body').hood?.(c, him);
 		// a scarf hides the collar of his cape
@@ -398,25 +391,21 @@ export function dressArm(c: C, side: Side, him: Wearer, on: Outfit = outfit()) {
 /** A drawing that is painted whole, with what he wears behind it and over it. */
 export function dressed(c: C, him: Wearer, { paint, spare, again }: {
 	paint: () => void;
-	/** From here on only what is beside the parts of him that are nearer to us shows. */
-	spare: (step: 'body' | 'hips') => void;
+	/** from here on only what is beside his arms shows: they stay in front */
+	spare: () => void;
 	/** his head once more, over what he wears */
 	again: () => void;
 }) {
 	const on = outfit();
 	const close = on.body || on.legs || on.feet || on.hands || on.back || on.neck === 'medal';
-	const lap = him.body.raised?.lap;
-	const under = (...steps: ('body' | 'hips')[]) => {
-		c.save();
-		spare(steps[0]);
-		for (const step of steps) dress(c, step, him, on);
-		c.restore();
-	};
 	dress(c, 'behind', him, on);
 	paint();
-	if (close || (on.hips && !lap)) under('body', ...(lap ? [] : ['hips' as const]));
-	if (close) dress(c, 'raised', him, on);
-	if (on.hips && lap) under('hips');
+	if (close || on.hips) {
+		c.save();
+		spare();
+		for (const step of ['body', 'hips'] as const) dress(c, step, him, on);
+		c.restore();
+	}
 	if (close) {
 		for (const arm of [0, 1] as const) dressArm(c, arm, him, on);
 		dress(c, 'hood', him, on);

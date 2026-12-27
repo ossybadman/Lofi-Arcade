@@ -5,7 +5,7 @@
  */
 import { bodyOf, type Side, type Still } from './body';
 import { dressed } from './clothes';
-import { ell } from './draw';
+import { ell, reduceMotion } from './draw';
 import { AGAIN, COIN, LINES, OVER } from './lofi-lines';
 import type { Wearer } from './wearer';
 
@@ -50,19 +50,16 @@ export interface Look {
 	t?: number;
 }
 
+/** A cheer goes from 1 to 0 at this speed, with the coin over his head. */
+export const CHEER = 1.2;
+/** How high he hops in it, for his size. */
+export const hop = (cheer: number) => (reduceMotion ? 0 : Math.abs(Math.sin(cheer * Math.PI * 3)) * 12.6);
+
 /** How wide the official outline is, and how thin it may get when he is drawn small. */
 const OUTLINE = 0.9;
 const OUTLINE_MIN = 1;
 /** How wide a pen has to go over his ink at this size, in his own units, or 0 when he is big enough. */
 export const extraInk = (s: number) => (Math.max(0, OUTLINE_MIN - OUTLINE * s) * 2) / s;
-
-/** The same drawing for the page: SVG shapes in the order they are painted, in twentieths of a unit. */
-export const shapes = (name: Drawing) =>
-	Object.entries(LINES[name]).map(([color, d]) => ({
-		d,
-		fill: PAINT[color as Color],
-		transform: color === 'drop' ? `translate(${COIN.x * 20} ${COIN.y * 20})` : undefined,
-	}));
 
 const paths = new Map<Drawing, [Color, Path2D][]>();
 function linesOf(name: Drawing) {

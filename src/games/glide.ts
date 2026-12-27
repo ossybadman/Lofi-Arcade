@@ -1,4 +1,4 @@
-import { COLORS, clamp, drawTexts, ell, inRun, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { COLORS, clamp, drawTexts, ell, label, rand, reduceMotion, showsScore, updateTexts, type FloatText } from './draw';
 import { drawFlag } from './flag';
 import { Glider } from './glider';
 import { H, W, type Game, type GameHost, type GameState } from './types';
@@ -32,6 +32,15 @@ const METRE = 10;
 /** No icicle grows this near the flag at the best. */
 const FLAG_ROOM = 110;
 const R = 12;
+/** He sets off from a standstill, goes this fast after START_UP seconds, and then a little faster all the time. */
+const SETS_OFF = 120;
+const START_UP = 1.5;
+const FASTER = 3.25;
+const FASTEST = 310;
+/** Below this speed he also climbs and falls more slowly, so the first seconds are the same flight in slow motion. */
+const FULL_FORCE = 170;
+/** How fast he sinks until the player takes hold for the first time. */
+const SINKS = 26;
 
 /** Stars as fractions of the view, so they fill any window size. */
 const stars = Array.from({ length: 80 }, () => ({ x: rand(0, 1), y: rand(0, 1), r: rand(0.5, 1.5), tw: rand(0, 6) }));
@@ -60,19 +69,20 @@ export class BlizzardGlide implements Game {
 
 	private t = 0;
 	private dist = 0;
-	private speed = 170;
-	/** Lofi's x on screen: starts at the left, flies to the centre, then the cave starts scrolling. */
+	/** Lofi's x on screen: he starts at the left, and the view follows him more and more until he is in the centre. */
 	private lx = LX;
 	/** How far the opening has got: 0 at the left start, 1 once Lofi is in the centre. */
 	private opening = 0;
 	/**
-	 * How much further on Lofi is when the opening ends, so the calm start and first icicle stay as far ahead as before.
+	 * How far the calm, straight part of the cave goes: some seconds of flight, and further than the start screen shows.
 	 * Set when the cave is built, so turning a phone mid run leaves the cave ahead alone.
 	 */
-	private lead = 0;
+	private calmTo = 0;
 	private y = H / 2;
 	private vy = 0;
 	private holding = false;
+	/** The player has taken hold at least once. */
+	private held = false;
 	/** How he hangs from his canopy. */
 	private glider = new Glider();
 	private texts: FloatText[] = [];
@@ -85,7 +95,7 @@ export class BlizzardGlide implements Game {
 	private genX = 0;
 	private center = H / 2;
 	private cv = 0;
-	private nextObs = 560;
+	private nextObs = 0;
 
 	constructor(private host: GameHost) {
 		this.reset();
@@ -94,7 +104,7 @@ export class BlizzardGlide implements Game {
 	resize(w: number, h: number) {
 		this.vw = w;
 		this.vh = h;
-		// the menu world depends on the screen width (see lead), so rebuild it while it is only on show
+		// the menu world depends on the screen width (see calmTo), so rebuild it while it is only on show
 		if (this.state === 'idle') {
 			this.reset();
 			return;
@@ -113,19 +123,9 @@ export class BlizzardGlide implements Game {
 		return Math.max(0, this.vw / 2 - LX);
 	}
 
-	/** Seconds the opening takes: Lofi eases to the centre while the cave scroll eases up to full speed. */
-	private get introTime() {
-		return clamp(this.toCentre / 115, 0.4, 4);
-	}
-
-	/** The opening, eased: quick at first, then gentle into the centre. */
-	private get eased() {
-		return this.opening * (2 - this.opening);
-	}
-
-	/** Where Lofi belongs on screen right now. */
+	/** Where Lofi belongs on screen: at first all of his way is on the screen, and by the end of the opening none of it. */
 	private get screenX() {
-		return LX + this.toCentre * this.eased;
+		return LX + this.toCentre * this.opening * (2 - this.opening);
 	}
 
 	/** The cave is H tall in world space; centre it vertically in the window. */
@@ -138,12 +138,10 @@ export class BlizzardGlide implements Game {
 		this.dist = 0;
 		this.lx = LX;
 		this.opening = 0;
-		// the scroll speeds up with the opening, so it covers two thirds of full speed times the opening
-		this.lead = this.toCentre + (170 * this.introTime * 2) / 3;
-		this.speed = 170;
+		this.calmTo = Math.max(LX + 620, this.vw + 40);
 		this.y = H / 2;
 		this.vy = 0;
-		this.holding = false;
+		this.holding = this.held = false;
 		this.glider = new Glider();
 		this.texts = [];
 		this.puffs = [];
@@ -155,7 +153,7 @@ export class BlizzardGlide implements Game {
 		this.genX = 0;
 		this.center = H / 2;
 		this.cv = 0;
-		this.nextObs = 560 + this.lead;
+		this.nextObs = this.calmTo;
 		this.travelled = 0;
 		this.trimmed = 0;
 		this.fill();
@@ -163,7 +161,10 @@ export class BlizzardGlide implements Game {
 
 	/** Where on the cave floor the flag stands: Lofi is over it as his metres reach the best. */
 	private get flagX() {
-		return this.best * METRE + this.vw / 2 - this.travelled;
+		const metres = this.best * METRE;
+		// the metres count how far the cave has moved past, and in the opening that is less than he has flown
+		const opening = Math.min(1, Math.sqrt(metres / this.toCentre));
+		return LX + metres + this.toCentre * opening * (2 - opening) - this.travelled;
 	}
 
 	/** Whether an icicle here would grow by the flag. */
@@ -180,12 +181,12 @@ export class BlizzardGlide implements Game {
 
 	/** How tall the cave is where it is being built: 300 at first, narrowing evenly to 200 about 1,100 m in. */
 	private gap() {
-		return Math.max(200, 300 - Math.max(0, this.genX + this.trimmed - 500 - this.lead) / 110);
+		return Math.max(200, 300 - Math.max(0, this.genX + this.trimmed - this.calmTo) / 110);
 	}
 
-	/** Extend the cave by one segment. The first 600px past Lofi's centre spot are a calm, straight tunnel. */
+	/** Extend the cave by one segment. */
 	private gen() {
-		const calm = this.genX < 600 + this.lead;
+		const calm = this.genX < this.calmTo;
 		this.cv += calm ? 0 : rand(-12, 12);
 		this.cv = clamp(this.cv, -18, 18);
 		this.center = clamp(this.center + this.cv * 0.6, 160, H - 160);
@@ -273,16 +274,19 @@ export class BlizzardGlide implements Game {
 			}
 			return;
 		}
-		this.speed = Math.min(310, 170 + this.t * 2.4);
-		const ease = Math.min(1, 0.35 + this.t / 1.5);
-		this.vy += (this.holding ? -900 : 560 * ease) * dt;
-		this.vy = clamp(this.vy, -300, 320);
+		const speed = Math.min(FASTEST, SETS_OFF + this.t * FASTER);
+		const slow = Math.min(1, speed / FULL_FORCE);
+		this.held ||= this.holding;
+		if (this.held) this.vy = clamp(this.vy + (this.holding ? -900 : 560) * slow * slow * dt, -300 * slow, 320 * slow);
+		else this.vy += (SINKS - this.vy) * Math.min(1, dt * 3);
 		this.y += this.vy * dt;
-		this.glider.step(dt, { vy: this.vy, climbs: this.holding, t: this.t });
-		// the opening: Lofi eases from the left to the centre while the cave starts slow and eases up to full speed
-		this.opening = Math.min(1, this.opening + dt / this.introTime);
-		// the cave starts from a standstill the moment Start is pressed and eases smoothly up to full speed
-		const scroll = this.speed * dt * this.eased;
+		// he hangs by the angle of his flight, which is as steep while it is slow
+		this.glider.step(dt, { vy: this.vy / slow, climbs: this.holding, t: this.t });
+		// he flies from the left to the centre while the view begins to follow him: the cave moves past by the rest of his way
+		const off = Math.min(1, this.t / START_UP);
+		const flown = speed * off * off * (3 - 2 * off) * dt;
+		this.opening = Math.min(1, this.opening + flown / (2 * this.toCentre));
+		const scroll = flown - (this.screenX - this.lx);
 		this.lx = this.screenX;
 		this.dist += scroll;
 		this.fill();
@@ -506,7 +510,7 @@ export class BlizzardGlide implements Game {
 		// icicles first, so the wall covers their roots and they grow out of it
 		for (const it of this.items) this.drawSpike(c, it);
 		// the canopy goes before the walls too: close to the roof its top slips behind the ice
-		const flying = inRun(this.state) && (!this.crash || this.crash > 0.9);
+		const flying = !this.crash || this.crash > 0.9;
 		if (flying) this.glider.drawCanopy(c, this.lx, this.y);
 		for (const [arr, isTop] of [
 			[this.top, true],
@@ -587,7 +591,7 @@ export class BlizzardGlide implements Game {
 		c.globalAlpha = 1;
 		drawTexts(c, this.texts);
 		c.restore();
-		if (inRun(this.state)) {
+		if (showsScore(this.state)) {
 			label(c, String(this.metres()), this.vw / 2, 40, 38, COLORS.score);
 			label(c, `${this.metres()} m`, this.vw / 2, 70, 13, COLORS.ice);
 		}

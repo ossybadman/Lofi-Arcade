@@ -66,7 +66,28 @@ test('a pine drops its snow when he runs into it', () => {
 	assert.ok(white(true) < 2, 'only the snow at its foot is left');
 });
 
-test('a snowman comes apart when he runs into it, and costs him what a pine does', () => {
+test('no little circles fly about him: on his skis, in a turn, on speed ice, after a jump, and when he runs into something', () => {
+	const rides: Record<string, (game: Open) => void> = {
+		'straight down': () => {},
+		'a turn': (game) => game.keyDown('ArrowRight'),
+		'speed ice': (game) => (game.boost = 2),
+		'a jump': (game) => Object.assign(game, { air: 0.5, airMax: 0.5 }),
+		...Object.fromEntries(LOOKS.map((rot) => [`something tall, ${rot}`, (game: Open) => (game.objs = [{ type: 'tree', x: game.px + 6, y: game.py + 4, s: 1, vx: 0, rot }])])),
+		'a rolling snowball': (game) => (game.objs = [{ type: 'roller', x: game.px + 6, y: game.py + 4, s: 1, vx: 0, rot: 0 }]),
+	};
+	for (const [name, start] of Object.entries(rides)) {
+		const game = ride();
+		start(game);
+		for (let i = 0; i < (name.includes('tall') ? 20 : 100); i++) {
+			game.update(1 / 60);
+			// what he ran into is not part of this
+			game.objs = i ? [] : game.objs;
+			if (i) assert.deepEqual(drawn((c) => game.draw(c, 1, 1 / 60)).dots, [], `${name}, picture ${i}`);
+		}
+	}
+});
+
+test('a snowman bursts into powder when he runs into it, and costs him what a pine does', () => {
 	const after = LOOKS.map((rot) => {
 		const game = ride();
 		const o = { type: 'tree', x: game.px + 6, y: game.py + 4, s: 1, vx: 0, rot };
@@ -74,12 +95,11 @@ test('a snowman comes apart when he runs into it, and costs him what a pine does
 		const [gap, speed] = [game.gap, game.speed];
 		game.update(1 / 60);
 		assert.ok(game.stumble > 0, 'he runs into it');
-		return { apart: !!(o as { gone?: boolean }).gone, balls: game.parts.filter((p: { ball?: boolean; r: number }) => p.ball && p.r > 4).length, cost: [(gap - game.gap).toFixed(1), (speed - game.speed).toFixed(0)].join() };
+		return { apart: !!(o as { gone?: boolean }).gone, powder: game.parts.length, cost: [(gap - game.gap).toFixed(1), (speed - game.speed).toFixed(0)].join() };
 	});
-	const [men, pines] = [after.filter(({ apart }) => apart), after.filter(({ apart }) => !apart)];
+	const men = after.filter(({ apart }) => apart);
 	assert.ok(men.length > 3 && men.length < 12, `${men.length} of ${after.length} are snowmen`);
-	assert.ok(men.every(({ balls }) => balls === 3), 'its three balls roll away');
-	assert.ok(pines.every(({ balls }) => balls === 0));
+	assert.ok(men.every(({ powder }) => powder > 14));
 	assert.equal(new Set(after.map(({ cost }) => cost)).size, 1, 'the same for both');
 });
 
@@ -102,13 +122,12 @@ test('the jump pad and the speed ice lie still, before he goes over them and aft
 	}
 });
 
-test('the jump pad is plain: a yellow pad with one white arrow that points up', () => {
-	const { shapes, ovals } = drawn((c) => drawJumpPad(c, 0, 0));
-	assert.ok(shapes.length + ovals.length <= 4, 'its shade, its side, its top and the arrow');
-	const arrows = shapes.filter(({ color }) => color === '#ffffff');
-	assert.equal(arrows.length, 1);
-	const [left, tip, right] = arrows[0].loops[0];
-	assert.ok(tip[1] < left[1] && tip[1] < right[1] && tip[0] === 0);
+test('the jump pad and the speed ice are plain: no arrows or anything else is painted on them', () => {
+	const pad = drawn((c) => drawJumpPad(c, 0, 0));
+	assert.deepEqual([pad.ovals.length, pad.shapes.length, pad.pens.length], [3, 0, 0], 'its shade, its side and its top');
+	const ice = drawn((c) => drawSpeedIce(c, 0, 0));
+	assert.equal(ice.shapes.filter(({ color }) => color === '#ffffff').length, 1, 'only the snow round it is white');
+	assert.equal(ice.pens.length, 1, 'and the only line is its edge');
 });
 
 test('nothing rushes past him on speed ice', () => {

@@ -1,10 +1,12 @@
 /**
- * What stands on the board of Slippery Slope: one thing for every scene that stops Lofi, and the door he has to reach.
+ * What is on the board of Slippery Slope: one thing for every scene that stops Lofi, the coins, and the door he has to reach.
  * Everything has its foot at (x, y), is drawn in the ink lines and flat fills of the Lofi art, and stays on its tile.
  * `look` is a number from the tile, so the same thing does not look the same everywhere.
  */
 import { ell, label } from './draw';
+import { PAINT } from './lofi';
 import { fill, INK, inside, layerPath, lyingPath, outline, poly, soft, type Layer, type XY } from './lofi-art';
+import { drawDrop } from './sui-coin';
 
 type C = CanvasRenderingContext2D;
 export type Block = (c: C, x: number, y: number, look: number) => void;
@@ -28,6 +30,26 @@ function shade(c: C, color: string, rx = 17, ry = 4) {
 function round(c: C, x: number, y: number, rx: number, ry = rx) {
 	c.beginPath();
 	c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+}
+
+/** The coin Lofi holds over his head in the official art, painted whole: its edge, its rim, a thin line, and its face with a soft shade at the right. */
+function coin(c: C, x: number, y: number, r: number) {
+	const disc = (color: string, size: number, dx = 0, dy = 0) => {
+		round(c, x + dx, y + dy, size);
+		fill(c, color);
+	};
+	disc(PAINT.ink, r);
+	disc(PAINT.rim, r - 1.4);
+	const line = r * 0.94 - 1.4;
+	disc(PAINT.ink, line);
+	const face = line - 0.75;
+	disc(PAINT.dim, face);
+	inside(c, () => round(c, x, y, face), () => disc(PAINT.coin, face, r * -0.12, r * 0.05));
+}
+/** A coin on the board, its middle at (x, y). */
+export function drawCoin(c: C, x: number, y: number) {
+	coin(c, x, y, 12);
+	drawDrop(c, x, y - 0.6, 13.4);
 }
 
 /** A ball of snow, its shade at the lower right. */
@@ -567,17 +589,11 @@ export function drawDoor(c: C, x: number, y: number, { open, left, pulse = 0, t,
 	fill(c, '#ffffff');
 	outline(c, 1.7);
 	if (open < 0.2) {
-		// the plate with the number of coins
-		const r = 7.8 * (1 + 0.35 * pulse);
+		// a coin with the number of coins he still needs
+		const big = 1 + 0.35 * pulse;
 		c.globalAlpha = 1 - open / 0.2;
-		round(c, 0, -15, r);
-		fill(c, '#2b7de0');
-		outline(c, 1.7);
-		round(c, 0, -15, r * 0.78);
-		c.lineWidth = 1;
-		c.strokeStyle = 'rgba(255,255,255,.65)';
-		c.stroke();
-		if (left) label(c, String(left), 0, -14.2, 11.5 * (1 + 0.35 * pulse), '#ffffff', 'center', null);
+		coin(c, 0, -15, 8.8 * big);
+		if (left) label(c, String(left), 0, -14.2, 11.5 * big, PAINT.ink, 'center', null);
 		c.globalAlpha = 1;
 	}
 	if (open > 0) {

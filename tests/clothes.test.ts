@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawBigLofi } from '../src/games/big-lofi.js';
 import { COLORS } from '../src/games/draw.js';
 import { drawItem } from '../src/games/item-art.js';
 import { drawFigure, hanging, seated, stance, STILL, type Figure } from '../src/games/lofi-figure.js';
@@ -22,11 +21,6 @@ const drawing = (pose: Pose) => {
 const own = (figure: Figure) => {
 	const paper = new Paper();
 	drawFigure(paper.getContext() as CanvasRenderingContext2D, 0, 0, 1, figure);
-	return paper;
-};
-const big = () => {
-	const paper = new Paper();
-	drawBigLofi(paper.getContext() as CanvasRenderingContext2D, false, {} as CanvasImageSource);
 	return paper;
 };
 const POSES = ['stand', 'up'] as const;
@@ -344,7 +338,7 @@ test('the drop on his shirt is whole, under the button of his cape and under the
 });
 
 test('what is on his shirt is whole or not there: neither his belt bag nor the swim ring cuts it off, nor what hangs over his chest', () => {
-	const looks: [string, () => Paper][] = [...POSES.map((pose): [string, () => Paper] => [pose, () => drawing(pose)]), ...Object.entries(MOVES).map(([name, figure]): [string, () => Paper] => [name, () => own(figure)]), ['the big one', big]];
+	const looks: [string, () => Paper][] = [...POSES.map((pose): [string, () => Paper] => [pose, () => drawing(pose)]), ...Object.entries(MOVES).map(([name, figure]): [string, () => Paper] => [name, () => own(figure)])];
 	const cut: string[] = [];
 	for (const [name, look] of looks) for (const shirt of ['tee', 'hoodie', 'hoops'] as const) for (const hips of ['bag', 'ring'] as const) for (const more of [[], ['medal'], ['cape'], ['pack'], ['medal', 'pack']] as ItemId[][]) {
 		const paper = wearing([shirt, hips, ...more], look), what = `${name}: ${[shirt, hips, ...more].join(', ')}`;
@@ -359,7 +353,7 @@ test('what is on his shirt is whole or not there: neither his belt bag nor the s
 });
 
 test('his name is on the chest of his hoodie or on its pocket, never across the edge between them', () => {
-	const looks: [string, () => Paper][] = [...POSES.map((pose): [string, () => Paper] => [pose, () => drawing(pose)]), ...Object.entries(MOVES).map(([name, figure]): [string, () => Paper] => [name, () => own(figure)]), ['the big one', big]];
+	const looks: [string, () => Paper][] = [...POSES.map((pose): [string, () => Paper] => [pose, () => drawing(pose)]), ...Object.entries(MOVES).map(([name, figure]): [string, () => Paper] => [name, () => own(figure)])];
 	const across: string[] = [];
 	for (const [name, look] of looks) for (const more of [[], ['medal'], ['cape'], ['pack'], ['ring'], ['bag', 'medal']] as ItemId[][]) {
 		const paper = wearing(['hoodie', ...more], look), print = printed(paper, 'hoodie');

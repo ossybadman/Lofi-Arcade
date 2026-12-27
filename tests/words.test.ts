@@ -130,14 +130,19 @@ function onIce(row: number) {
 	const game = new SlipperySlope({ sfx, onOver() {} } as never) as unknown as Open;
 	game.resize(1130, 635);
 	game.start();
-	Object.assign(game, { x: 3, y: row, p: { ...game.p, sx: 3, sy: row }, texts: [] });
+	// nothing is in his way, here and on the board after this one
+	const grid = game.p.grid.map((tiles: string[]) => tiles.map(() => 'ice'));
+	Object.assign(game, { x: 3, y: row, p: { ...game.p, grid, sx: 3, sy: row }, texts: [], next: () => Object.assign(game, { x: 3, y: 7, cheer: 0 }) });
 	return game;
 }
 /** The board starts at 26, 104, and a tile is 44 wide. */
-const slider: Drawn = (game, c) => game.drawHim(c, 26 + (game.x + 0.5) * 44, 104 + (game.y + 0.5) * 44, 0);
+const slider: Drawn = (game, c) => {
+	const { from, to, u } = game.anim ?? { from: { px: 26 + (game.x + 0.5) * 44, py: 104 + (game.y + 0.5) * 44 }, to: { px: 0, py: 0 }, u: 0 };
+	game.drawHim(c, from.px + (to.px - from.px) * u, from.py + (to.py - from.py) * u, 0);
+};
 const SAYS: Record<string, (game: Open) => void> = {
-	'at the door, at par': (game) => (Object.assign(game, { moves: 0, streak: 2 }), game.win()),
-	'at the door, over par': (game) => ((game.moves = 99), game.win()),
+	'a win at par': (game) => (Object.assign(game, { moves: 0, streak: 2 }), game.win()),
+	'a win over par': (game) => ((game.moves = 99), game.win()),
 	'after an undo': (game) => (Object.assign(game, { history: [{ x: game.x, y: game.y, mask: 0 }], budget: 9 }), game.undo()),
 	'out of moves': (game) => game.outOfMoves(),
 };
@@ -151,5 +156,24 @@ test('Slippery Slope: no word touches him, whatever row he is in and whatever he
 					say(game);
 					watch(`${name}, row ${row + 1}, with ${head.join(' and ') || 'nothing'} on`, game, slider, 60);
 				}
+		});
+});
+
+test('Slippery Slope: when he slides on right away, no word is in his way', () => {
+	for (const head of [[], ['crown', 'cape', 'scarf', 'goggles', 'boots']] as typeof HEADS)
+		wearing(head, () => {
+			for (const [name, say] of Object.entries(SAYS).filter(([what]) => what !== 'out of moves'))
+				for (const row of [0, 1, 4])
+					for (const ways of [['up'], ['down'], ['left', 'up'], ['right', 'down']])
+						for (const wait of [0, 12]) {
+							const game = onIce(row);
+							say(game);
+							for (let i = 0; i < wait; i++) game.update(1 / 60);
+							for (const way of ways) {
+								while (game.anim) game.update(1 / 60);
+								game.move(way);
+							}
+							watch(`${name}, row ${row + 1}, then ${ways.join(' and ')} after ${wait} pictures`, game, slider, 50);
+						}
 		});
 });

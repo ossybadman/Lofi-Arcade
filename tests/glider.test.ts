@@ -15,15 +15,21 @@ const sfx = new Proxy({}, { get: () => () => undefined });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Open = Game & Record<string, any>;
 
-/** A flight through open air: the cave is far away, and he starts each move from the middle of it. */
-function fly(hz = 60) {
+/** A flight through open air, some seconds into the run: the cave is far away, and the player has taken hold and let go. */
+function fly(hz = 60, t = 0) {
 	const game = new BlizzardGlide({ sfx, onOver() {} } as never) as unknown as Open;
 	game.resize(1130, 635, 37);
 	game.start();
+	game.t = t;
 	game.wallAt = () => ({ top: -9000, bot: 9000 });
-	run(game, 1, hz);
+	game.holding = true;
+	run(game, 0.1, hz);
+	game.holding = false;
+	run(game, 0.9, hz);
 	return game;
 }
+/** He is as lively in the slow first seconds as later on. */
+const WHEN = [0, 30];
 function run(game: Open, seconds: number, hz = 60) {
 	for (let i = 0; i < Math.round(seconds * hz); i++) {
 		game.items = [];
@@ -84,8 +90,8 @@ test('holding, he pulls himself up and tucks his knees, and let go he hangs long
 	assert.ok(long(him(game)) > long(falling) - 2);
 });
 
-test('in a dive his legs stream behind him, and in a climb they hang under him', () => {
-	const game = fly();
+for (const t of WHEN) test(`in a dive his legs stream behind him, and in a climb they hang under him: ${t} seconds into the run`, () => {
+	const game = fly(60, t);
 	run(game, 1);
 	const dive = behind(him(game));
 	game.holding = true;
@@ -95,8 +101,17 @@ test('in a dive his legs stream behind him, and in a climb they hang under him',
 	assert.ok(climb > 0 && climb < dive / 2, `${climb} and ${dive}`);
 });
 
-test('he is never stiff: his feet follow his body, and swing on after it', () => {
-	const game = fly();
+test('he hangs in a dive as he does later on, also while the flight is still slow', () => {
+	const [early, late] = WHEN.map((t) => {
+		const game = fly(60, t);
+		run(game, 0.5);
+		return behind(him(game));
+	});
+	assert.ok(Math.abs(early - late) < 1.5, `${early} and ${late}`);
+});
+
+for (const t of WHEN) test(`he is never stiff: his feet follow his body, and swing on after it: ${t} seconds into the run`, () => {
+	const game = fly(60, t);
 	run(game, 1);
 	game.holding = true;
 	const film = Array.from({ length: 150 }, () => (run(game, 1 / 60), him(game)));

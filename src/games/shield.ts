@@ -1,13 +1,16 @@
 import { PAINT } from './lofi';
-import { DROPLET_D } from './sui-coin';
+import { drawDrop, DROPLET_D } from './sui-coin';
 
 /**
- * The shield in Avalanche Run, after the one in the Lofi art: a Sui droplet of blue ice. It lies on the slope, then Lofi
- * holds it in his hand, and it breaks into pieces at the first hit.
+ * The shield in Avalanche Run: the shape of the Sui drop, made like the coin Lofi holds over his head. It lies on the slope,
+ * then he holds it in his hand, and it breaks into pieces at the first hit.
  */
 
 /** The outline of the official droplet, without the wave inside it. It is 1000 units tall. */
 export const DROP = 'M' + DROPLET_D.split('M')[2];
+/** How wide its rim and the thin line inside it are, in its own units. */
+const RIM = 44;
+const THIN = 24;
 /** Seconds until the pieces are gone. */
 export const BREAK = 0.7;
 
@@ -36,8 +39,9 @@ const PIECES = CRACKS.map((a, i): Piece => {
 	return { d, x, y, out, far: 1500 + (i % 3) * 320, spin: i % 2 ? 1.6 : -1.9 };
 });
 
-let shapes: { pane: Path2D; mark: Path2D } | undefined;
-const made = () => (shapes ??= { pane: new Path2D(DROP), mark: new Path2D(DROPLET_D) });
+let shapes: { pane: Path2D; around: Path2D } | undefined;
+/** Its shape, and all that is outside of it. */
+const made = () => (shapes ??= { pane: new Path2D(DROP), around: new Path2D('M-2000-2000h5000v5000h-5000z' + DROP) });
 
 /** From here on the drop is h tall, its middle is at (x, y), and it is turned that far. */
 function place(c: CanvasRenderingContext2D, x: number, y: number, h: number, turn: number) {
@@ -48,25 +52,26 @@ function place(c: CanvasRenderingContext2D, x: number, y: number, h: number, tur
 	c.lineJoin = 'round';
 	c.strokeStyle = PAINT.ink;
 }
-/** The ice, with the droplet on it in Sui blue. */
+/** Its face, for a pen as wide as its edge: the same soft shade at the right, thin line and rim as on the coin, and the Sui drop. */
 function paint(c: CanvasRenderingContext2D) {
-	const { pane, mark } = made();
-	c.fillStyle = '#d6e9fb';
+	const { pane, around } = made();
+	const edge = c.lineWidth;
+	c.fillStyle = PAINT.coin;
 	c.fill(pane);
-	c.fillStyle = '#4da2ff';
-	c.fill(mark, 'evenodd');
-}
-/** Two stripes of light across it. */
-function shine(c: CanvasRenderingContext2D) {
-	c.fillStyle = 'rgba(255,255,255,.4)';
-	for (const [x, w] of [[60, 90], [190, 34]]) {
-		c.beginPath();
-		c.moveTo(x, 1000);
-		c.lineTo(x + 560, 0);
-		c.lineTo(x + 560 + w, 0);
-		c.lineTo(x + w, 1000);
-		c.fill();
+	c.save();
+	c.translate(-70, 30);
+	c.fillStyle = PAINT.dim;
+	c.fill(around, 'evenodd');
+	c.restore();
+	// half of each line falls outside of its shape
+	for (const [color, wide] of [[PAINT.ink, RIM + THIN], [PAINT.rim, RIM]] as const) {
+		c.strokeStyle = color;
+		c.lineWidth = edge + wide * 2;
+		c.stroke(pane);
 	}
+	c.strokeStyle = PAINT.ink;
+	c.lineWidth = edge;
+	drawDrop(c, 391.2, 555, 610);
 }
 
 /** The shield at (x, y), h tall. */
@@ -78,14 +83,13 @@ export function drawShield(c: CanvasRenderingContext2D, x: number, y: number, h:
 	// its side, so it has a thickness
 	c.save();
 	c.translate(-50, 16);
-	c.fillStyle = '#17498f';
+	c.fillStyle = PAINT.ink;
 	c.fill(pane);
 	c.stroke(pane);
 	c.restore();
-	paint(c);
 	c.save();
 	c.clip(pane);
-	shine(c);
+	paint(c);
 	c.restore();
 	c.stroke(pane);
 	c.restore();
@@ -111,7 +115,6 @@ export function drawBroken(c: CanvasRenderingContext2D, x: number, y: number, h:
 		c.clip(p.line);
 		c.clip(pane);
 		paint(c);
-		shine(c);
 		c.stroke(p.line);
 		c.stroke(pane);
 		c.restore();

@@ -3,19 +3,18 @@ import {
 	clamp,
 	drawTexts,
 	ell,
-	inRun,
 	label,
 	mod,
 	rand,
 	reduceMotion,
 	rrect,
+	showsScore,
 	updateTexts,
 	type FloatText,
 } from './draw';
 import { drawStars } from './crash';
 import { drawFlag } from './flag';
 import { drawDrift, drawJumpPad, drawLofiTree, drawLow, drawSnowball, drawSnowman, drawSpeedIce, drawWhiteTree } from './lofi-art';
-import { PAINT } from './lofi';
 import { BREAK, drawBroken, drawShield } from './shield';
 import { shieldTall, Skier, THROWN, UP_AGAIN } from './skier';
 import { H, W, type Game, type GameHost, type GameState } from './types';
@@ -49,8 +48,6 @@ interface Particle {
 	max: number;
 	color: string;
 	r: number;
-	/** a little ball of snow that falls down again, with an ink line round it as in the Lofi art */
-	ball?: boolean;
 }
 /** How he went over a spot on the slope: on his skis, on speed ice, through the air, or sitting down. */
 type How = 'ski' | 'fast' | 'air' | 'seat';
@@ -312,16 +309,6 @@ export class AvalancheRun implements Game {
 		}
 	}
 
-	/** Throw up little balls of snow around (x, y), `wide` to each side of it. `way` sends them left or right, and 0 to both sides. */
-	private spray(x: number, y: number, n: number, wide: number, way = 0, speed = 90) {
-		if (reduceMotion) return;
-		for (let i = 0; i < n; i++) {
-			const side = way || (i % 2 ? 1 : -1);
-			const life = rand(0.35, 0.6);
-			this.parts.push({ x: x + side * rand(0, wide), y: y + rand(-3, 6), vx: side * rand(speed * 0.3, speed), vy: rand(-speed * 1.3, -speed * 0.5), life, max: life, color: '#ffffff', r: rand(1.1, 2.6), ball: true });
-		}
-	}
-
 	/** Stand the flag where the best run ended, once that place is just out of sight below. */
 	private plantFlag() {
 		const below = this.look + FLAG_BELOW;
@@ -405,7 +392,6 @@ export class AvalancheRun implements Game {
 			if (flying && this.stumble <= STUMBLE - THROWN) {
 				// down he comes
 				this.burst(this.px, this.py, '#ffffff', 10, 90);
-				this.spray(this.px, this.py, 10, 16);
 			}
 		}
 		if (this.boost > 0) this.boost -= dt;
@@ -462,7 +448,6 @@ export class AvalancheRun implements Game {
 				this.squash = 1;
 				this.say(`+${POINTS_JUMP} Big air!`, COLORS.lofi);
 				this.burst(this.px, this.py, '#ffffff', 10, 80);
-				this.spray(this.px, this.py + 4, 12, 14);
 				sfx.land();
 			}
 		}
@@ -510,13 +495,7 @@ export class AvalancheRun implements Game {
 				r: 3,
 			});
 		}
-		if (this.air <= 0 && !this.stumble && this.dying <= 0) {
-			// his skis throw snow up: his outside edge in a turn, and both tips straight down the slope
-			const hard = Math.abs(this.vx) > 150;
-			if (Math.random() < dt * (hard ? 26 : this.boost > 0 ? 26 : 8)) this.spray(this.px, this.py + (hard ? 4 : 16), hard ? 1 : 2, 13, hard ? -Math.sign(this.vx) : 0, hard ? 110 : 60);
-		}
 		for (const p of this.parts) {
-			if (p.ball) p.vy += 320 * dt;
 			p.x += p.vx * dt;
 			p.y += (p.vy - this.speed * 0.2) * dt;
 			p.life -= dt;
@@ -631,12 +610,10 @@ export class AvalancheRun implements Game {
 							// the snowball bursts into powder
 							o.gone = true;
 							this.burst(o.x, o.y - 16 * o.s, '#ffffff', 18, 170);
-							this.spray(o.x, o.y - 12, 8, 14, 0, 150);
 						} else if (o.type === 'tree' && look(o) >= SNOWMAN) {
-							// the snowman comes apart, and its three balls roll away
+							// and so does the snowman
 							o.gone = true;
-							this.burst(o.x, o.y - 24 * o.s, '#ffffff', 14, 130);
-							for (const [up, r, vx] of [[11, 9, 90], [28, 7, -120], [42, 5.5, 40]]) this.parts.push({ x: o.x, y: o.y - up * o.s, vx: vx - away * 60, vy: -150 - up, life: 0.75, max: 0.75, color: '#ffffff', r: r * o.s, ball: true });
+							this.burst(o.x, o.y - 24 * o.s, '#ffffff', 22, 150);
 						} else if (o.type === 'tree') {
 							// the tree shakes and drops snow off its branches
 							o.shakeT = 0.5;
@@ -812,15 +789,6 @@ export class AvalancheRun implements Game {
 
 		for (const p of this.parts) {
 			const k = p.life / p.max;
-			if (p.ball) {
-				c.globalAlpha = Math.min(1, k * 3);
-				c.fillStyle = '#ffffff';
-				ell(c, p.x, p.y, p.r, p.r);
-				c.lineWidth = 0.9;
-				c.strokeStyle = PAINT.ink;
-				c.stroke();
-				continue;
-			}
 			if (p.color !== '#ffffff') {
 				c.globalAlpha = k;
 				c.fillStyle = p.color;
@@ -846,7 +814,7 @@ export class AvalancheRun implements Game {
 		}
 		c.globalAlpha = 1;
 
-		if (inRun(this.state)) this.drawLofi(c, t);
+		this.drawLofi(c, t);
 
 		for (const o of sorted) if (!underfoot(o) && o.y > this.py) this.drawObj(c, o, t);
 		if (this.broken) drawBroken(c, this.broken.x, this.broken.y, shieldTall(LOFI_SCALE), this.broken.t / BREAK);
@@ -1013,7 +981,7 @@ export class AvalancheRun implements Game {
 		// the same style as the other games: a big score at the top, with the avalanche gap bar under it
 		const cx = this.vw / 2;
 		const bw = 110;
-		if (inRun(this.state)) label(c, String(this.score()), cx, 40, 38, COLORS.score);
+		if (showsScore(this.state)) label(c, String(this.score()), cx, 40, 38, COLORS.score);
 		// the bar and the shield only show during a run, not on the menu
 		if (this.state !== 'play' && this.state !== 'ending') return;
 		const pct = clamp(this.gap / GAP_MAX, 0, 1);

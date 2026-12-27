@@ -1,14 +1,12 @@
 /** Him, as his clothes see him: what they are painted along, and where what keeps its shape goes. */
 import { at, type Body, type Fit, type Side, type XY } from './body';
-import { withPen, type C, type Colors } from './cloth';
+import type { C, Colors } from './cloth';
 
 /** Him, for what he wears. */
 export interface Wearer {
 	body: Body;
 	/** how wide an outline is at his size, in his own units */
 	line: number;
-	/** how many times as wide the outlines of hats and other things that keep their shape are, when his own are finer than theirs */
-	pen?: number;
 	/** the time, for cloth that sways */
 	t?: number;
 	/** how tall he is from his feet to his shoulders, for what hangs down his back: 1 when he stands, and less when he goes low */
@@ -33,8 +31,6 @@ export interface Wearer {
 
 /** The point of a thing, as drawn here, that goes to its place on him. */
 const PIN: Record<keyof Fit, XY> = { head: [0, -96], brow: [0, 0], eyes: [0, 0], ear: [0, 0], neck: [0, -76], back: [0, -80], hips: [0, 0] };
-/** Paints something that keeps its shape, with outlines as fine as his own. */
-export const finely = ({ pen }: Wearer, paint: () => void) => (pen ? withPen(pen, paint) : paint());
 /** Something that keeps its shape, in its place on him. */
 export const pinned = (place: keyof Fit, paint: (c: C, t: number, him: Wearer) => void) => (c: C, him: Wearer) => {
 	const { body, t = 0 } = him;
@@ -44,7 +40,7 @@ export const pinned = (place: keyof Fit, paint: (c: C, t: number, him: Wearer) =
 	c.rotate(turn);
 	c.scale(size, Math.abs(size));
 	c.translate(-PIN[place][0], -PIN[place][1]);
-	finely(him, () => paint(c, t, him));
+	paint(c, t, him);
 	c.restore();
 };
 
@@ -62,17 +58,15 @@ export function levelOf(body: Body, place: keyof Fit, y: number) {
 	return ((px - Math.sin(turn) * down - ax) * (bx - ax) + (py + Math.cos(turn) * down - ay) * (by - ay)) / longOf(body) ** 2;
 }
 /** How far down his trunk his pants begin. */
-export function waistOf({ trunk, legs, raised }: Body) {
+export function waistOf({ trunk, legs }: Body) {
 	const [[x, y]] = legs[0].dark;
 	const far = trunk.dark.map((p) => Math.hypot(p[0] - x, p[1] - y));
-	return raised?.waist ?? far.indexOf(Math.min(...far)) / (far.length - 1);
+	return far.indexOf(Math.min(...far)) / (far.length - 1);
 }
 
 export type Paint = (c: C, him: Wearer) => void;
 /** On one of his arms. */
 export type Limb = (c: C, him: Wearer, side: Side) => void;
-/** On his legs or his feet: on both, or on the one he has up. */
-export type Legs = (c: C, him: Wearer, sides: readonly Side[]) => void;
 
 /** Where one place on him is, as a thing that is pinned to another place sees it. */
 export function seenFrom({ fit }: Body, here: keyof Fit, there: keyof Fit): XY {

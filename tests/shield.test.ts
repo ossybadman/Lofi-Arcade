@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { PAINT } from '../src/games/lofi.js';
 import { keepOnly } from '../src/games/outfit.js';
 import { AvalancheRun } from '../src/games/runner.js';
-import { DROP } from '../src/games/shield.js';
+import { DROP, drawBroken, drawShield } from '../src/games/shield.js';
+import { DROPLET_D } from '../src/games/sui-coin.js';
 import type { Game } from '../src/games/types.js';
 import { Paper, standInBrowser } from './paper.js';
 import { yeti } from './yeti.js';
@@ -86,6 +88,24 @@ test('he keeps it in his hand however he moves, and never in front of his face',
 			assert.equal(poles.length, 1);
 		}
 	}
+});
+
+test('it is made like the coin over his head, whole and in pieces: the same colors, and the white Sui drop in the middle', () => {
+	const c = (paper: Paper) => paper.getContext() as CanvasRenderingContext2D;
+	const [whole, broken] = [new Paper(), new Paper()];
+	drawShield(c(whole), 0, 0, 100);
+	drawBroken(c(broken), 0, 0, 100, 0);
+	for (const paper of [whole, broken]) {
+		const used = new Set([...paper.colors, ...paper.strokes.map(([, , , color]) => color)]);
+		assert.deepEqual([...used].sort(), [PAINT.ink, PAINT.rim, PAINT.coin, PAINT.dim, PAINT.drop].sort());
+		const [, [a, , , d, e, f]] = paper.stamps.find(([from]) => from === DROPLET_D)!;
+		assert.ok(Math.abs(d * 1000 - 60) < 6, `the drop is ${(d * 1000).toFixed(0)} percent as tall`);
+		assert.ok(Math.abs(e + 391.2 * a) < 1 && Math.abs(f + 500 * d - 5) < 5, 'and in the middle');
+	}
+	// its shape is the one it had: the outline of the Sui drop, and its side a little to the left
+	const [[side], [face]] = whole.stamps.filter(([from]) => from === DROP).map(([, by]) => [by]);
+	assert.deepEqual([face[3], side[3]], [0.1, 0.1]);
+	assert.ok(side[4] < face[4]);
 });
 
 test('it lies on the slope as the same small drop, and skiing over it puts it in his hand', () => {

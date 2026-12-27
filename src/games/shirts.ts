@@ -3,7 +3,7 @@ import { at, run, type Side, type Tube } from './body';
 import { across, band, BLUE, cloth, corners, CREAM, crossing, DARK, dot, draw, fill, ink, NAVY, oval, through, WHITE, type C, type Colors } from './cloth';
 import { COLORS } from './draw';
 import { drawDrop } from './sui-coin';
-import { finely, levelOf, longOf, waistOf, type Limb, type Paint, type Wearer } from './wearer';
+import { levelOf, longOf, waistOf, type Limb, type Paint, type Wearer } from './wearer';
 
 export const TEE: Colors = ['#4da2ff', '#2f7fd9'];
 export const GREEN: Colors = ['#2f9e6b', '#1f7a50'];
@@ -172,10 +172,10 @@ export function drawHood(c: C, him: Wearer) {
 	c.translate(x, y);
 	c.rotate(turn);
 	c.scale(size, size);
-	finely(him, () => cloth(c, 1, FUR[1], () => tufts(13.8, 2.6, 23), () => {
+	cloth(c, 1, FUR[1], () => tufts(13.8, 2.6, 23), () => {
 		c.translate(1.5, -1.7);
 		fill(c, FUR[0], () => tufts(12.6, 2.2, 21));
-	}));
+	});
 	if (empty) cloth(c, 0.9, '#5b3412', () => oval(c, 0.4, 0.6, 9.6, 11));
 	c.restore();
 }
@@ -192,10 +192,10 @@ const drawName = (c: C) => draw(c, WHITE, 1.7, () => {
 });
 /** The pocket of the hoodie goes from here to there down his trunk. */
 const POCKET = [0.62, 0.85] as const;
-/** His name on the pocket, as big as there is room for it beside the hand he may have on his hip. It fades as his knees come up in front of it. */
+/** His name on the pocket, as big as there is room for it. It fades as his knees come up in front of it. */
 function onPocket(c: C, { body, up = 0 }: Wearer) {
 	if (up >= 1) return;
-	const [[ax, ay], [bx, by]] = [0.21, body.raised ? 0.66 : 0.79].map((u) => at(body.trunk, u, 0.77));
+	const [[ax, ay], [bx, by]] = [0.21, 0.79].map((u) => at(body.trunk, u, 0.77));
 	c.save();
 	c.globalAlpha *= 1 - up;
 	c.translate((ax + bx) / 2, (ay + by) / 2);

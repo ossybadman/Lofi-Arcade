@@ -1,9 +1,9 @@
-import { COLORS, clamp, drawTexts, ell, inRun, label, mod, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { COLORS, clamp, drawTexts, ell, label, mod, rand, showsScore, updateTexts, type FloatText } from './draw';
 import { Aurora } from './aurora';
 import { Clouds } from './clouds';
 import { drawFlag } from './flag';
 import { CLOUD_SEA, FUJI_HEIGHT, Fuji } from './fuji';
-import { drawLofi } from './lofi';
+import { CHEER, drawLofi, hop } from './lofi';
 import { drawMoon, drawNightSky, drawStars, makeStars } from './sky';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
@@ -333,7 +333,7 @@ export class SnowballStack implements Game {
 			this.finish();
 			return;
 		}
-		if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt * 1.2);
+		if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt * CHEER);
 		this.flagY += (this.flagTo - this.flagY) * Math.min(1, dt * 3);
 		for (const b of this.balls) {
 			if (b.sq) b.sq = Math.max(0, b.sq - dt * 5);
@@ -716,11 +716,8 @@ export class SnowballStack implements Game {
 		c.fillRect(-ox - 10, G, vw + 20, 4);
 
 		this.drawBest(c, t);
-		if (inRun(this.state)) {
-			// a Perfect makes him hop with a Sui coin over his head
-			const up = this.cheer > 0 && !reduceMotion ? Math.abs(Math.sin(this.cheer * Math.PI * 3)) * 12 : 0;
-			drawLofi(c, W / 2 - 112, G + 2, 0.95, { pose: this.cheer > 0 && this.state === 'play' ? 'coin' : 'stand', up, t });
-		}
+		// a Perfect makes him hop with a Sui coin over his head
+		drawLofi(c, W / 2 - 112, G + 2, 0.95, { pose: this.cheer > 0 && this.state === 'play' ? 'coin' : 'stand', up: hop(this.cheer) * 0.95, t });
 
 		for (const b of this.balls) this.snowball(c, b.x, b.y, b.r, b.a, b.golden, b.sq, b.glow);
 		this.drawHeaps(c, this.loose.filter((b) => b.splat !== undefined));
@@ -765,7 +762,7 @@ export class SnowballStack implements Game {
 		// the clouds drift past in front of the tower and the swinging ball
 		this.clouds.draw(c, vw, vh, fujiTop, cloudBase, t);
 
-		if (inRun(this.state)) {
+		if (showsScore(this.state)) {
 			label(c, String(this.score), vw / 2, 40, 38, COLORS.score);
 			if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);
 		}

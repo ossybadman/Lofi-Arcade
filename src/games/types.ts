@@ -55,8 +55,8 @@ export interface Game {
 	pointerDown(x: number, y: number): void;
 	pointerMove(x: number, y: number): void;
 	pointerUp(x?: number, y?: number): void;
-	/** Returns true when the key was used by the game. */
-	keyDown(key: string): boolean;
+	/** Returns true when the key was used by the game. `again` is true while a key is held down and the keyboard repeats it. */
+	keyDown(key: string, again?: boolean): boolean;
 	keyUp(key: string): void;
 	releaseInput(): void;
 }

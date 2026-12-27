@@ -38,15 +38,16 @@ const PLAY: Record<GameId, (g: Inside, frame: number) => void> = {
 		g.keyDown(' ');
 	},
 	slide: (g) => {
-		if (!g.anim && !g.winT) g.keyDown(KEYS[bestMove(g.p, g.x, g.y, g.mask)!.dir]);
+		if (!g.anim) g.keyDown(KEYS[bestMove(g.p, g.x, g.y, g.mask)!.dir]);
 	},
 };
 const scoreOf = (g: Inside): number => (g.id === 'runner' ? g.score() : g.id === 'glide' ? g.metres() : g.score);
 
-/** Plays for a while. Tells the scores at which the flag was on show. */
+/** Plays for a while. Tells the scores at which the flag was on show, and the one when it was gone. */
 function play(id: GameId, best: number, view: readonly [number, number, number] = COMPUTER, seconds = 40) {
 	standInBrowser();
 	const seen: number[] = [];
+	let gone = 0;
 	const sfx = new Proxy({}, { get: () => () => undefined });
 	const game: Game = new GAMES[id]({ sfx, onOver() {} } as never);
 	game.resize(...view);
@@ -60,8 +61,9 @@ function play(id: GameId, best: number, view: readonly [number, number, number] 
 		const paper = new Paper();
 		game.draw(paper.getContext() as never, i / 60, 1 / 60);
 		if (paper.colors.includes(FLAG_BLUE)) seen.push(scoreOf(game));
+		else if (seen.length) gone ||= scoreOf(game);
 	}
-	return { seen, game: game as Inside };
+	return { seen, gone, game: game as Inside };
 }
 
 /** A best that the first half minute goes past. */
@@ -74,13 +76,14 @@ for (const id of GAME_IDS) {
 
 	test(`${GAME_NAMES[id]}: the flag stands where the best run ended, and is gone a little after Lofi has passed it`, () => {
 		for (const [view, best] of [[COMPUTER, BEST[id]], [PHONE, BEST[id]], [COMPUTER, 2]] as const) {
-			const { seen, game } = play(id, best, view);
+			const { seen, gone, game } = play(id, best, view);
 			const last = seen[seen.length - 1];
-			const said = `best ${best}, ${view[0]} wide: flag from ${seen[0]} to ${last}, run to ${scoreOf(game)}`;
-			assert.ok(last >= best && last < scoreOf(game), said);
+			const said = `best ${best}, ${view[0]} wide: flag from ${seen[0]} to ${last}, gone at ${gone}, run to ${scoreOf(game)}`;
+			// in Slippery Slope it stands at the door, and behind that door is the next puzzle
+			assert.ok((id === 'slide' ? gone : last) >= best && last < scoreOf(game), said);
 			// a big jump is worth 50 points at once, and a bottle 5: they can carry him past his best before the flag is in sight
 			const atOnce = id === 'runner' ? 50 : id === 'hop' ? 5 : 0;
-			if (best > 2) assert.ok(seen[0] <= best + atOnce && seen[0] > 0, said);
+			if (best > 2) assert.ok(seen[0] <= best + atOnce && seen[0] > 0 && gone >= last, said);
 		}
 	});
 }

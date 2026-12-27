@@ -171,15 +171,16 @@ function shows(game: Open) {
 	return { poses: his.map(([name]) => name).join(' and '), side: Math.sign(paper.lines.find(([d]) => d === his[0]?.[1].ink)?.[1] ?? 0), paper };
 }
 
-test('every game shows Lofi once, and only while a run is on', () => {
+test('every game shows Lofi once, also behind the start, pause and end screen', () => {
 	// on his skis, on the ice and under his canopy he moves all the time: there he is our own drawing with joints
 	const him = (game: Open) => [shows(game).poses, ...shows(game).paper.lines.filter(([d]) => d === PARTS.head.ink).map(() => 'our own')].filter(Boolean);
 	const want: Record<GameId, string> = { runner: 'our own', slide: 'our own', stack: 'stand', glide: 'our own', hop: 'stand' };
 	for (const id of GAME_IDS) {
 		const game = play(id);
-		assert.deepEqual(him(game), [want[id]], id);
-		game.state = 'over';
-		assert.deepEqual(him(game), [], `${id}, the end screen`);
+		for (const state of ['play', 'idle', 'paused', 'ending', 'over'] as const) {
+			game.state = state;
+			assert.deepEqual(him(game), [want[id]], `${id}, ${state}`);
+		}
 	}
 });
 
@@ -207,7 +208,7 @@ test('Iceberg Hop: he stands on the ice, and both hands go up in the air and in 
 	assert.equal(shows(wet).poses, 'up');
 });
 
-test('Slippery Slope: he looks the way he last slid, and one hand goes up when a puzzle is solved', () => {
+test('Slippery Slope: he looks the way he last slid', () => {
 	const game = play('slide');
 	const him = () => yeti(shows(game).paper)!;
 	for (const [dir, side] of [['left', -1], ['up', -1], ['right', 1], ['down', 1]] as const) {
@@ -220,10 +221,38 @@ test('Slippery Slope: he looks the way he last slid, and one hand goes up when a
 		run(game, 1);
 		assert.equal(him().way, side, `after sliding ${dir}`);
 	}
-	game.win();
-	run(game, 1.2);
-	const { fists, head } = him();
-	assert.deepEqual(fists.map(([, y]) => y < head[1]), [false, true], 'the hand on the side he looks at');
+});
+
+test('Slippery Slope: when a puzzle is solved he lifts a Sui coin over his head, just as at a Perfect in Snowball Stack', () => {
+	const [ice, tower] = [play('slide'), play('stack')];
+	ice.win();
+	tower.cheer = 1;
+	/** How high he hops for his size, picture by picture, for as long as he has the coin. */
+	const hops = (game: Open) => {
+		const feet: number[] = [];
+		let size = 1;
+		for (; shows(game).poses === 'up and coin' && feet.length < 90; game.update(1 / 60)) {
+			const [, scale, y] = shows(game).paper.lines.find(([d]) => d === LINES.up.ink)!;
+			size = Math.abs(scale) * 20;
+			feet.push(y);
+		}
+		return feet.map((y) => (Math.max(...feet) - y) / size);
+	};
+	const [his, there] = [hops(ice), hops(tower)];
+	assert.equal(his.length, there.length);
+	assert.ok(his.length > 45 && his.length < 55, `he has it for ${his.length} pictures`);
+	his.forEach((up, i) => assert.ok(Math.abs(up - there[i]) < 0.3, `picture ${i}: ${up.toFixed(1)} up, and ${there[i].toFixed(1)} at the tower`));
+	assert.ok(yeti(shows(ice).paper), 'then he stands on the ice as before');
+	// he never holds anybody up: the first slide ends it
+	ice.win();
+	ice.p.grid = ice.p.grid.map((row: string[]) => row.map(() => 'ice'));
+	ice.move('up');
+	assert.ok(yeti(shows(ice).paper));
+	// and so does a hint, whose arrow is where his coin is
+	ice.win();
+	ice.budget = 50;
+	ice.useHint();
+	assert.ok(ice.hint && yeti(shows(ice).paper));
 });
 
 test('Slippery Slope: on the top row he fits between the frame and the score', () => {

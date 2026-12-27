@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { GAME_KEYS } from '../../shared/games';
 import { ON_CHAIN } from '../config';
 import { Sfx } from '../games/audio';
-import { reduceMotion } from '../games/draw';
 import { BlizzardGlide } from '../games/glide';
 import { IcebergHop } from '../games/hop';
 import { itemsOf } from '../games/outfit';
@@ -20,9 +19,6 @@ import { bestLine } from '../lib/best';
 import { fetchArcade, fetchSnapshot } from '../lib/leaderboard';
 import { quietly, saveRun } from '../lib/saves';
 import { ItemArt } from './Closet';
-import { Hero } from './Hero';
-import { heroOn } from './hero-ice';
-import { SnowAngel } from './SnowAngel';
 
 export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 
@@ -128,21 +124,11 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 
 	const [phase, setPhase] = useState<Phase>('menu');
 	const [result, setResult] = useState<RunResult | null>(null);
-	/** Play again was just pressed: the ice round the big Lofi flies apart over the start of the new run. */
-	const [breaking, setBreaking] = useState(false);
-	useEffect(() => {
-		if (!breaking) return;
-		const t = setTimeout(() => setBreaking(false), 750);
-		return () => clearTimeout(t);
-	}, [breaking]);
 	const [deviceBest, setDeviceBest] = useState(() => readBest(gameId));
 	const best = Math.max(deviceBest, savedBest);
 	const bestRef = useRef(best);
 	bestRef.current = best;
 	const [isNewBest, setIsNewBest] = useState(false);
-	const newBest = isNewBest && !!result && result.score >= best;
-	const newBestRef = useRef(newBest);
-	newBestRef.current = newBest;
 	const [muted, setMuted] = useState(readMuted);
 	const [musicOn, setMusicOn] = useState(readMusicOn);
 	const [settingsOpen, setSettingsOpen] = useState(false);
@@ -176,7 +162,6 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 	const onOver = useCallback(
 		(r: RunResult) => {
 			setResult(r);
-			setBadges([]);
 			if (runRef.current) runRef.current.score = r.score;
 			void save();
 			const prev = readBest(r.game);
@@ -279,13 +264,12 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 
 	const begin = useCallback(() => {
 		sfxRef.current.unlock();
-		const free = phaseRef.current === 'over' && heroOn('over', newBestRef.current).ice === 'whole' && !reduceMotion;
-		setBreaking(free);
-		if (free) sfxRef.current.shieldBreak();
-		else sfxRef.current.click();
+		sfxRef.current.click();
 		const g = gamesRef.current![gameId];
 		g.best = bestRef.current;
 		g.start();
+		setResult(null);
+		setBadges([]);
 		setPhaseBoth('playing');
 		runRef.current = ON_CHAIN ? { game: gameId, token: quietly(() => startRun(gameId).then((r) => r.token)), score: 0, sent: false } : null;
 		canvasRef.current?.focus({ preventScroll: true });
@@ -388,7 +372,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 				}
 				return;
 			}
-			if (p === 'playing' && gamesRef.current![gameId].keyDown(e.key)) e.preventDefault();
+			if (p === 'playing' && gamesRef.current![gameId].keyDown(e.key, e.repeat)) e.preventDefault();
 		};
 		const up = (e: KeyboardEvent) => gamesRef.current![gameId].keyUp(e.key);
 		// losing focus (clicking another window) only lets go of held keys; the run pauses only when the tab is hidden
@@ -467,8 +451,6 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 	}, [settingsOpen]);
 
 	const intro = INTRO[gameId];
-	const live = phase === 'playing' || phase === 'paused';
-	const leaving = breaking && live;
 
 	return (
 		<div className="stage-wrap">
@@ -537,89 +519,86 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 					</div>
 				</div>
 
-				{(!live || leaving) && (
-					<div className={`overlay with-hero ${leaving ? 'leaving' : phase}`} inert={leaving}>
-						<Hero {...heroOn(leaving ? 'leaving' : phase === 'over' ? 'over' : 'menu', newBest)} />
-						{phase === 'menu' && (
-							<div className="menu-card">
-								<div className="picker">
-									<button className="arrow" onClick={() => step(-1)} aria-label="Previous game">
-										‹
-									</button>
-									<h2>{GAME_NAMES[gameId]}</h2>
-									<button className="arrow" onClick={() => step(1)} aria-label="Next game">
-										›
-									</button>
-								</div>
-								<div className="dots" aria-hidden="true">
-									{GAME_IDS.map((g) => (
-										<span key={g} className={g === gameId ? 'on' : undefined} />
-									))}
-								</div>
-								<p className="menu-goal">{intro.text}</p>
-								<p className="menu-controls">{TOUCH ? intro.touch : intro.controls}</p>
-								<div className="menu-best">{bestLine(best, bestLoading)}</div>
-								<button className="btn" onClick={begin}>
-									Play
+				{phase === 'menu' && (
+					<div className="overlay menu">
+						<div className="menu-card">
+							<div className="picker">
+								<button className="arrow" onClick={() => step(-1)} aria-label="Previous game">
+									‹
+								</button>
+								<h2>{GAME_NAMES[gameId]}</h2>
+								<button className="arrow" onClick={() => step(1)} aria-label="Next game">
+									›
 								</button>
 							</div>
-						)}
-						{phase !== 'menu' && result && (
-							<div className="end-card">
-								<div className="end-score">
-									<h2>{result.headline}</h2>
-									<div className="score-big">{result.score}</div>
-									<div className="menu-best">{newBest ? 'New best!' : `Best ${best}`}</div>
-								</div>
-								<div className="end-next">
-									<dl className="run-stats">
-										{result.stats.map((s) => (
-											<div key={s.label}>
-												<dt>{s.label}</dt>
-												<dd>{s.value}</dd>
-											</div>
-										))}
-									</dl>
-									{badges.length > 0 && (
-										<div className="badges-earned" role="status">
-											{badges.map((b) => (
-												<figure key={`${b.game}-${b.tier}`}>
-													<span>
-														<img src={badgeArt(b.game, b.tier)} alt="" width={64} height={64} />
-														{itemsOf(GAME_KEYS[b.game], b.tier).map(({ id }) => (
-															<ItemArt key={id} id={id} />
-														))}
-													</span>
-													<figcaption>{TIER_NAMES[b.tier]} badge</figcaption>
-												</figure>
-											))}
-										</div>
-									)}
-									<button className="btn" onClick={begin}>
-										Play again
-									</button>
-									<button className="link-btn small" onClick={quit}>
-										Quit to menu
-									</button>
-								</div>
+							<div className="dots" aria-hidden="true">
+								{GAME_IDS.map((g) => (
+									<span key={g} className={g === gameId ? 'on' : undefined} />
+								))}
 							</div>
-						)}
+							<p className="menu-goal">{intro.text}</p>
+							<p className="menu-controls">{TOUCH ? intro.touch : intro.controls}</p>
+							<div className="menu-best">{bestLine(best, bestLoading)}</div>
+							<button className="btn" onClick={begin}>
+								Play
+							</button>
+						</div>
 					</div>
 				)}
 
 				{phase === 'paused' && (
-					<div className="overlay with-hero paused">
-						<SnowAngel />
-						<div className="pause-card">
-							<h2>Paused</h2>
-							<button className="btn" onClick={resume}>
-								Resume
+					<div className="overlay">
+						<h2>Paused</h2>
+						<button className="btn" onClick={resume}>
+							Resume
+						</button>
+						<div className="pause-actions">
+							<button className="link-btn" onClick={begin}>
+								Restart
 							</button>
-							<div className="pause-actions">
-								<button className="link-btn" onClick={begin}>
-									Restart
+							<button className="link-btn" onClick={quit}>
+								Quit to menu
+							</button>
+						</div>
+					</div>
+				)}
+
+				{phase === 'over' && result && (
+					<div className="overlay">
+						<div className="end-card">
+							<div className="end-score">
+								<h2>{result.headline}</h2>
+								<div className="score-big">{result.score}</div>
+								<div className="menu-best">{isNewBest && result.score >= best ? 'New best!' : `Best ${best}`}</div>
+							</div>
+							<div className="end-next">
+								<dl className="run-stats">
+									{result.stats.map((s) => (
+										<div key={s.label}>
+											<dt>{s.label}</dt>
+											<dd>{s.value}</dd>
+										</div>
+									))}
+								</dl>
+								{badges.length > 0 && (
+									<div className="badges-earned" role="status">
+										{badges.map((b) => (
+											<figure key={`${b.game}-${b.tier}`}>
+												<span>
+													<img src={badgeArt(b.game, b.tier)} alt="" width={64} height={64} />
+													{itemsOf(GAME_KEYS[b.game], b.tier).map(({ id }) => (
+														<ItemArt key={id} id={id} />
+													))}
+												</span>
+												<figcaption>{TIER_NAMES[b.tier]} badge</figcaption>
+											</figure>
+										))}
+									</div>
+								)}
+								<button className="btn" onClick={begin}>
+									Play again
 								</button>
-								<button className="link-btn" onClick={quit}>
+								<button className="link-btn small" onClick={quit}>
 									Quit to menu
 								</button>
 							</div>

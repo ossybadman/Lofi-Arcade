@@ -1,10 +1,10 @@
-import { clamp, COLORS, drawTexts, ell, inRun, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { clamp, COLORS, drawTexts, ell, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
 import { drawFlag } from './flag';
-import { drawDoor } from './slide-blocks';
+import { drawCoin, drawDoor } from './slide-blocks';
 import { BX, BY, CELL, GC, GR, GX, GY, type Cell } from './slide-grid';
 import { FOOT, paintBoard, paintButton, sceneAt, type Scene } from './slide-scenes';
+import { CHEER } from './lofi';
 import { Slider } from './slider';
-import { drawSuiCoin } from './sui-coin';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 type Dir = 'up' | 'down' | 'left' | 'right';
@@ -52,14 +52,11 @@ const UNDO_COST = 1;
 const HEARTS = 3;
 /** How long the door takes to swing open or shut, in seconds. */
 const SWING = 0.28;
-/** How long he is at the door before the next puzzle: he lifts his coin and holds it up for a little while. */
-const HOLD = 1.6;
-/** His feet are this far under the middle of his tile, and lower on the doorstep. Under the score his coin needs more room. */
+/** His feet are this far under the middle of his tile. */
 const FEET = 20;
-const DOORSTEP = 28;
-const DOORSTEP_ON_TOP = 31;
-/** How long one scene takes to turn into the next. */
+/** How long one scene, and one board, takes to turn into the next. */
 const DAY_TURNS = 1.1;
+const BOARD_TURNS = 0.2;
 
 /**
  * Moves a puzzle adds to the budget on top of its par. Generous early, then none, but never short,
@@ -206,8 +203,8 @@ export class SlipperySlope implements Game {
 	private moves = 0;
 	private trail: { from: Pt; to: Pt }[] = [];
 	private anim: { from: Pt; to: Pt; u: number; dur: number; path: [number, number][]; dir: Dir; mask: number; won: boolean } | null = null;
-	/** Counts down while he is at the door with his coin. */
-	private winT = 0;
+	/** Goes from 1 to 0 after a win, while he holds a Sui coin over his head. The next puzzle is already there. */
+	private cheer = 0;
 	/** How far the door is open, 0 to 1. */
 	private door = 0;
 	/** Counts down after a coin, while the number on the door is big. */
@@ -219,6 +216,8 @@ export class SlipperySlope implements Game {
 	private marked = false;
 	private endT = 0;
 	private down: { x: number; y: number } | null = null;
+	/** the key of the last slide */
+	private slid = '';
 	private restartBox = { x: GX, y: GY + GR * CELL + 20, w: 96, h: 32 };
 	private undoBox = { x: GX + 106, y: GY + GR * CELL + 20, w: 96, h: 32 };
 	private hintBox = { x: GX + 212, y: GY + GR * CELL + 20, w: 96, h: 32 };
@@ -236,6 +235,8 @@ export class SlipperySlope implements Game {
 	/** the frame, tiles and rocks only change per puzzle, so they are drawn once */
 	private board: HTMLCanvasElement | null = null;
 	private boardOf: [Puzzle, Scene, scale: number] | null = null;
+	/** the board before this one, which fades out over it */
+	private last: { board: HTMLCanvasElement; since: number } | null = null;
 	/** the scene's background, drawn once per scene and view size since it is costly */
 	private bg: HTMLCanvasElement | null = null;
 	private bgOf: { scene: Scene; key: string } | null = null;
@@ -276,7 +277,6 @@ export class SlipperySlope implements Game {
 		this.coinsGot = 0;
 		this.level = 0;
 		this.texts = [];
-		this.down = null;
 		this.endT = 0;
 		this.budget = 0;
 		this.hearts = HEARTS;
@@ -286,6 +286,7 @@ export class SlipperySlope implements Game {
 		this.flashT = 0;
 		this.side = 1;
 		this.past = null;
+		this.last = null;
 		this.next();
 	}
 
@@ -307,6 +308,8 @@ export class SlipperySlope implements Game {
 		this.startBudget = this.budget;
 		this.moves = 0;
 		this.door = 0;
+		// a swipe that began on the last puzzle is not for this one
+		this.down = null;
 		this.markBest();
 		this.place();
 	}
@@ -324,14 +327,14 @@ export class SlipperySlope implements Game {
 		this.mask = 0;
 		this.trail = [];
 		this.anim = null;
-		this.winT = 0;
+		this.cheer = 0;
 		this.hint = null;
 		this.history = [];
 		this.checkLow();
 	}
 
 	private get canUndo() {
-		return this.state === 'play' && !this.anim && !this.winT && this.history.length > 0 && this.budget > UNDO_COST;
+		return this.state === 'play' && !this.anim && this.history.length > 0 && this.budget > UNDO_COST;
 	}
 
 	/** Take back the last slide: Lofi goes back and any coins it picked up return. Costs UNDO_COST moves. */
@@ -367,13 +370,13 @@ export class SlipperySlope implements Game {
 	/** Restart is offered while a heart is left and the puzzle is not already fresh. */
 	private get canRestart() {
 		const fresh = this.mask === 0 && this.x === this.p.sx && this.y === this.p.sy && this.budget === this.startBudget;
-		return this.state === 'play' && !this.winT && !this.anim && !fresh && this.hearts > 0;
+		return this.state === 'play' && !this.anim && !fresh && this.hearts > 0;
 	}
 
 	/** Spend a heart: Lofi goes back to the start with the moves the puzzle began with. */
 	private restart() {
 		if (!this.canRestart) {
-			if (this.state === 'play' && !this.anim && !this.winT) this.host.sfx.land();
+			if (this.state === 'play' && !this.anim) this.host.sfx.land();
 			return;
 		}
 		this.hearts--;
@@ -387,7 +390,7 @@ export class SlipperySlope implements Game {
 
 	/** A hint is offered only while there is a way out and enough moves to pay for it and still finish. */
 	private get canHint() {
-		return this.state === 'play' && !this.anim && !this.winT && !this.hint && this.need > 0 && this.budget - HINT_COST >= this.need;
+		return this.state === 'play' && !this.anim && !this.hint && this.need > 0 && this.budget - HINT_COST >= this.need;
 	}
 
 	/**
@@ -395,7 +398,7 @@ export class SlipperySlope implements Game {
 	 * no way out, or when paying would leave too few moves to finish.
 	 */
 	private useHint() {
-		if (this.state !== 'play' || this.anim || this.winT || this.hint) return;
+		if (this.state !== 'play' || this.anim || this.hint) return;
 		const b = bestMove(this.p, this.x, this.y, this.mask);
 		if (!b || this.budget - HINT_COST < b.left) {
 			this.host.sfx.land();
@@ -403,37 +406,38 @@ export class SlipperySlope implements Game {
 		}
 		this.budget -= HINT_COST;
 		this.hint = b.dir;
+		// its arrow is where his coin would be
+		this.cheer = 0;
 		this.say(`-${HINT_COST} moves`, COLORS.ice, 14);
 		this.host.sfx.click();
 		this.checkLow();
 	}
 
-	/** Words that rise and go, kept inside the board. */
-	private text(txt: string, x: number, y: number, col: string, size: number) {
-		this.texts.push({ txt, x: Math.min(Math.max(x, GX + 56), GX + GC * CELL - 56), y, col, size, life: 1 });
-	}
-
 	/**
-	 * Words where Lofi is, on one line or two. They rise from over his head. In the first two rows that would be into the
-	 * score, and at the door into his coin, so there they rise from under him and are gone before they reach his feet.
+	 * Words where Lofi is, one thing at a time, kept inside the board. They rise from `over` him. In the first two rows that
+	 * would be into the score, so there they rise from under him and are gone before they reach his feet.
 	 */
-	private say(txt: string, col: string, size: number, line = 0) {
+	private say(txt: string, col: string, size: number, over = 47) {
 		const { px, py } = cellXY(this.x, this.y);
-		this.text(txt, px, py + (this.y < 2 || this.winT ? 82 + line * 22 : -47), col, size);
+		const x = clamp(px, GX + 56, GX + GC * CELL - 56);
+		this.texts = [{ txt, x, y: py + (this.y < 2 ? 82 : -over), col, size, life: 1 }];
 	}
 
 	private move(dir: Dir) {
-		if (this.state !== 'play' || this.anim || this.winT || this.budget <= 0) return;
+		if (this.state !== 'play' || this.anim || this.budget <= 0) return false;
 		const [dx, dy] = DIRS[dir];
 		const r = slide(this.p, this.x, this.y, this.mask, dx, dy);
 		if (!r.path.length) {
 			this.host.sfx.land();
-			return;
+			return false;
 		}
 		this.history.push({ x: this.x, y: this.y, mask: this.mask });
 		this.moves++;
 		this.budget--;
 		this.hint = null;
+		this.cheer = 0;
+		// he never slides through his own words
+		if (dy) this.texts = [];
 		const from = cellXY(this.x, this.y);
 		const to = cellXY(r.x, r.y);
 		if (dir === 'left' || dir === 'right') this.side = dir === 'left' ? -1 : 1;
@@ -442,6 +446,7 @@ export class SlipperySlope implements Game {
 		this.x = r.x;
 		this.y = r.y;
 		this.host.sfx.whoosh();
+		return true;
 	}
 
 	private get full() {
@@ -454,6 +459,7 @@ export class SlipperySlope implements Game {
 		this.texts = updateTexts(this.texts, dt);
 		this.him.step(dt, this.anim ? DIRS[this.anim.dir][0] : 0);
 		if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt);
+		if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt * CHEER);
 		if (this.state === 'ending') {
 			this.endT -= dt;
 			if (this.endT <= 0) this.finish();
@@ -491,39 +497,29 @@ export class SlipperySlope implements Game {
 			this.refillT -= dt;
 			if (this.refillT <= 0) this.restart();
 		}
-		if (this.winT > 0) {
-			this.winT -= dt;
-			if (this.winT <= 0) {
-				this.winT = 0;
-				this.level++;
-				this.next();
-			}
-		}
 	}
 
-	/** He is at the door: he holds up his coin, and after a little while the next puzzle comes. */
+	/** He is through the door: the next puzzle is there at once, and he starts it with a Sui coin over his head. */
 	private win() {
-		this.winT = HOLD;
 		this.solved++;
 		const nCoins = this.p.coins.length;
 		this.coinsGot += nCoins;
 		const mult = pointsMult(this.level);
 		let pts = (SOLVE_PTS + nCoins * COIN_PTS) * mult;
-		// nothing said before gets in the way of what he has won
-		this.texts = [];
-		if (this.moves <= this.p.par) {
-			this.streak++;
+		const par = this.moves <= this.p.par;
+		this.streak = par ? this.streak + 1 : 0;
+		if (par) {
 			pts += PAR_PTS * mult + streakBonus(this.streak);
 			this.parHits++;
-			this.say(`Par! +${pts}`, COLORS.gold, 20);
-			if (this.streak >= 2) this.say(`${this.streak} in a row`, COLORS.snow, 13, 1);
-			this.host.sfx.perfect(Math.min(5, 2 + this.streak));
-		} else {
-			this.streak = 0;
-			this.say(`+${pts}`, COLORS.snow, 20);
-			this.host.sfx.perfect(0);
 		}
 		this.score += pts;
+		this.level++;
+		this.next();
+		this.cheer = 1;
+		// over his coin
+		if (par) this.say(`Par! +${pts}`, COLORS.gold, 20, 60);
+		else this.say(`+${pts}`, COLORS.snow, 20, 60);
+		this.host.sfx.perfect(par ? Math.min(5, 2 + this.streak) : 0);
 	}
 
 	/** Out of moves with a heart left: say so, then a heart is spent and the puzzle starts over by itself. */
@@ -618,7 +614,7 @@ export class SlipperySlope implements Game {
 		}
 		this.move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
 	}
-	keyDown(key: string) {
+	keyDown(key: string, again = false) {
 		const map: Record<string, Dir> = {
 			ArrowUp: 'up', w: 'up', W: 'up',
 			ArrowDown: 'down', s: 'down', S: 'down',
@@ -626,7 +622,8 @@ export class SlipperySlope implements Game {
 			ArrowRight: 'right', d: 'right', D: 'right',
 		};
 		if (map[key]) {
-			this.move(map[key]);
+			// held down, a key slides him only once: the next puzzle is there at once, and its first slide is a new press
+			if (!(again && key === this.slid) && this.move(map[key])) this.slid = key;
 			return true;
 		}
 		if (key === 'r' || key === 'R') {
@@ -649,9 +646,25 @@ export class SlipperySlope implements Game {
 	}
 
 	// ---------- drawing ----------
+	/** Paint what was there before over what is there now, less and less of it. False once it is gone. */
+	private fades(c: CanvasRenderingContext2D, what: HTMLCanvasElement, since: number, takes: number, t: number, x: number, y: number, w: number, h: number) {
+		const left = 1 - (t - since) / takes;
+		if (left <= 0 || left > 1) return false;
+		c.globalAlpha = left;
+		c.drawImage(what, x, y, w, h);
+		c.globalAlpha = 1;
+		return true;
+	}
+
 	/** The land behind the board. When the scene changes, the one before fades out over it. */
 	private drawLand(c: CanvasRenderingContext2D, scale: number, t: number) {
-		const { scene, vw, vh, foot } = this;
+		const { scene, foot } = this;
+		// The picture is a whole number of screen points wide and high, and the window often is not. So it is painted to its
+		// own edge and shown at its own size: squeezed to fit, it leaves a dark line at the right and bottom of the window.
+		const wide = Math.ceil(this.vw * scale);
+		const high = Math.ceil(this.vh * scale);
+		const vw = wide / scale;
+		const vh = high / scale;
 		const key = `${vw} ${vh} ${foot} ${scale}`;
 		if (!this.bg || this.bgOf?.scene !== scene || this.bgOf.key !== key) {
 			const before = this.bgOf?.key === key && this.level > 0 && !reduceMotion ? this.bg : null;
@@ -662,8 +675,8 @@ export class SlipperySlope implements Game {
 				this.past = { bg: before, since: t };
 			}
 			const cv = document.createElement('canvas');
-			cv.width = Math.ceil(vw * scale);
-			cv.height = Math.ceil(vh * scale);
+			cv.width = wide;
+			cv.height = high;
 			const land = cv.getContext('2d')!;
 			land.scale(scale, scale);
 			scene.bg(land, vw, vh, foot);
@@ -672,21 +685,12 @@ export class SlipperySlope implements Game {
 		}
 		c.drawImage(this.bg, 0, 0, vw, vh);
 		scene.live?.(c, vw, vh, t);
-		if (!this.past) return;
-		const left = 1 - (t - this.past.since) / DAY_TURNS;
-		if (left > 0 && left <= 1) {
-			c.globalAlpha = left;
-			c.drawImage(this.past.bg, 0, 0, vw, vh);
-			c.globalAlpha = 1;
-		} else this.past = null;
+		if (this.past && !this.fades(c, this.past.bg, this.past.since, DAY_TURNS, t, 0, 0, vw, vh)) this.past = null;
 	}
 
-	/** Lofi, seen from the middle of his tile. The last bit of his slide to the door takes him onto the doorstep. */
+	/** Lofi, seen from the middle of his tile. */
 	private drawHim(c: CanvasRenderingContext2D, x: number, y: number, t: number) {
-		const { anim, winT, side } = this;
-		const onStep = anim?.won ? clamp((anim.u - 1) * anim.path.length + 1, 0, 1) : winT ? 1 : 0;
-		const step = this.y ? DOORSTEP : DOORSTEP_ON_TOP;
-		this.him.draw(c, x, y + FEET + (step - FEET) * onStep, { side, since: winT ? HOLD - winT : null, t });
+		this.him.draw(c, x, y + FEET, { side: this.side, cheer: this.cheer, t });
 	}
 
 	/** A chevron pointing dir, centred on (cx, cy). */
@@ -712,11 +716,13 @@ export class SlipperySlope implements Game {
 		c.translate(ox, oy);
 
 		if (!this.board || !this.boardOf || this.boardOf[0] !== this.p || this.boardOf[1] !== scene || this.boardOf[2] !== scale) {
+			this.last = this.board && this.boardOf?.[2] === scale && this.level > 0 && !reduceMotion ? { board: this.board, since: t } : null;
 			this.board = paintBoard(scene, scale, this.p.grid);
 			this.boardOf = [this.p, scene, scale];
 		}
 		// some scenes make the picture a little larger than the board, for its shadow
 		c.drawImage(this.board, BX, BY, this.board.width / scale, this.board.height / scale);
+		if (this.last && !this.fades(c, this.last.board, this.last.since, BOARD_TURNS, t, BX, BY, this.last.board.width / scale, this.last.board.height / scale)) this.last = null;
 
 		const left = this.p.coins.filter((_, i) => !(this.mask & (1 << i))).length;
 		for (let y = 0; y < GR; y++)
@@ -729,7 +735,7 @@ export class SlipperySlope implements Game {
 		this.p.coins.forEach((k, i) => {
 			if (this.mask & (1 << i)) return;
 			const p = cellXY(k % GC, Math.floor(k / GC));
-			drawSuiCoin(c, p.px, p.py, 11, t, i);
+			drawCoin(c, p.px, p.py);
 		});
 
 		c.strokeStyle = scene.trail;
@@ -757,7 +763,7 @@ export class SlipperySlope implements Game {
 			lx = p.px;
 			ly = p.py;
 		}
-		if (inRun(this.state)) this.drawHim(c, lx, ly, t);
+		this.drawHim(c, lx, ly, t);
 		// hint: a pulsing gold arrow beside Lofi pointing the way to slide
 		if (this.hint && !this.anim) {
 			const [dx, dy] = DIRS[this.hint];
@@ -773,7 +779,7 @@ export class SlipperySlope implements Game {
 		}
 		drawTexts(c, this.texts);
 
-		if (inRun(this.state)) this.drawHud(c, scene);
+		this.drawHud(c, scene);
 		c.restore();
 	}
 
@@ -783,14 +789,13 @@ export class SlipperySlope implements Game {
 		const pulse = this.flashT > 0 ? 1 + 0.25 * Math.abs(Math.sin(this.flashT * 10)) : 1;
 		const mult = pointsMult(this.level);
 		label(c, String(this.score), 26, 56, 38, COLORS.score, 'left');
-		// at a win the words by Lofi say it, and he may be cheering right here
-		if (this.streak >= 2 && !this.winT) label(c, `${this.streak} in a row`, 26, 88, 12, COLORS.gold, 'left');
+		if (this.streak >= 2) label(c, `${this.streak} in a row`, 26, 88, 12, COLORS.gold, 'left');
 		label(c, String(this.budget), W / 2, 56, Math.round(30 * pulse), low ? COLORS.ember : COLORS.snow);
 		label(c, this.budget === 1 ? 'move left' : 'moves left', W / 2, 80, 12, low ? COLORS.ember : COLORS.ice);
 		label(c, `Puzzle ${this.level + 1}${mult > 1 ? `  x${mult}` : ''}`, W - 20, 52, 13, COLORS.ice, 'right');
 		for (let i = 0; i < HEARTS; i++) this.heart(c, scene.heart, W - 30 - (HEARTS - 1 - i) * 24, 76, 9, i < this.hearts);
-		// the pause screen shows the footer; in a short window it lies over the buttons, so they stay out of it
-		if (this.state === 'paused' && this.offset().oy + this.restartBox.y + this.restartBox.h > this.vh - this.foot) return;
+		// outside a run the footer is on show; in a short window it lies over the buttons, so they stay out of it
+		if (this.state !== 'play' && this.state !== 'ending' && this.offset().oy + this.restartBox.y + this.restartBox.h > this.vh - this.foot) return;
 		paintButton(c, scene, this.restartBox, 'Restart', this.canRestart);
 		paintButton(c, scene, this.undoBox, `Undo  -${UNDO_COST}`, this.canUndo);
 		paintButton(c, scene, this.hintBox, `Hint  -${HINT_COST}`, this.canHint);
