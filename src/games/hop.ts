@@ -1,6 +1,11 @@
-import { COLORS, drawTexts, ell, label, mod, rand, reduceMotion, showsScore, updateTexts, type FloatText } from './draw';
-import { drawLofiArt, drawLofiTree, drawWhiteTree } from './lofi-art';
-import { drawMoon, drawNightSky, drawStars, makeStars } from './sky';
+import { Clouds } from './clouds';
+import { drawSky, drawSun, ease, glass, lightAt, morningAt } from './dawn';
+import { COLORS, drawTexts, ell, inRun, label, mod, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { drawFlag } from './flag';
+import { drawAdrift, drawBottle } from './litter';
+import { drawLofi } from './lofi';
+import { drawLofiTree, drawWhiteTree } from './lofi-art';
+import { drawMoon, drawStars, makeStars } from './sky';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Floe {
@@ -15,6 +20,8 @@ interface Floe {
 	crackT: number;
 	sinking: boolean;
 	sunk: number;
+	/** How far off the middle a bottle stands on it, if there is one. */
+	bottle: number | null;
 }
 
 interface Jump {
@@ -34,9 +41,22 @@ interface Ring {
 	t: number;
 }
 
+/** A bottle Lofi has just picked up. */
+interface Pick {
+	x: number;
+	y: number;
+	t: number;
+}
+
 const LOFI_X = 100;
 const MAX_JUMP = 270;
 const JUMP_T = 0.62;
+/** How near the middle of the ice a landing is Perfect. */
+const perfectZone = (w: number) => Math.max(6, w * 0.1);
+/** Points for a bottle, how near it Lofi has to land, how wide the ice under one is at least, and how often there is one. */
+const BOTTLE = { points: 5, reach: 12, ice: 54, often: 0.36 };
+/** How long a bottle takes to go once Lofi has it, in seconds. */
+const PICK_T = 0.6;
 /** The first jumps of a run show dots along the way Lofi will go. */
 const AIM_JUMPS = 10;
 
@@ -59,6 +79,7 @@ export class IcebergHop implements Game {
 	readonly id = 'hop' as const;
 	readonly snowy = false;
 	state: GameState = 'idle';
+	best = 0;
 
 	private vw = W;
 	private vh = H;
@@ -71,6 +92,7 @@ export class IcebergHop implements Game {
 	private combo = 0;
 	private bestCombo = 0;
 	private perfects = 0;
+	private bottles = 0;
 	private crossed = 0;
 	private jumps = 0;
 	private charging = false;
@@ -78,6 +100,15 @@ export class IcebergHop implements Game {
 	private jump: Jump | null = null;
 	private texts: FloatText[] = [];
 	private rings: Ring[] = [];
+	private picks: Pick[] = [];
+	/** The water is clean up to here, where Lofi has been. */
+	private clean = LOFI_X;
+	/** How far the morning has come, 0 to 1, and the light it brings. */
+	private morning = 0;
+	private light = lightAt(0);
+	private lit = 0;
+	/** Morning clouds, warm on top and rosy underneath. */
+	private clouds = new Clouds('255,231,220', '238,170,190');
 	/** The ridge's grain texture, and the canvas it was made for. */
 	private grain: CanvasPattern | null = null;
 	private grainFor: CanvasRenderingContext2D | null = null;
@@ -88,6 +119,8 @@ export class IcebergHop implements Game {
 	private rel = 0;
 	private squash = 0;
 	private reason = '';
+	/** The floe with the flag at the best on it, once settled. */
+	private flagId: number | null = null;
 	private lx = LOFI_X;
 	private ly = this.sea - 8;
 
@@ -122,6 +155,7 @@ export class IcebergHop implements Game {
 		this.combo = 0;
 		this.bestCombo = 0;
 		this.perfects = 0;
+		this.bottles = 0;
 		this.crossed = 0;
 		this.jumps = 0;
 		this.charging = false;
@@ -129,11 +163,16 @@ export class IcebergHop implements Game {
 		this.jump = null;
 		this.texts = [];
 		this.rings = [];
+		this.picks = [];
+		this.clean = LOFI_X;
+		this.morning = this.lit = 0;
+		this.light = lightAt(0);
 		this.sink = 0;
 		this.cur = 0;
 		this.rel = 0;
 		this.squash = 0;
 		this.reason = '';
+		this.flagId = null;
 		this.floes.push(this.makeFloe(LOFI_X, 120, false, 0));
 		while (this.floes.length < 7) this.addFloe();
 		this.lx = LOFI_X;
@@ -144,21 +183,48 @@ export class IcebergHop implements Game {
 		// the menu shows a freshly built world that never updates while idle: play that one instead of rolling a new one
 		if (this.state !== 'idle') this.reset();
 		this.state = 'play';
+		// a best so small that its floe is in sight already
+		if (this.best) this.plantFlag(this.floes.find((f) => f.id === this.best + 1));
+	}
+
+	/** Stand the flag at the best on this floe. Its ice is whole, stays put, and holds nothing else. */
+	private plantFlag(f: Floe | undefined) {
+		if (!f) return;
+		this.flagId = f.id;
+		f.x = f.baseX;
+		f.cracked = false;
+		f.drift = 0;
+		f.bottle = null;
+	}
+
+	/**
+	 * Settle which floe the flag stands on: the one where the best is beaten at the latest, at a point a floe. Perfects bring
+	 * more, so it is only settled once that is the next floe out of sight.
+	 */
+	private settleFlag() {
+		if (!this.best || this.flagId !== null) return;
+		const next = this.floes.find((f) => f.baseX - f.w / 2 > this.camX + this.vw);
+		if (next && this.cur + this.best + 1 - this.score <= next.id) this.plantFlag(next);
 	}
 
 	private makeFloe(x: number, w: number, cracked: boolean, drift: number): Floe {
-		return { id: this.nextId++, x, baseX: x, w, cracked, drift, phase: rand(0, 6), crackT: -1, sinking: false, sunk: 0 };
+		return { id: this.nextId++, x, baseX: x, w, cracked, drift, phase: rand(0, 6), crackT: -1, sinking: false, sunk: 0, bottle: null };
 	}
 
 	private addFloe() {
 		const last = this.floes[this.floes.length - 1];
 		const n = this.nextId;
-		const w = Math.max(40, rand(72, 112) - n * 1.3);
+		// some ice holds a bottle: never two in a row, and none on the first jump
+		const holds = n > 1 && last.bottle === null && Math.random() < BOTTLE.often;
+		const w = Math.max(holds ? BOTTLE.ice : 40, rand(72, 112) - n * 1.3);
 		const gap = rand(55, 95 + Math.min(65, n * 1.3));
 		const x = last.baseX + last.w / 2 + gap + w / 2;
-		const cracked = n > 14 && Math.random() < Math.min(0.3, (n - 10) * 0.012);
+		const cracked = !holds && n > 14 && Math.random() < Math.min(0.3, (n - 10) * 0.012);
 		const drift = n > 20 && Math.random() < 0.35 ? rand(12, 26) * (Math.random() < 0.5 ? 1 : -1) : 0;
-		this.floes.push(this.makeFloe(x, w, cracked, drift));
+		const floe = this.makeFloe(x, w, cracked, drift);
+		// off to one side, clear of the middle and of the edge
+		if (holds) floe.bottle = rand(perfectZone(w) + 10, w / 2 - 10) * (Math.random() < 0.5 ? -1 : 1);
+		this.floes.push(floe);
 	}
 
 	private power() {
@@ -186,6 +252,8 @@ export class IcebergHop implements Game {
 		if (this.state !== 'play' || this.jump || this.sink) return;
 		const d = 30 + this.power() * MAX_JUMP;
 		this.jump = { x0: this.lx, y0: this.ly, d, u: 0, h: 50 + d * 0.25 };
+		// he goes up right through where a word may be
+		this.texts = [];
 		this.jumps++;
 		this.host.sfx.jump();
 	}
@@ -231,7 +299,7 @@ export class IcebergHop implements Game {
 			if (j.u >= 1) this.land();
 		} else if (this.sink > 0) {
 			// sink to chin depth, so only his head and raised hands stay above the water
-			this.ly = Math.min(this.ly + 60 * dt, this.sea + 52);
+			this.ly = Math.min(this.ly + 60 * dt, this.sea + 64);
 		} else {
 			const f = this.floes.find((fl) => fl.id === this.cur);
 			if (f) {
@@ -251,6 +319,13 @@ export class IcebergHop implements Game {
 
 		this.camX += (Math.max(0, this.lx - this.anchor()) - this.camX) * Math.min(1, dt * 4);
 		while (this.floes[this.floes.length - 1].baseX < this.camX + this.vw + 260) this.addFloe();
+		this.settleFlag();
+		// the water clears behind him, and the morning comes a little at a time
+		this.clean += Math.max(0, this.lx - this.clean) * Math.min(1, dt * 3);
+		this.morning += (morningAt(this.score) - this.morning) * Math.min(1, dt * 0.7);
+		if (Math.abs(this.morning - this.lit) > 0.002) this.light = lightAt((this.lit = this.morning));
+		for (const p of this.picks) p.t += dt;
+		this.picks = this.picks.filter((p) => p.t < PICK_T);
 		this.floes = this.floes.filter((f) => f.baseX + f.w > this.camX - 120 && f.sunk < 1.5);
 		for (const r of this.rings) r.t += dt;
 		this.rings = this.rings.filter((r) => r.t < 1.4);
@@ -271,21 +346,24 @@ export class IcebergHop implements Game {
 		const prev = this.cur;
 		this.cur = f.id;
 		this.rel = x - f.x;
+		const centered = f.id > prev && Math.abs(this.rel) <= perfectZone(f.w);
+		const bottle = !centered && f.bottle !== null && Math.abs(this.rel - f.bottle) <= BOTTLE.reach;
+		if (bottle) this.pickUp(f);
 		if (f.id <= prev) {
-			sfx.land();
+			if (!bottle) sfx.land();
 			return;
 		}
 		const skipped = f.id - prev;
 		this.crossed += skipped;
 		let pts = skipped;
-		if (Math.abs(x - f.x) <= Math.max(6, f.w * 0.1)) {
+		if (centered) {
 			this.combo++;
 			this.perfects++;
 			this.bestCombo = Math.max(this.bestCombo, this.combo);
 			pts += Math.min(this.combo, 5);
 			this.text(this.combo > 1 ? `Perfect ×${this.combo}` : 'Perfect!', x, this.ly - 100, COLORS.gold);
 			sfx.perfect(this.combo);
-		} else {
+		} else if (!bottle) {
 			this.combo = 0;
 			sfx.land();
 		}
@@ -296,6 +374,17 @@ export class IcebergHop implements Game {
 			sfx.crack();
 		}
 		this.score += pts;
+	}
+
+	/** Take the bottle off this ice. It keeps a combo going, as a Perfect does. */
+	private pickUp(f: Floe) {
+		if (f.bottle === null) return;
+		this.picks.push({ x: f.x + f.bottle, y: this.ly - 19, t: 0 });
+		f.bottle = null;
+		this.bottles++;
+		this.score += BOTTLE.points;
+		this.text(`+${BOTTLE.points}`, this.lx, this.ly - 100, COLORS.lofi);
+		this.host.sfx.flake();
 	}
 
 	private finish() {
@@ -309,6 +398,7 @@ export class IcebergHop implements Game {
 				{ label: 'Floes', value: String(this.crossed) },
 				{ label: 'Perfects', value: String(this.perfects) },
 				{ label: 'Best combo', value: String(this.bestCombo) },
+				{ label: 'Bottles', value: String(this.bottles) },
 			],
 		});
 	}
@@ -345,8 +435,8 @@ export class IcebergHop implements Game {
 		if (part === 'under') {
 			// opaque, so the surface waves don't show through; it fades into the deep water
 			const g = c.createLinearGradient(0, 16, 0, 40);
-			g.addColorStop(0, '#4c6d8e');
-			g.addColorStop(1, '#1c3651');
+			g.addColorStop(0, this.light.iceTop);
+			g.addColorStop(1, this.light.iceDeep);
 			c.fillStyle = g;
 			c.beginPath();
 			c.moveTo(-w / 2 + 4, 16);
@@ -490,6 +580,11 @@ export class IcebergHop implements Game {
 		c.restore();
 	}
 
+	/** Come up softly at the start of a run, for a flag that stands in sight already. */
+	private get soft() {
+		return Math.min(1, this.t * 2);
+	}
+
 	/**
 	 * A tile of tiny light and dark specks, made once and repeated over the ridge as a grain texture.
 	 * Dense and low in contrast, so it reads as snow surface rather than stars.
@@ -535,7 +630,7 @@ export class IcebergHop implements Game {
 		shape.lineTo(this.vw + 4, this.sea);
 		shape.closePath();
 		// the same bright snow as the Snowball Stack ground
-		c.fillStyle = '#e8f1fc';
+		c.fillStyle = this.light.snow;
 		c.fill(shape);
 		// fine snow grain over the whole ridge, sliding with it
 		const grain = this.ridgeGrain(c);
@@ -566,7 +661,7 @@ export class IcebergHop implements Game {
 			c.fill();
 		});
 		// the Snowball Stack ground's band along the snow's surface
-		c.strokeStyle = '#c9dbf0';
+		c.strokeStyle = this.light.skyline;
 		c.lineWidth = 4;
 		c.lineJoin = 'round';
 		c.beginPath();
@@ -613,7 +708,7 @@ export class IcebergHop implements Game {
 				u.globalCompositeOperation = 'source-over';
 				this.drawLofiPose(u, x, t, true);
 				u.globalCompositeOperation = 'source-atop';
-				u.fillStyle = 'rgba(22,52,110,.72)';
+				u.fillStyle = glass(this.light.depths, 0.72);
 				u.fillRect(0, 0, this.vw, this.vh);
 				c.save();
 				c.beginPath();
@@ -633,35 +728,64 @@ export class IcebergHop implements Game {
 
 	private drawLofiPose(c: CanvasRenderingContext2D, x: number, t: number, inWater: boolean) {
 		const air = this.jump !== null;
-		drawLofiArt(c, x, this.ly, 0.62, {
-			t,
+		drawLofi(c, x, this.ly, 0.72, {
+			// up in the air and in the water both hands go up
+			pose: air || inWater ? 'up' : 'stand',
 			squash: this.charging ? this.power() * 0.9 : this.squash * 0.6,
-			// in the water both hands go up, waving a little
-			arms: inWater ? 0.92 + (reduceMotion ? 0 : Math.sin(t * 14) * 0.08) : air ? 0.9 : this.charging ? 0.15 : 0,
+			lean: this.jump ? (this.jump.u - 0.5) * 0.4 : inWater && !reduceMotion ? Math.sin(t * 7) * 0.07 : 0,
 			shadow: !air && !inWater,
-			lean: this.jump ? (this.jump.u - 0.5) * 0.4 : 0,
+			t,
 		});
+	}
+
+	/** The sea: clean behind Lofi, murky ahead of him. By morning all of it has cleared. */
+	private drawWater(c: CanvasRenderingContext2D) {
+		const { vw, vh, sea, light } = this;
+		const deep = c.createLinearGradient(0, sea, 0, vh);
+		deep.addColorStop(0, light.far);
+		deep.addColorStop(1, light.near);
+		c.fillStyle = deep;
+		c.fillRect(0, sea, vw, vh - sea);
+		if (this.morning > 0.99) return;
+		const at = this.clean - this.camX;
+		const tint = c.createLinearGradient(at - 435, 0, at + 580, 0);
+		tint.addColorStop(0, 'rgba(70,190,232,.5)');
+		tint.addColorStop(0.32, 'rgba(66,176,222,.42)');
+		tint.addColorStop(0.5, 'rgba(58,110,112,.5)');
+		tint.addColorStop(0.68, 'rgba(56,84,72,.76)');
+		tint.addColorStop(1, 'rgba(50,72,60,.84)');
+		c.globalAlpha = 1 - this.morning;
+		c.fillStyle = tint;
+		c.fillRect(0, sea, vw, vh - sea);
+		c.globalAlpha = 1;
 	}
 
 	draw(c: CanvasRenderingContext2D, t: number) {
 		c.globalAlpha = 1;
 		const tt = reduceMotion ? 0 : t;
-		drawNightSky(c, this.vw, this.sea);
-		// stars drift with the camera, slower than the mountains, wrapping around the window
-		drawStars(c, stars, t, (s) => [mod(s.x * this.vw - this.camX * 0.08, this.vw), s.y * this.sea * 0.75]);
+		const { light, morning } = this;
+		drawSky(c, light, this.vw, this.sea);
+		// stars drift with the camera, slower than the mountains, wrapping around the window; they and the moon fade at first light
+		const starlight = 1 - ease(morning, 0, 0.55);
+		if (starlight > 0) drawStars(c, stars, t, (s) => [mod(s.x * this.vw - this.camX * 0.08, this.vw), s.y * this.sea * 0.75], starlight);
 		const m = this.moon;
-		drawMoon(c, m.x, m.y);
+		const moonlight = 1 - ease(morning, 0.15, 0.6);
+		if (moonlight > 0) {
+			c.globalAlpha = moonlight;
+			drawMoon(c, m.x, m.y);
+			c.globalAlpha = 1;
+		}
+		// the sun comes up behind the mountain, under where the moon was
+		const risen = ease(morning, 0.45, 1);
+		drawSun(c, m.x, this.sea, risen, ease(morning, 0.2, 0.9));
+		const cloudy = ease(morning, 0.48, 0.76);
+		if (cloudy > 0) this.clouds.draw(c, this.vw, this.vh, this.sea / 2 - 1228, 1335, tt - this.camX * 0.0036, cloudy);
 
 		// one soft mountain ridge sliding with the camera
 		this.drawRidge(c);
 
-		// night blue sea with the horizon line, matching the blue at the bottom of the sky
-		const sg = c.createLinearGradient(0, this.sea, 0, this.vh);
-		sg.addColorStop(0, '#1d4478');
-		sg.addColorStop(1, '#0a1a36');
-		c.fillStyle = sg;
-		c.fillRect(0, this.sea, this.vw, this.vh - this.sea);
-		c.strokeStyle = '#12284a';
+		this.drawWater(c);
+		c.strokeStyle = light.horizon;
 		c.lineWidth = 2.5;
 		c.beginPath();
 		c.moveTo(0, this.sea);
@@ -676,13 +800,13 @@ export class IcebergHop implements Game {
 			if (y > this.vh) break;
 			const step = 110 + row * 20;
 			const off = (((this.camX * (0.5 + row * 0.1) + tt * 12) % step) + step) % step;
-			const tint = row % 2 ? '4,12,30' : '170,198,245';
+			const tint = row % 2 ? light.trough : light.crest;
 			const peak = row % 2 ? 0.4 : 0.16;
 			for (let x = -off + (row % 3) * 30; x < this.vw + step; x += step) {
 				const rg = c.createLinearGradient(x, 0, x + 60, 0);
-				rg.addColorStop(0, `rgba(${tint},0)`);
-				rg.addColorStop(0.5, `rgba(${tint},${peak})`);
-				rg.addColorStop(1, `rgba(${tint},0)`);
+				rg.addColorStop(0, glass(tint, 0));
+				rg.addColorStop(0.5, glass(tint, peak));
+				rg.addColorStop(1, glass(tint, 0));
 				c.strokeStyle = rg;
 				c.beginPath();
 				c.moveTo(x, y);
@@ -693,16 +817,17 @@ export class IcebergHop implements Game {
 		// layers: waves, submerged ice, moonlight, rings, ice above water, then Lofi in front
 		for (const f of this.floes) this.drawFloe(c, f, 'under');
 
-		// moonlight reflection: a faint glow column with thin strips that fade out at their ends
+		// the moon or the sun on the water: a faint glow column with thin strips that fade out at their ends
+		const shine = Math.max(moonlight, risen);
 		const waterH = Math.max(1, this.vh - this.sea);
 		// the glow is a soft tall oval that fades out on every side, so it has no box edges
 		c.save();
 		c.translate(m.x, this.sea);
 		c.scale(1, Math.max(1, waterH / 90));
 		const col = c.createRadialGradient(0, 0, 0, 0, 0, 90);
-		col.addColorStop(0, 'rgba(223,233,255,.08)');
-		col.addColorStop(0.6, 'rgba(223,233,255,.03)');
-		col.addColorStop(1, 'rgba(223,233,255,0)');
+		col.addColorStop(0, glass(light.gleam, 0.08 * shine));
+		col.addColorStop(0.6, glass(light.gleam, 0.03 * shine));
+		col.addColorStop(1, glass(light.gleam, 0));
 		c.fillStyle = col;
 		c.beginPath();
 		c.arc(0, 0, 90, 0, Math.PI);
@@ -713,10 +838,9 @@ export class IcebergHop implements Game {
 			const w = (44 + d * 100) * (0.65 + 0.35 * Math.sin(tt * 0.9 + i * 1.7));
 			const x = m.x + Math.sin(tt * 0.6 + i * 0.8) * (6 + d * 14);
 			const strip = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
-			const a = 0.42 - d * 0.28;
-			strip.addColorStop(0, 'rgba(223,233,255,0)');
-			strip.addColorStop(0.5, `rgba(223,233,255,${a.toFixed(3)})`);
-			strip.addColorStop(1, 'rgba(223,233,255,0)');
+			strip.addColorStop(0, glass(light.gleam, 0));
+			strip.addColorStop(0.5, glass(light.gleam, (0.42 - d * 0.28) * shine));
+			strip.addColorStop(1, glass(light.gleam, 0));
 			c.fillStyle = strip;
 			c.beginPath();
 			c.ellipse(x, y, w / 2, 1.6, 0, 0, Math.PI * 2);
@@ -735,9 +859,16 @@ export class IcebergHop implements Game {
 		}
 		c.globalAlpha = 1;
 		const x = this.lx - this.camX;
-		// once Lofi falls in he stays in the water, also behind the game over card
-		const inWater = this.sink > 0 || this.reason !== '';
-		for (const f of this.floes) this.drawFloe(c, f, 'top');
+		const inWater = this.sink > 0;
+		for (const f of this.floes) {
+			this.drawFloe(c, f, 'top');
+			if (f.bottle !== null) drawBottle(c, f.x - this.camX + f.bottle, this.floeY(f) - 19, 0.95, f.bottle > 0 ? 0.08 : -0.08);
+			if (f.id !== this.flagId) continue;
+			c.save();
+			c.globalAlpha = this.soft;
+			drawFlag(c, f.x - this.camX + f.w * 0.3, this.floeY(f) - 3, 0.8, t);
+			c.restore();
+		}
 
 		if (this.charging && this.jumps < AIM_JUMPS) {
 			const d = 30 + this.power() * MAX_JUMP;
@@ -749,11 +880,19 @@ export class IcebergHop implements Game {
 			}
 		}
 
-		this.drawLofi(c, x, t, inWater);
+		if (inRun(this.state)) this.drawLofi(c, x, t, inWater);
+		// a bottle he has picked up goes up and fades
+		for (const p of this.picks) {
+			const k = p.t / PICK_T;
+			c.globalAlpha = 1 - ease(k, 0.55, 1);
+			drawBottle(c, p.x - this.camX, p.y - 84 * k * (2 - k), 0.95, k * 0.6);
+		}
+		c.globalAlpha = 1;
+		drawAdrift(c, this.vw, this.sea, this.camX, this.clean - this.camX, morning, t);
 		if (this.charging) {
 			const p = this.power();
 			const bx = x - 26;
-			const by = this.ly - 92;
+			const by = this.ly - 102;
 			c.fillStyle = 'rgba(12,26,51,.8)';
 			c.fillRect(bx - 2, by - 2, 56, 10);
 			c.fillStyle = p > 0.85 ? COLORS.ember : p > 0.5 ? COLORS.gold : COLORS.lofi;
@@ -763,7 +902,7 @@ export class IcebergHop implements Game {
 		c.translate(-this.camX, 0);
 		drawTexts(c, this.texts);
 		c.restore();
-		if (showsScore(this.state)) {
+		if (inRun(this.state)) {
 			label(c, String(this.score), this.vw / 2, 40, 38, COLORS.score);
 			if (this.combo > 1) label(c, `combo ×${this.combo}`, this.vw / 2, 72, 14, COLORS.gold);
 		}

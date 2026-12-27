@@ -3,10 +3,13 @@ import { isEnokiWallet, isGoogleWallet } from '@mysten/enoki';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { explorerAccount } from '../config';
 import { dropOldSignIn } from '../dapp-kit';
-import { useBadges } from '../lib/badges';
+import { keepOnly } from '../games/outfit';
+import { ALL_BADGES, useCollection } from '../lib/badges';
 import { bestBadge } from '../lib/best-badge';
+import { opens } from '../lib/collection';
 import { useName } from '../lib/names';
 import { BadgeArt, Badges } from './Badges';
+import { Closet, LofiPicture } from './Closet';
 import { PlayerName } from './PlayerName';
 
 export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; playing: boolean }) {
@@ -14,10 +17,15 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 	const dAppKit = useDAppKit();
 	const [menu, setMenu] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
-	const badges = useBadges(connection.account?.address);
-	const best = bestBadge(badges.data ?? []);
+	const collection = useCollection(connection.account?.address);
+	const best = bestBadge(collection.data?.badges ?? []);
 	const name = useName(connection.account?.address).data;
 	const justSignedIn = useRef(false);
+
+	// what Lofi wears comes with a badge, so an account without that badge finds him without it
+	useEffect(() => {
+		if (collection.data) keepOnly(opens(collection.data));
+	}, [collection.data]);
 
 	// a player who signs in and has no name yet gets to pick one: the menu opens for them, once
 	useEffect(() => {
@@ -63,15 +71,16 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 			</button>
 		);
 	}
-	if (!connection.account || !connection.wallet || otherWallet) {
-		return (
-			<button className="wallet-btn" onClick={onSignIn}>
-				Sign in
-			</button>
-		);
-	}
+	const player = connection.wallet && !otherWallet ? connection.account?.address : undefined;
+	const signIn = (
+		<button className="wallet-btn" onClick={onSignIn}>
+			Sign in
+		</button>
+	);
+	if (!player && !ALL_BADGES) return signIn;
 	return (
 		<div className="wallet-menu" ref={ref}>
+			{!player && signIn}
 			<button
 				className={best ? `avatar-btn tier-${best.tier}` : 'avatar-btn'}
 				onClick={() => setMenu((m) => !m)}
@@ -82,29 +91,36 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 			</button>
 			{menu && (
 				<div className="wallet-pop" role="dialog" aria-label="Your account">
-					<PlayerName player={connection.account.address} />
-					<Badges player={connection.account.address} />
-					<div className="account-links">
-						<button
-							onClick={() => {
-								setMenu(false);
-								void navigator.clipboard?.writeText(connection.account!.address).catch(() => undefined);
-							}}
-						>
-							Copy address
-						</button>
-						<a href={explorerAccount(connection.account.address)} target="_blank" rel="noreferrer">
-							View on Suiscan
-						</a>
-						<button
-							onClick={() => {
-								setMenu(false);
-								void dAppKit.disconnectWallet();
-							}}
-						>
-							Sign out
-						</button>
+					{player && <PlayerName player={player} />}
+					<div className="account-body">
+						<LofiPicture />
+						<Badges badges={collection.data?.badges} failed={collection.isError} />
+						<Closet collection={collection.data} />
 					</div>
+					{player && (
+						<div className="account-links">
+							<button
+								onClick={() => {
+									setMenu(false);
+									void navigator.clipboard?.writeText(player).catch(() => undefined);
+								}}
+							>
+								Copy address
+							</button>
+							<a href={explorerAccount(player)} target="_blank" rel="noreferrer">
+								View on Suiscan
+							</a>
+							<button
+								onClick={() => {
+									setMenu(false);
+									keepOnly(() => false);
+									void dAppKit.disconnectWallet();
+								}}
+							>
+								Sign out
+							</button>
+						</div>
+					)}
 				</div>
 			)}
 		</div>

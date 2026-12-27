@@ -1,0 +1,90 @@
+/** The blue Sui flag that stands where the player's best run ended, in every game. */
+import { ink } from './cloth';
+import { COLORS, ell, reduceMotion } from './draw';
+import { drawDrop } from './sui-coin';
+
+export const FLAG_BLUE = '#2b66e0';
+const FLAG_FOLD = '#1c49b8';
+const WOOD = '#82604c';
+const WOOD_SHADE = '#5f4334';
+
+/** The flag on its wooden pole, waving, with a little snow heaped round its foot at (x, y). About 110 tall at s = 1. */
+export function drawFlag(c: CanvasRenderingContext2D, x: number, y: number, s: number, t: number) {
+	if (reduceMotion) t = 0.9;
+	c.save();
+	c.translate(x, y);
+	c.scale(s, s);
+	c.fillStyle = 'rgba(20,45,90,.22)';
+	ell(c, 14, 1, 30, 5.5);
+	c.save();
+	c.rotate(-0.045);
+	c.lineJoin = 'round';
+	c.strokeStyle = COLORS.outline;
+	const pole = new Path2D();
+	pole.moveTo(-3, 3);
+	pole.lineTo(-2.3, -106);
+	pole.lineTo(2.3, -106);
+	pole.lineTo(3, 3);
+	pole.closePath();
+	c.fillStyle = WOOD;
+	c.fill(pole);
+	c.save();
+	c.clip(pole);
+	c.fillStyle = WOOD_SHADE;
+	c.fillRect(0.4, -110, 4, 116);
+	c.restore();
+	c.lineWidth = 1.6;
+	c.stroke(pole);
+	// the cloth, its loose end torn a little by the wind
+	const a = Math.sin(t * 3) * 2.5;
+	const b = Math.sin(t * 3 + 1.4) * 3;
+	const cloth = new Path2D();
+	cloth.moveTo(2, -102);
+	cloth.bezierCurveTo(22, -113 + a, 40, -92 + b, 74, -106 + a);
+	cloth.lineTo(67, -96 + a);
+	cloth.lineTo(71, -91 + a);
+	cloth.lineTo(62, -83 + a);
+	cloth.lineTo(65, -77 + a);
+	cloth.lineTo(57, -67 + a);
+	cloth.bezierCurveTo(42, -58 + b, 24, -72 + a, 2, -58);
+	cloth.closePath();
+	c.fillStyle = FLAG_BLUE;
+	c.fill(cloth);
+	c.save();
+	c.clip(cloth);
+	// two folds
+	c.fillStyle = FLAG_FOLD;
+	c.beginPath();
+	c.moveTo(2, -80);
+	c.quadraticCurveTo(12, -84, 14, -66);
+	c.lineTo(14, -50);
+	c.lineTo(0, -50);
+	c.closePath();
+	c.moveTo(46, -60);
+	c.quadraticCurveTo(48, -84, 56, -88);
+	c.quadraticCurveTo(58, -74, 74, -70);
+	c.lineTo(70, -50);
+	c.lineTo(44, -50);
+	c.closePath();
+	c.fill();
+	c.restore();
+	c.lineWidth = 1.8;
+	c.stroke(cloth);
+	drawDrop(c, 31, -84, 29);
+	c.fillStyle = WOOD;
+	ell(c, 0, -108, 4.6, 4.6);
+	ink(c);
+	c.restore();
+	c.beginPath();
+	c.moveTo(-17, 5);
+	c.quadraticCurveTo(-11, -7, -2, -6);
+	c.quadraticCurveTo(9, -9, 18, 5);
+	c.quadraticCurveTo(0, 9, -17, 5);
+	c.closePath();
+	c.fillStyle = '#ffffff';
+	c.fill();
+	c.lineWidth = 1.2;
+	c.strokeStyle = '#8fb0d8';
+	c.stroke();
+	c.restore();
+}

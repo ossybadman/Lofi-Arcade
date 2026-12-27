@@ -42,6 +42,8 @@ export interface GameHost {
 export interface Game {
 	readonly id: GameId;
 	state: GameState;
+	/** The best to beat, set before a run starts: a flag stands where that run ended. 0 while there is none. */
+	best: number;
 	reset(): void;
 	start(): void;
 	/** Set the logical view size (always at least W by H), and how far up its bottom edge the footer's words reach. */

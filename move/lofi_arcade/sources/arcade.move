@@ -2,6 +2,8 @@
 /// Lofi the Yeti mini-games (Avalanche Run, Snowball Stack, Iceberg Hop,
 /// Slippery Slope and Blizzard Glide).
 ///
+/// Every badge brings something for Lofi to wear, each an NFT in the same collection.
+///
 /// Scores are submitted with a ticket signed by the game server (ed25519).
 /// The server checks that a run is plausible before it signs, and every
 /// ticket can be used once. The leaderboard and play counts are also
@@ -34,6 +36,8 @@ const VERSION: u64 = 1;
 /// 0 = Avalanche Run, 1 = Snowball Stack, 2 = Iceberg Hop, 3 = Slippery Slope, 4 = Blizzard Glide
 const GAME_COUNT: u8 = 5;
 const TICKET_DOMAIN: vector<u8> = b"LOFI_ARCADE_SCORE_V1";
+/// Bronze, silver and gold.
+const TIER_COUNT: u8 = 3;
 
 // === Structs ===
 
@@ -72,6 +76,7 @@ public struct Arcade has key {
 
 public struct PlayerGame has copy, drop, store { player: address, game: u8 }
 
+/// The things to wear that come with a badge have a key too, each `TIER_COUNT` tiers after the one before it.
 public struct BadgeKey has copy, drop, store { player: address, game: u8, tier: u8 }
 
 /// The data the game server signs. Encoded as TICKET_DOMAIN || bcs(ScoreTicket).
@@ -84,7 +89,9 @@ public struct ScoreTicket has copy, drop {
     expires_ms: u64,
 }
 
-/// A collectible badge for reaching a score tier.
+/// A collectible of the arcade: a badge for reaching a score tier, or what that badge brings for Lofi to wear.
+/// They are of one kind so that they make one collection. The picture tells them apart: it is in /badges/ or
+/// in /items/.
 public struct Badge has key, store {
     id: UID,
     name: String,
@@ -106,8 +113,29 @@ public struct ScoreSubmitted has copy, drop {
     timestamp_ms: u64,
 }
 
+/// The same run with its game in words, so an explorer shows which game a score was saved for.
+public struct RunSaved has copy, drop {
+    game: String,
+    player: address,
+    score: u64,
+    best: u64,
+    new_best: bool,
+    plays: u64,
+    timestamp_ms: u64,
+}
+
 public struct BadgeMinted has copy, drop {
     badge_id: ID,
+    player: address,
+    game: u8,
+    tier: u8,
+    score: u64,
+}
+
+/// Something to wear came with a badge.
+public struct ItemMinted has copy, drop {
+    item_id: ID,
+    name: String,
     player: address,
     game: u8,
     tier: u8,
@@ -197,6 +225,74 @@ public fun submit_score_for(
     record(arcade, player, game, score, now, ctx);
 }
 
+// One save per game. They do the same as `submit_score_for`; an explorer lists a transaction by the name of
+// the function it calls, so this is how each save says which game it is for.
+
+public fun save_avalanche_run(
+    arcade: &mut Arcade,
+    player: address,
+    score: u64,
+    nonce: u64,
+    expires_ms: u64,
+    signature: vector<u8>,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    submit_score_for(arcade, player, 0, score, nonce, expires_ms, signature, clock, ctx);
+}
+
+public fun save_snowball_stack(
+    arcade: &mut Arcade,
+    player: address,
+    score: u64,
+    nonce: u64,
+    expires_ms: u64,
+    signature: vector<u8>,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    submit_score_for(arcade, player, 1, score, nonce, expires_ms, signature, clock, ctx);
+}
+
+public fun save_iceberg_hop(
+    arcade: &mut Arcade,
+    player: address,
+    score: u64,
+    nonce: u64,
+    expires_ms: u64,
+    signature: vector<u8>,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    submit_score_for(arcade, player, 2, score, nonce, expires_ms, signature, clock, ctx);
+}
+
+public fun save_slippery_slope(
+    arcade: &mut Arcade,
+    player: address,
+    score: u64,
+    nonce: u64,
+    expires_ms: u64,
+    signature: vector<u8>,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    submit_score_for(arcade, player, 3, score, nonce, expires_ms, signature, clock, ctx);
+}
+
+public fun save_blizzard_glide(
+    arcade: &mut Arcade,
+    player: address,
+    score: u64,
+    nonce: u64,
+    expires_ms: u64,
+    signature: vector<u8>,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    submit_score_for(arcade, player, 4, score, nonce, expires_ms, signature, clock, ctx);
+}
+
 /// The exact bytes the server signs for a ticket.
 public fun ticket_message(
     arcade: ID,
@@ -281,6 +377,11 @@ public fun has_badge(arcade: &Arcade, player: address, game: u8, tier: u8): bool
     arcade.badges_claimed.contains(BadgeKey { player, game, tier })
 }
 
+/// Whether a player was given a thing that comes with this badge: 0 is the first one, 1 the second.
+public fun has_item(arcade: &Arcade, player: address, game: u8, tier: u8, nth: u8): bool {
+    arcade.badges_claimed.contains(item_key(player, game, tier, nth))
+}
+
 public fun leaderboard_blob_id(arcade: &Arcade): String { arcade.leaderboard_blob_id }
 
 public fun leaderboard_updated_ms(arcade: &Arcade): u64 { arcade.leaderboard_updated_ms }
@@ -327,19 +428,84 @@ fun record(
     let plays = stats.plays;
 
     event::emit(ScoreSubmitted { player, game, score, best, new_best, plays, timestamp_ms: now });
+    event::emit(RunSaved {
+        game: game_name(game),
+        player,
+        score,
+        best,
+        new_best,
+        plays,
+        timestamp_ms: now,
+    });
 
     let tiers = *arcade.badge_tiers.borrow(idx);
     let mut t = 0;
     while (t < tiers.length()) {
-        if (score >= *tiers.borrow(t)) {
-            let badge_key = BadgeKey { player, game, tier: t as u8 };
-            if (!arcade.badges_claimed.contains(badge_key)) {
-                arcade.badges_claimed.add(badge_key, true);
-                mint_badge(arcade, player, game, t as u8, score, ctx);
-            };
+        let tier = t as u8;
+        if (score >= tiers[t] && !arcade.has_badge(player, game, tier)) {
+            arcade.badges_claimed.add(BadgeKey { player, game, tier }, true);
+            mint_badge(arcade, player, game, tier, score, ctx);
         };
+        // looked at apart from the score: who had the badge before all of its things were there gets them with their next run
+        if (arcade.has_badge(player, game, tier)) mint_items(arcade, player, game, tier, best, ctx);
         t = t + 1;
     };
+}
+
+fun item_key(player: address, game: u8, tier: u8, nth: u8): BadgeKey {
+    BadgeKey { player, game, tier: tier + TIER_COUNT * (nth + 1) }
+}
+
+fun game_name(game: u8): String {
+    let name = if (game == 0) {
+        b"Avalanche Run"
+    } else if (game == 1) {
+        b"Snowball Stack"
+    } else if (game == 2) {
+        b"Iceberg Hop"
+    } else if (game == 3) {
+        b"Slippery Slope"
+    } else {
+        b"Blizzard Glide"
+    };
+    name.to_string()
+}
+
+/// What Lofi gets to wear with each badge of a game. A badge can bring one thing more in a later version: it goes to
+/// the end of its list, and players who have the badge get it with their next run.
+fun things_to_wear(game: u8, tier: u8): vector<vector<u8>> {
+    let things = vector[
+        // Avalanche Run: bronze, silver, gold
+        vector[b"Ski Goggles", b"Scarf"],
+        vector[b"Snow Pants", b"Boots"],
+        vector[b"Parka", b"Fur Hat"],
+        // Snowball Stack
+        vector[b"Beanie", b"Mittens"],
+        vector[b"Gloves", b"Hoodie"],
+        vector[b"Sweater", b"Headphones"],
+        // Iceberg Hop
+        vector[b"Swim Ring", b"Soccer Jersey"],
+        vector[b"Swim Shorts", b"Sneakers"],
+        vector[b"Sunglasses", b"Basketball Jersey"],
+        // Slippery Slope
+        vector[b"Cap", b"Slides"],
+        vector[b"T-Shirt", b"Track Pants"],
+        vector[b"Crown", b"Gold Medal"],
+        // Blizzard Glide
+        vector[b"Cape", b"Belt Bag"],
+        vector[b"Overalls", b"Fleece Jacket"],
+        vector[b"Backpack", b"Helmet"],
+    ];
+    things[(game * TIER_COUNT + tier) as u64]
+}
+
+/// The address of a picture: the site, a folder and a name.
+fun picture(arcade: &Arcade, folder: vector<u8>, name: String): String {
+    let mut url = arcade.asset_base_url;
+    url.append(folder.to_string());
+    url.append(name);
+    url.append(b".png".to_string());
+    url
 }
 
 fun mint_badge(
@@ -350,35 +516,55 @@ fun mint_badge(
     score: u64,
     ctx: &mut TxContext,
 ) {
-    let (game_name, game_slug) = if (game == 0) {
-        (b"Avalanche Run", b"runner")
-    } else if (game == 1) {
-        (b"Snowball Stack", b"stack")
-    } else if (game == 2) {
-        (b"Iceberg Hop", b"hop")
-    } else if (game == 3) {
-        (b"Slippery Slope", b"slide")
-    } else {
-        (b"Blizzard Glide", b"glide")
-    };
     let tier_name = if (tier == 0) b"Bronze" else if (tier == 1) b"Silver" else b"Gold";
-    let tier_slug = if (tier == 0) b"bronze" else if (tier == 1) b"silver" else b"gold";
-
-    let mut name = game_name.to_string();
+    let mut name = game_name(game);
     name.append(b" ".to_string());
     name.append(tier_name.to_string());
     name.append(b" Badge".to_string());
 
-    let mut image_url = arcade.asset_base_url;
-    image_url.append(b"/badges/".to_string());
-    image_url.append(game_slug.to_string());
-    image_url.append(b"-".to_string());
-    image_url.append(tier_slug.to_string());
-    image_url.append(b".png".to_string());
-
+    let game_slug = if (game == 0) {
+        b"runner"
+    } else if (game == 1) {
+        b"stack"
+    } else if (game == 2) {
+        b"hop"
+    } else if (game == 3) {
+        b"slide"
+    } else {
+        b"glide"
+    };
+    let tier_slug = if (tier == 0) b"-bronze" else if (tier == 1) b"-silver" else b"-gold";
+    let mut slug = game_slug.to_string();
+    slug.append(tier_slug.to_string());
+    let image_url = picture(arcade, b"/badges/", slug);
     let badge = Badge { id: object::new(ctx), name, game, tier, score, image_url };
     event::emit(BadgeMinted { badge_id: object::id(&badge), player, game, tier, score });
     transfer::public_transfer(badge, player);
+}
+
+/// Give a player each of the things that come with one of their badges, once.
+fun mint_items(
+    arcade: &mut Arcade,
+    player: address,
+    game: u8,
+    tier: u8,
+    score: u64,
+    ctx: &mut TxContext,
+) {
+    let mut nth = 0;
+    things_to_wear(game, tier).do!(|thing| {
+        if (!arcade.has_item(player, game, tier, nth)) {
+            arcade.badges_claimed.add(item_key(player, game, tier, nth), true);
+            let name = thing.to_string();
+            // its picture has the same name, in small letters and with dashes
+            let slug = thing.map!(|c| if (c == 32) 45 else if (c >= 65 && c <= 90) c + 32 else c);
+            let image_url = picture(arcade, b"/items/", slug.to_string());
+            let item = Badge { id: object::new(ctx), name, game, tier, score, image_url };
+            event::emit(ItemMinted { item_id: object::id(&item), name, player, game, tier, score });
+            transfer::public_transfer(item, player);
+        };
+        nth = nth + 1;
+    });
 }
 
 // === Test helpers ===
@@ -398,3 +584,33 @@ public fun record_for_testing(
 ) {
     record(arcade, player, game, score, 0, ctx);
 }
+
+/// A player as they were before this thing came with the badge.
+#[test_only]
+public fun forget_item_for_testing(arcade: &mut Arcade, player: address, game: u8, tier: u8, nth: u8) {
+    arcade.badges_claimed.remove(item_key(player, game, tier, nth));
+}
+
+#[test_only]
+public fun minted_name(minted: &ItemMinted): String { minted.name }
+
+#[test_only]
+public fun minted_score(minted: &ItemMinted): u64 { minted.score }
+
+#[test_only]
+public fun badge_name(badge: &Badge): String { badge.name }
+
+#[test_only]
+public fun badge_image(badge: &Badge): String { badge.image_url }
+
+#[test_only]
+public fun run_game(run: &RunSaved): String { run.game }
+
+#[test_only]
+public fun run_player(run: &RunSaved): address { run.player }
+
+#[test_only]
+public fun run_score(run: &RunSaved): u64 { run.score }
+
+#[test_only]
+public fun run_best(run: &RunSaved): u64 { run.best }

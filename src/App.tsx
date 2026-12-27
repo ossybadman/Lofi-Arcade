@@ -46,7 +46,7 @@ export function App() {
 		void queryClient.invalidateQueries({ queryKey: ['arcade'] });
 		await requestSnapshot();
 		void queryClient.invalidateQueries({ queryKey: ['arcade'] });
-		void queryClient.invalidateQueries({ queryKey: ['badges'] });
+		void queryClient.invalidateQueries({ queryKey: ['collection'] });
 	}, [queryClient]);
 	// scores that could not be saved on an earlier visit go out now, or as soon as the connection is back
 	useEffect(() => {

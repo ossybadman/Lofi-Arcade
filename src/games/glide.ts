@@ -1,5 +1,6 @@
-import { COLORS, clamp, drawTexts, ell, label, rand, reduceMotion, showsScore, updateTexts, type FloatText } from './draw';
-import { drawLofiArt, lofiHand } from './lofi-art';
+import { COLORS, clamp, drawTexts, ell, inRun, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { drawFlag } from './flag';
+import { Glider } from './glider';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Spike {
@@ -26,6 +27,10 @@ interface Puff {
 
 const LX = 105;
 const SEG = 20;
+/** How far one metre is. */
+const METRE = 10;
+/** No icicle grows this near the flag at the best. */
+const FLAG_ROOM = 110;
 const R = 12;
 
 /** Stars as fractions of the view, so they fill any window size. */
@@ -48,6 +53,7 @@ export class BlizzardGlide implements Game {
 	readonly id = 'glide' as const;
 	readonly snowy = false;
 	state: GameState = 'idle';
+	best = 0;
 
 	private vw = W;
 	private vh = H;
@@ -67,6 +73,8 @@ export class BlizzardGlide implements Game {
 	private y = H / 2;
 	private vy = 0;
 	private holding = false;
+	/** How he hangs from his canopy. */
+	private glider = new Glider();
 	private texts: FloatText[] = [];
 	private puffs: Puff[] = [];
 	private trail: { x: number; y: number; life: number }[] = [];
@@ -136,6 +144,7 @@ export class BlizzardGlide implements Game {
 		this.y = H / 2;
 		this.vy = 0;
 		this.holding = false;
+		this.glider = new Glider();
 		this.texts = [];
 		this.puffs = [];
 		this.trail = [];
@@ -152,9 +161,20 @@ export class BlizzardGlide implements Game {
 		this.fill();
 	}
 
+	/** Where on the cave floor the flag stands: Lofi is over it as his metres reach the best. */
+	private get flagX() {
+		return this.best * METRE + this.vw / 2 - this.travelled;
+	}
+
+	/** Whether an icicle here would grow by the flag. */
+	private byFlag(x: number) {
+		return this.best > 0 && Math.abs(x - this.flagX) < FLAG_ROOM;
+	}
+
 	start() {
 		// the menu shows a freshly built world that never updates while idle: play that one instead of rolling a new one
 		if (this.state !== 'idle') this.reset();
+		this.items = this.items.filter((it) => !this.byFlag(it.x));
 		this.state = 'play';
 	}
 
@@ -174,7 +194,7 @@ export class BlizzardGlide implements Game {
 		this.top.push(this.center - gap / 2);
 		this.bot.push(this.center + gap / 2);
 		const x = this.genX;
-		if (x > this.nextObs) {
+		if (x > this.nextObs && !this.byFlag(x)) {
 			this.items.push({ type: 'spike', x, fromTop: Math.random() < 0.5, len: rand(0.2, 0.36) * gap, w: 26 });
 			this.nextObs = x + rand(260, 380) * Math.max(0.85, 1 - (x + this.trimmed) / 20000);
 		}
@@ -258,6 +278,7 @@ export class BlizzardGlide implements Game {
 		this.vy += (this.holding ? -900 : 560 * ease) * dt;
 		this.vy = clamp(this.vy, -300, 320);
 		this.y += this.vy * dt;
+		this.glider.step(dt, { vy: this.vy, climbs: this.holding, t: this.t });
 		// the opening: Lofi eases from the left to the centre while the cave starts slow and eases up to full speed
 		this.opening = Math.min(1, this.opening + dt / this.introTime);
 		// the cave starts from a standstill the moment Start is pressed and eases smoothly up to full speed
@@ -309,7 +330,7 @@ export class BlizzardGlide implements Game {
 	private trimmed = 0;
 
 	private metres() {
-		return Math.floor((this.dist + this.travelled) / 10);
+		return Math.floor((this.dist + this.travelled) / METRE);
 	}
 
 	private finish() {
@@ -422,6 +443,17 @@ export class BlizzardGlide implements Game {
 		c.restore();
 	}
 
+	/** The flag at the best, standing on the cave floor. */
+	private drawBest(c: CanvasRenderingContext2D, t: number) {
+		const x = this.flagX - this.dist;
+		if (!this.best || this.state === 'idle' || x < -FLAG_ROOM || x > this.vw + FLAG_ROOM) return;
+		c.save();
+		// one that stands in sight as the run starts comes up softly
+		c.globalAlpha = clamp(this.t * 2, 0, 1);
+		drawFlag(c, x, this.wallAt(x + this.dist).bot, 0.62, t);
+		c.restore();
+	}
+
 	/** Diagonal light streaks across the glass walls, locked to the world so they pass by with the cave. Call inside the wall clip. */
 	private drawSheen(c: CanvasRenderingContext2D, oy: number) {
 		const wx = this.dist + this.travelled;
@@ -473,6 +505,9 @@ export class BlizzardGlide implements Game {
 		const i1 = Math.min(this.top.length - 1, i0 + Math.ceil(this.vw / SEG) + 3);
 		// icicles first, so the wall covers their roots and they grow out of it
 		for (const it of this.items) this.drawSpike(c, it);
+		// the canopy goes before the walls too: close to the roof its top slips behind the ice
+		const flying = inRun(this.state) && (!this.crash || this.crash > 0.9);
+		if (flying) this.glider.drawCanopy(c, this.lx, this.y);
 		for (const [arr, isTop] of [
 			[this.top, true],
 			[this.bot, false],
@@ -539,6 +574,7 @@ export class BlizzardGlide implements Game {
 			c.lineJoin = 'miter';
 		}
 
+		this.drawBest(c, t);
 		for (const p of this.trail) {
 			c.globalAlpha = p.life * 1.4;
 			c.fillStyle = '#ffffff';
@@ -546,40 +582,12 @@ export class BlizzardGlide implements Game {
 		}
 		c.globalAlpha = 1;
 
-		if (!this.crash || this.crash > 0.9) {
-			const tilt = clamp(this.vy / 600, -0.45, 0.45);
-			c.save();
-			c.translate(this.lx, this.y);
-			c.rotate(tilt);
-			// Lofi hangs still under the parachute and tilts with it, holding a line in each hand
-			const hang = { arms: 0.95, shadow: false };
-			drawLofiArt(c, 0, 18, 0.42, hang);
-			c.strokeStyle = '#6b4a2b';
-			c.lineWidth = 1.5;
-			c.beginPath();
-			for (const side of [-1, 1]) {
-				const h = lofiHand(0.42, hang, side);
-				c.moveTo(h.x, 18 + h.y);
-				c.lineTo(0, -48);
-			}
-			c.stroke();
-			c.fillStyle = COLORS.ember;
-			c.strokeStyle = COLORS.outline;
-			c.lineWidth = 2;
-			c.beginPath();
-			c.moveTo(-34, -52);
-			c.quadraticCurveTo(0, -78, 34, -52);
-			c.quadraticCurveTo(0, -60, -34, -52);
-			c.closePath();
-			c.fill();
-			c.stroke();
-			c.restore();
-		}
+		if (flying) this.glider.drawLofi(c, this.lx, this.y, t);
 		for (const p of this.puffs) this.drawPiece(c, p);
 		c.globalAlpha = 1;
 		drawTexts(c, this.texts);
 		c.restore();
-		if (showsScore(this.state)) {
+		if (inRun(this.state)) {
 			label(c, String(this.metres()), this.vw / 2, 40, 38, COLORS.score);
 			label(c, `${this.metres()} m`, this.vw / 2, 70, 13, COLORS.ice);
 		}

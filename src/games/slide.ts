@@ -1,14 +1,17 @@
-import { COLORS, drawTexts, ell, label, rand, reduceMotion, rrect, updateTexts, type FloatText } from './draw';
-import { drawLofiArt, drawLofiTree, drawWhiteTree } from './lofi-art';
+import { clamp, COLORS, drawTexts, ell, inRun, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
+import { drawFlag } from './flag';
+import { drawDoor } from './slide-blocks';
+import { BX, BY, CELL, GC, GR, GX, GY, type Cell } from './slide-grid';
+import { FOOT, paintBoard, paintButton, sceneAt, type Scene } from './slide-scenes';
+import { Slider } from './slider';
 import { drawSuiCoin } from './sui-coin';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 type Dir = 'up' | 'down' | 'left' | 'right';
-type Cell = 'ice' | 'rock' | 'exit';
 
 /**
- * Slippery Slope: Lofi slides until something stops him. Collect every coin, then slide into the cave.
- * The cave is shut (solid, like a rock) until the last coin is picked up.
+ * Slippery Slope: Lofi slides until something stops him. Collect every coin, then slide to the door.
+ * The door is shut (solid, like a rock) until the last coin is picked up.
  * No clock: each puzzle adds moves to a shared budget. Three hearts each buy a Restart with the
  * puzzle's moves back, and running out of moves spends one by itself; with none left the run ends.
  */
@@ -26,16 +29,6 @@ interface Pt {
 	py: number;
 }
 
-const GC = 7;
-const GR = 9;
-const CELL = 44;
-const GX = (W - GC * CELL) / 2;
-const GY = 104;
-// board frame bounds, used for the cached board image
-const BX = GX - 8;
-const BY = GY - 8;
-const BW = GC * CELL + 16;
-const BH = GR * CELL + 16;
 const DIRS: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
 /**
@@ -57,675 +50,16 @@ const LIFT = 25;
 const UNDO_COST = 1;
 /** Hearts a run starts with. Each Restart spends one and gives the puzzle's moves back. */
 const HEARTS = 3;
-
-type Box = { x: number; y: number; w: number; h: number };
-
-/** One look for the puzzle: the background behind it, the board (frame, tiles, rocks) and the buttons. */
-interface Scene {
-	/** True when the bottom of the scene is bright snow. */
-	snowy: boolean;
-	/** foot is how far up the footer's words reach. */
-	bg(c: CanvasRenderingContext2D, vw: number, vh: number, foot: number): void;
-	board(scale: number, grid: Cell[][]): HTMLCanvasElement;
-	button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean): void;
-	/** The hearts in the HUD: fill and outline while a heart is left, and once it is spent. */
-	heart: { full: string; line: string; empty: string; emptyLine: string; glow?: string };
-	/** Anything that moves, drawn every frame over the cached background. */
-	live?(c: CanvasRenderingContext2D, vw: number, vh: number, t: number): void;
-}
-
-function drawPill(c: CanvasRenderingContext2D, b: Box, fill: string | CanvasGradient, stroke: string | null) {
-	c.fillStyle = fill;
-	rrect(c, b.x, b.y, b.w, b.h, b.h / 2);
-	c.fill();
-	if (stroke) {
-		c.strokeStyle = stroke;
-		c.lineWidth = 1.5;
-		rrect(c, b.x, b.y, b.w, b.h, b.h / 2);
-		c.stroke();
-	}
-}
-/**
- * One rounded tile in a cell: a soft top to bottom shade, a shine along the top edge and a darker lip
- * along the bottom, so the board reads as separate tiles rather than a flat grid.
- */
-function drawTile(c: CanvasRenderingContext2D, px: number, py: number, top: string, bottom: string, lip: string) {
-	const x = px + 2, y = py + 2, s = CELL - 4;
-	c.fillStyle = lip;
-	rrect(c, x, y + 2, s, s, 8);
-	c.fill();
-	const g = c.createLinearGradient(0, y, 0, y + s);
-	g.addColorStop(0, top);
-	g.addColorStop(1, bottom);
-	c.fillStyle = g;
-	rrect(c, x, y, s, s - 2, 8);
-	c.fill();
-	c.fillStyle = 'rgba(255,255,255,.6)';
-	rrect(c, x + 6, y + 3, s - 12, 3, 1.5);
-	c.fill();
-}
-
-/** The winter day's stone: an angular chunk of snowy ice with a light top, a shaded right face and a navy outline. */
-function drawSnowStone(c: CanvasRenderingContext2D, cx: number, cy: number) {
-	c.fillStyle = 'rgba(40,70,110,.28)';
-	ell(c, cx + 2, cy + 14, 17, 4);
-	const pts: [number, number][] = [[-17, 7], [-15, -7], [-6, -15], [9, -14], [17, -4], [15, 10], [-10, 14]];
-	const body = new Path2D();
-	pts.forEach(([x, y], i) => (i ? body.lineTo(cx + x, cy + y) : body.moveTo(cx + x, cy + y)));
-	body.closePath();
-	c.fillStyle = '#e6f0fb';
-	c.fill(body);
-	c.save();
-	c.clip(body);
-	// the shaded right face
-	c.fillStyle = '#a9c2de';
-	c.beginPath();
-	c.moveTo(cx + 3, cy - 16); c.lineTo(cx + 20, cy - 16); c.lineTo(cx + 20, cy + 16); c.lineTo(cx - 2, cy + 16);
-	c.closePath();
-	c.fill();
-	// the lower face
-	c.fillStyle = '#c9dbf0';
-	c.beginPath();
-	c.moveTo(cx - 18, cy + 2); c.lineTo(cx + 20, cy + 6); c.lineTo(cx + 20, cy + 16); c.lineTo(cx - 18, cy + 16);
-	c.closePath();
-	c.fill();
-	c.restore();
-	c.strokeStyle = '#0a1a36';
-	c.lineWidth = 2;
-	c.lineJoin = 'round';
-	c.stroke(body);
-	// a glint along the top left edge
-	c.strokeStyle = 'rgba(255,255,255,.8)';
-	c.beginPath();
-	c.moveTo(cx - 11, cy - 6); c.lineTo(cx - 4, cy - 11);
-	c.stroke();
-}
-
-/**
- * The moonlit pond's stone: a dark, faceted night rock. Its right faces catch the moon (which hangs
- * to the right), with a pale rim of light along that edge, and it wears a smooth cap of snow.
- */
-function drawMoonStone(c: CanvasRenderingContext2D, cx: number, cy: number) {
-	c.fillStyle = 'rgba(10,26,54,.3)';
-	ell(c, cx + 2, cy + 13, 18, 4.5);
-	const pts: [number, number][] = [[-17, 12], [-19, 1], [-12, -11], [-1, -16], [11, -12], [18, -2], [17, 12]];
-	const body = new Path2D();
-	pts.forEach(([x, y], i) => (i ? body.lineTo(cx + x, cy + y) : body.moveTo(cx + x, cy + y)));
-	body.closePath();
-	const g = c.createLinearGradient(cx, cy - 16, cx, cy + 12);
-	g.addColorStop(0, '#56658a');
-	g.addColorStop(1, '#27324d');
-	c.fillStyle = g;
-	c.fill(body);
-	c.save();
-	c.clip(body);
-	// the moonlit right faces
-	c.fillStyle = 'rgba(211,222,238,.2)';
-	c.beginPath();
-	c.moveTo(cx - 1, cy - 16); c.lineTo(cx + 11, cy - 12); c.lineTo(cx + 18, cy - 2); c.lineTo(cx + 17, cy + 12); c.lineTo(cx + 3, cy + 12);
-	c.closePath();
-	c.fill();
-	// a facet edge down the middle
-	c.strokeStyle = 'rgba(10,26,54,.45)';
-	c.lineWidth = 1.5;
-	c.beginPath(); c.moveTo(cx - 1, cy - 6); c.lineTo(cx + 3, cy + 12); c.stroke();
-	// a smooth snow cap with one drip
-	c.fillStyle = '#eef4fc';
-	c.beginPath();
-	c.moveTo(cx - 24, cy - 20);
-	c.lineTo(cx + 24, cy - 20);
-	c.lineTo(cx + 24, cy - 7);
-	c.quadraticCurveTo(cx + 12, cy - 4, cx + 4, cy - 7);
-	c.quadraticCurveTo(cx + 1, cy - 1, cx - 3, cy - 7);
-	c.quadraticCurveTo(cx - 12, cy - 9, cx - 24, cy - 5);
-	c.closePath();
-	c.fill();
-	c.restore();
-	c.strokeStyle = '#0a1a36';
-	c.lineWidth = 2;
-	c.lineJoin = 'round';
-	c.stroke(body);
-	// moonlight along the right edge
-	c.strokeStyle = 'rgba(220,234,255,.85)';
-	c.lineWidth = 1.5;
-	c.beginPath();
-	c.moveTo(cx + 14, cy - 6); c.lineTo(cx + 16.5, cy - 1.5); c.lineTo(cx + 15.5, cy + 9);
-	c.stroke();
-}
-
-function drawRock(c: CanvasRenderingContext2D, cx: number, cy: number, body: string, cap: string, shade: string) {
-	c.fillStyle = shade;
-	ell(c, cx + 2, cy + 12, 17, 5);
-	c.fillStyle = body;
-	ell(c, cx, cy, 18, 15);
-	c.strokeStyle = COLORS.outline;
-	c.lineWidth = 2;
-	c.beginPath();
-	c.ellipse(cx, cy, 18, 15, 0, 0, Math.PI * 2);
-	c.stroke();
-	c.fillStyle = cap;
-	ell(c, cx - 2, cy - 11, 12, 5);
-}
-
-/** The scenes change every 10 puzzles, in this order; after the last one the run stays on it. */
-/** Iceberg Hop's stars: position as a fraction of the sky, size, and their own twinkle phase and pace. */
-let sceneSeed = 3;
-/** A fixed random sequence, so the scenery looks the same on every visit. */
-const sceneRand = () => (sceneSeed = (sceneSeed * 16807) % 2147483647) / 2147483647;
-const HOP_STARS = Array.from({ length: 80 }, () => ({ x: sceneRand(), y: sceneRand(), r: 0.5 + sceneRand(), tw: sceneRand() * 6, sp: 0.6 + sceneRand() * 0.9 }));
-/** Soft snow patches like Iceberg Hop's ridge: across as a fraction of the view, depth into the snow, size. */
-/** Soft snow patches in two staggered rows, evenly spaced so they never touch. */
-const SNOW_PATCHES = Array.from({ length: 9 }, (_, i) => ({
-	at: (i + 0.5) / 9 + (sceneRand() - 0.5) * 0.03,
-	depth: i % 2 ? 0.62 : 0.3,
-	size: 11 + sceneRand() * 5,
-}));
-/** Iceberg Hop's snow grain: a tile of tiny light and dark specks, repeated over the snow. */
-function snowGrain(c: CanvasRenderingContext2D) {
-	const tile = document.createElement('canvas');
-	tile.width = tile.height = 120;
-	const g = tile.getContext('2d');
-	if (!g) return null;
-	let s = 7;
-	const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-	for (let i = 0; i < 1400; i++) {
-		const light = r() < 0.55;
-		g.fillStyle = light ? `rgba(236,244,255,${(0.06 + r() * 0.1).toFixed(3)})` : `rgba(120,130,148,${(0.06 + r() * 0.08).toFixed(3)})`;
-		const sz = r() < 0.85 ? 1 : 2;
-		g.fillRect(Math.floor(r() * 120), Math.floor(r() * 120), sz, sz);
-	}
-	return c.createPattern(tile, 'repeat');
-}
-/**
- * A snowfield in Iceberg Hop's style: bright snow, fine grain, soft patches and the light blue band
- * along its top. top(x) gives the surface height; fill is the snow colour.
- */
-function drawSnow(c: CanvasRenderingContext2D, vw: number, vh: number, top: (x: number) => number, fill = '#e8f1fc') {
-	const shape = new Path2D();
-	shape.moveTo(0, vh);
-	for (let x = 0; x <= vw + 8; x += 8) shape.lineTo(x, top(x));
-	shape.lineTo(vw + 8, vh);
-	shape.closePath();
-	c.fillStyle = fill;
-	c.fill(shape);
-	const grain = snowGrain(c);
-	if (grain) {
-		c.fillStyle = grain;
-		c.fill(shape);
-	}
-	c.save();
-	c.clip(shape);
-	c.fillStyle = 'rgba(140,160,195,.1)';
-	for (const p of SNOW_PATCHES) {
-		const x = p.at * vw;
-		const y = top(x) + (vh - top(x)) * p.depth;
-		c.beginPath();
-		c.ellipse(x, y, p.size * 2.2, p.size * 0.4, 0, 0, Math.PI * 2);
-		c.fill();
-	}
-	c.strokeStyle = '#c9dbf0';
-	c.lineWidth = 4;
-	c.lineJoin = 'round';
-	c.beginPath();
-	for (let x = 0; x <= vw + 8; x += 8) {
-		if (x) c.lineTo(x, top(x) + 2);
-		else c.moveTo(x, top(x) + 2);
-	}
-	c.stroke();
-	c.restore();
-}
-/** Snowball Stack's soft clouds: rows of round puffs that drift left to right and slowly change shape. */
-const DAY_CLOUDS = [
-	[0.1, 0.26, 130],
-	[0.55, 0.3, 110],
-	[0.85, 0.24, 150],
-	[0.32, 0.44, 100],
-	[0.72, 0.48, 120],
-].map(([x, y, w], i) => {
-	let s = 11 + i;
-	const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-	const speed = 10 + r() * 8;
-	const puffs = Array.from({ length: 8 }, (_, j) => ({
-		dx: (j / 7 - 0.5) * 1.5 + (r() - 0.5) * 0.2,
-		dy: -Math.sin((j / 7) * Math.PI) * 0.25 + (r() - 0.5) * 0.1,
-		size: 0.4 + Math.sin((j / 7) * Math.PI) * 0.35 + r() * 0.1,
-		phase: r() * 6,
-	}));
-	return { x, y, w, speed, puffs };
-});
-function puffSprite(color: string) {
-	const sprite = document.createElement('canvas');
-	sprite.width = sprite.height = 128;
-	const c = sprite.getContext('2d');
-	if (!c) return sprite;
-	const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-	g.addColorStop(0, color);
-	g.addColorStop(0.72, color);
-	g.addColorStop(0.86, color.replace('rgb', 'rgba').replace(')', ',.55)'));
-	g.addColorStop(1, color.replace('rgb', 'rgba').replace(')', ',0)'));
-	c.fillStyle = g;
-	c.fillRect(0, 0, 128, 128);
-	return sprite;
-}
-let puffs: { white: HTMLCanvasElement; shadow: HTMLCanvasElement } | null = null;
-/** Moonlit pond: Iceberg Hop's night sky, moon and snow. */
-function moonlitSky(c: CanvasRenderingContext2D, vw: number, vh: number) {
-	const horizon = vh * 0.72;
-	// Iceberg Hop's night sky
-	const g = c.createLinearGradient(0, 0, 0, horizon);
-	g.addColorStop(0, '#071330');
-	g.addColorStop(1, '#22508e');
-	c.fillStyle = g;
-	c.fillRect(0, 0, vw, vh);
-	// Iceberg Hop's full moon with a soft glow and three craters
-	const m = { x: vw * 0.78, y: Math.min(120, horizon * 0.2), r: 30 };
-	const glow = c.createRadialGradient(m.x, m.y, m.r * 0.9, m.x, m.y, m.r * 1.9);
-	glow.addColorStop(0, 'rgba(220,234,255,.1)');
-	glow.addColorStop(1, 'rgba(220,234,255,0)');
-	c.fillStyle = glow;
-	c.fillRect(m.x - m.r * 1.9, m.y - m.r * 1.9, m.r * 3.8, m.r * 3.8);
-	c.fillStyle = '#d3deee';
-	ell(c, m.x, m.y, m.r, m.r);
-	c.fillStyle = 'rgba(150,168,198,.35)';
-	ell(c, m.x - 9, m.y - 6, 7, 6);
-	ell(c, m.x + 10, m.y + 8, 5, 4);
-	ell(c, m.x + 6, m.y - 13, 3.5, 3);
-	drawSnow(c, vw, vh, (x) => horizon + Math.sin(x * 0.006) * 22 + Math.sin(x * 0.017) * 8);
-}
-/** Moonlit pond, every frame: Iceberg Hop's twinkling stars. */
-function moonlitStars(c: CanvasRenderingContext2D, vw: number, vh: number, t: number) {
-	// Iceberg Hop's stars, each fading almost out and back in at its own pace
-	const tt = reduceMotion ? 0 : t;
-	const horizon = vh * 0.72;
-	const mx = vw * 0.78, my = Math.min(120, horizon * 0.2);
-	c.fillStyle = '#ffffff';
-	for (const s of HOP_STARS) {
-		const x = s.x * vw, y = s.y * horizon * 0.75;
-		if (Math.hypot(x - mx, y - my) < 60) continue;
-		const w = 0.5 + 0.5 * Math.sin(tt * s.sp + s.tw);
-		c.globalAlpha = (0.5 + s.r * 0.3) * (0.08 + 0.92 * w);
-		ell(c, x, y, s.r, s.r);
-	}
-	c.globalAlpha = 1;
-}
-/** Winter day: blue sky, two snowy hills with Avalanche Run's pines. */
-function winterHills(c: CanvasRenderingContext2D, vw: number, vh: number) {
-	const g = c.createLinearGradient(0, 0, 0, vh);
-	g.addColorStop(0, '#5f9fd8');
-	g.addColorStop(1, '#bfe0f6');
-	c.fillStyle = g;
-	c.fillRect(0, 0, vw, vh);
-	const back = (x: number) => vh * 0.7 + Math.sin(x * 0.004 + 1) * 26;
-	drawSnow(c, vw, vh, back, '#dde9f7');
-	// Avalanche Run's pines along the far hill in little groups, green ones behind the white ones
-	const groups = [0.04, 0.27, 0.63, 0.88];
-	for (const white of [false, true]) {
-		groups.forEach((gx, gi) => {
-			for (let k = 0; k < 3; k++) {
-				if ((k + gi) % 2 === (white ? 0 : 1)) continue;
-				const x = (gx + k * 0.03) * vw;
-				const s = 0.62 + ((gi * 3 + k) % 3) * 0.08;
-				(white ? drawWhiteTree : drawLofiTree)(c, x, back(x) + 6, s);
-			}
-		});
-	}
-	drawSnow(c, vw, vh, (x) => vh * 0.84 + Math.sin(x * 0.004 + 3) * 22);
-}
-/** Winter day, every frame: Snowball Stack's drifting clouds. */
-function winterClouds(c: CanvasRenderingContext2D, vw: number, vh: number, t: number) {
-	// Snowball Stack's clouds drifting on the breeze, slowly changing shape
-	const tt = reduceMotion ? 0 : t;
-	puffs ??= { white: puffSprite('rgb(255,255,255)'), shadow: puffSprite('rgb(214,229,246)') };
-	const margin = 200;
-	const span = vw + 2 * margin;
-	for (const cl of DAY_CLOUDS) {
-		const x = (((cl.x * vw + tt * cl.speed + margin) % span) + span) % span - margin;
-		const y = cl.y * vh;
-		const place = (p: (typeof cl.puffs)[number]) => {
-			const s = cl.w * p.size * 0.45 * (1 + 0.1 * Math.sin(tt * 0.35 + p.phase));
-			return [x + p.dx * cl.w + Math.sin(tt * 0.25 + p.phase) * 5 - s, y + p.dy * cl.w * 0.5 - s * 0.5, s * 2, s];
-		};
-		for (const p of cl.puffs) {
-			const [a, b, pw, ph] = place(p);
-			c.drawImage(puffs.shadow, a, b + ph * 0.18, pw, ph);
-		}
-		for (const p of cl.puffs) {
-			const [a, b, pw, ph] = place(p);
-			c.drawImage(puffs.white, a, b, pw, ph);
-		}
-	}
-}
-/** One soft vertical gradient per aurora colour, stretched over each strip of a ribbon. */
-const auroraSprites: Record<string, HTMLCanvasElement> = {};
-function auroraSprite(col: string, a: number) {
-	const key = col + a;
-	if (auroraSprites[key]) return auroraSprites[key];
-	const cv = document.createElement('canvas');
-	cv.width = 1;
-	cv.height = 64;
-	const g = cv.getContext('2d');
-	if (g) {
-		const rg = g.createLinearGradient(0, 0, 0, 64);
-		rg.addColorStop(0, `rgba(${col},0)`);
-		rg.addColorStop(0.8, `rgba(${col},${a})`);
-		rg.addColorStop(1, `rgba(${col},0)`);
-		g.fillStyle = rg;
-		g.fillRect(0, 0, 1, 64);
-	}
-	return (auroraSprites[key] = cv);
-}
-/** Aurora night, every frame: blinking stars, then the northern lights rippling and slowly swaying. */
-function auroraLights(c: CanvasRenderingContext2D, vw: number, vh: number, t: number) {
-	const tt = reduceMotion ? 0 : t;
-	c.fillStyle = '#ffffff';
-	for (const s of HOP_STARS) {
-		const w = 0.5 + 0.5 * Math.sin(tt * s.sp + s.tw);
-		c.globalAlpha = (0.5 + s.r * 0.3) * (0.08 + 0.92 * w);
-		ell(c, s.x * vw, s.y * vh * 0.6, s.r, s.r);
-	}
-	c.globalAlpha = 1;
-	const bands = [
-		{ y: 0.22, amp: 40, col: '90,240,190', a: 0.22, sp: 0.25 },
-		{ y: 0.32, amp: 55, col: '150,120,240', a: 0.16, sp: -0.18 },
-	];
-	for (const b of bands) {
-		const sprite = auroraSprite(b.col, b.a);
-		for (let x = -20; x < vw + 20; x += 6) {
-			const yc = vh * b.y + Math.sin(x * 0.006 + tt * b.sp) * b.amp + Math.sin(x * 0.015 - tt * 0.4) * 12;
-			const h = 90 + Math.sin(x * 0.02 + tt * 0.6) * 30;
-			c.globalAlpha = 0.75 + 0.25 * Math.sin(x * 0.01 + tt * 0.8);
-			c.drawImage(sprite, x, yc - h, 7, h + 20);
-		}
-	}
-	c.globalAlpha = 1;
-}
-const SCENES: Scene[] = [
-	// winter day: blue sky with clouds, snowy hills and pines, soft white snow tiles
-	{
-		snowy: true,
-		bg: winterHills,
-		live: winterClouds,
-		board(scale: number, grid: Cell[][]) {
-			const cv = document.createElement('canvas');
-			cv.width = Math.ceil((BW + 3) * scale);
-			cv.height = Math.ceil((BH + 7) * scale);
-			const c = cv.getContext('2d')!;
-			c.scale(scale, scale);
-			c.translate(-BX, -BY);
-			c.fillStyle = 'rgba(40,80,130,.18)';
-			rrect(c, BX + 3, BY + 7, BW, BH, 18);
-			c.fill();
-			c.fillStyle = '#ffffff';
-			rrect(c, BX, BY, BW, BH, 18);
-			c.fill();
-			c.strokeStyle = '#a9c8e8';
-			c.lineWidth = 2.5;
-			rrect(c, BX + 1.5, BY + 1.5, BW - 3, BH - 3, 17);
-			c.stroke();
-			c.fillStyle = '#d3e3f4';
-			rrect(c, GX, GY, GC * CELL, GR * CELL, 10);
-			c.fill();
-			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
-				const px = GX + x * CELL, py = GY + y * CELL;
-				const even = (x + y) % 2 === 0;
-				drawTile(c, px, py, even ? '#e6f0fb' : '#f2f7fd', even ? '#d6e6f7' : '#e4eef9', '#c3d8ee');
-				// a couple of snow sparkles
-				c.fillStyle = '#ffffff';
-				ell(c, px + 10 + ((x * 7 + y * 3) % 18), py + 14 + ((x * 5 + y * 11) % 16), 1.4, 1.4);
-				ell(c, px + 30 - ((x * 3 + y * 7) % 12), py + 30 - ((x * 11 + y * 5) % 10), 1, 1);
-				if (grid[y][x] === 'rock') drawSnowStone(c, px + CELL / 2, py + CELL / 2 + 2);
-			}
-			return cv;
-		},
-		button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean) {
-			drawPill(c, b, on ? '#2f6db0' : '#a9c8e8', null);
-			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#ffffff' : 'rgba(255,255,255,.7)', 'center', null);
-		},
-		heart: { full: '#ff5d73', line: '#1d4478', empty: '#a9c8e8', emptyLine: 'rgba(29,68,120,.55)' },
-	},
-	// cozy dusk: purple to pink sky, low sun and pines, soft rounded snow tiles
-	{
-		snowy: true,
-		bg(c: CanvasRenderingContext2D, vw: number, vh: number, foot: number) {
-			const g = c.createLinearGradient(0, 0, 0, vh);
-			g.addColorStop(0, '#2b1d4a');
-			g.addColorStop(0.6, '#7a4a78');
-			g.addColorStop(1, '#d98a8a');
-			c.fillStyle = g;
-			c.fillRect(0, 0, vw, vh);
-			const sx = vw * 0.18, sy = vh * 0.62;
-			const glow = c.createRadialGradient(sx, sy, 30, sx, sy, 200);
-			glow.addColorStop(0, 'rgba(255,214,170,.35)');
-			glow.addColorStop(1, 'rgba(255,214,170,0)');
-			c.fillStyle = glow;
-			c.fillRect(0, 0, vw, vh);
-			c.fillStyle = '#ffd9b0';
-			c.beginPath();
-			c.arc(sx, sy, 55, 0, Math.PI * 2);
-			c.fill();
-			// pine silhouettes behind a strip of snow, which lies under the whole footer
-			const snow = vh - Math.max(26, foot + 6);
-			const root = snow + 26;
-			c.fillStyle = '#3a2547';
-			for (let i = 0; i < 30; i++) {
-				const x = i * 44 - 10 + (i % 3) * 7;
-				const h = 34 + ((i * 37) % 30);
-				c.beginPath();
-				c.moveTo(x, root);
-				c.lineTo(x + 18, root - h);
-				c.lineTo(x + 36, root);
-				c.fill();
-			}
-			c.fillStyle = '#f3e9f0';
-			c.fillRect(0, snow, vw, vh - snow);
-		},
-		board(scale: number, grid: Cell[][]) {
-			const cv = document.createElement('canvas');
-			cv.width = Math.ceil((BW + 4) * scale);
-			cv.height = Math.ceil((BH + 8) * scale);
-			const c = cv.getContext('2d')!;
-			c.scale(scale, scale);
-			c.translate(-BX, -BY);
-			c.fillStyle = 'rgba(30,18,48,.25)';
-			rrect(c, BX + 4, BY + 8, BW, BH, 20);
-			c.fill();
-			c.fillStyle = '#d9cfe8';
-			rrect(c, BX, BY, BW, BH, 20);
-			c.fill();
-			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
-				const px = GX + x * CELL + 2.5, py = GY + y * CELL + 2.5, s = CELL - 5;
-				c.fillStyle = '#c3b6d9';
-				rrect(c, px, py + 2, s, s, 9);
-				c.fill();
-				c.fillStyle = (x + y) % 2 ? '#fbf8ff' : '#f2ecfa';
-				rrect(c, px, py, s, s, 9);
-				c.fill();
-				if (grid[y][x] === 'rock') drawRock(c, px + s / 2, py + s / 2 + 2, '#8c7f9e', '#ffffff', 'rgba(50,30,70,.25)');
-			}
-			return cv;
-		},
-		button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean) {
-			drawPill(c, b, on ? '#ffd9b0' : '#cf9aa0', null);
-			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#3a2547' : 'rgba(58,37,71,.5)', 'center', null);
-		},
-		heart: { full: '#ff7a8a', line: '#3a2547', empty: 'rgba(58,37,71,.45)', emptyLine: 'rgba(255,217,176,.6)' },
-	},
-	// glacier glass: deep blue glass with light streaks, bevelled glass tiles
-	{
-		snowy: false,
-		bg(c: CanvasRenderingContext2D, vw: number, vh: number) {
-			const g = c.createLinearGradient(0, 0, 0, vh);
-			g.addColorStop(0, '#0b1a36');
-			g.addColorStop(1, '#1e4270');
-			c.fillStyle = g;
-			c.fillRect(0, 0, vw, vh);
-			c.save();
-			c.transform(1, 0, -0.5, 1, 0, 0);
-			for (let i = 0; i < 6; i++) {
-				const x = i * 260 + 80;
-				const sg = c.createLinearGradient(x, 0, x + 120, 0);
-				sg.addColorStop(0, 'rgba(160,210,240,0)');
-				sg.addColorStop(0.5, 'rgba(160,210,240,.07)');
-				sg.addColorStop(1, 'rgba(160,210,240,0)');
-				c.fillStyle = sg;
-				c.fillRect(x, 0, 120, vh);
-			}
-			c.restore();
-		},
-		board(scale: number, grid: Cell[][]) {
-			const cv = document.createElement('canvas');
-			cv.width = Math.ceil(BW * scale);
-			cv.height = Math.ceil(BH * scale);
-			const c = cv.getContext('2d')!;
-			c.scale(scale, scale);
-			c.translate(-BX, -BY);
-			c.fillStyle = 'rgba(10,30,60,.65)';
-			rrect(c, BX, BY, BW, BH, 16);
-			c.fill();
-			c.strokeStyle = 'rgba(160,210,240,.5)';
-			c.lineWidth = 2;
-			rrect(c, BX + 1, BY + 1, BW - 2, BH - 2, 15);
-			c.stroke();
-			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
-				const px = GX + x * CELL + 2, py = GY + y * CELL + 2, s = CELL - 4;
-				const g = c.createLinearGradient(px, py, px + s, py + s);
-				g.addColorStop(0, '#9fd0ec');
-				g.addColorStop(1, '#5ca0c4');
-				c.fillStyle = g;
-				rrect(c, px, py, s, s, 6);
-				c.fill();
-				c.strokeStyle = 'rgba(240,250,255,.7)';
-				c.lineWidth = 1.5;
-				c.beginPath();
-				c.moveTo(px + 4, py + s - 6);
-				c.lineTo(px + 4, py + 4);
-				c.lineTo(px + s - 6, py + 4);
-				c.stroke();
-				c.strokeStyle = 'rgba(255,255,255,.45)';
-				c.beginPath();
-				c.moveTo(px + 10, py + s - 10);
-				c.lineTo(px + s - 10, py + 10);
-				c.stroke();
-				if (grid[y][x] === 'rock') drawRock(c, px + s / 2, py + s / 2 + 2, '#33507a', '#cfe6f7', 'rgba(5,15,35,.35)');
-			}
-			return cv;
-		},
-		button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean) {
-			drawPill(c, b, on ? 'rgba(92,160,196,.28)' : 'rgba(92,160,196,.1)', on ? 'rgba(200,236,255,.6)' : 'rgba(200,236,255,.2)');
-			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#e6f4ff' : 'rgba(200,230,250,.4)', 'center', null);
-		},
-		heart: { full: '#ff8fb0', line: 'rgba(230,246,255,.9)', empty: 'rgba(92,160,196,.18)', emptyLine: 'rgba(200,236,255,.45)', glow: 'rgba(255,150,190,.55)' },
-	},
-	// moonlit pond: night sky, moon and a snowfield, the board a frozen pond in a snowbank
-	{
-		snowy: true,
-		bg: moonlitSky,
-		live: moonlitStars,
-		board(scale: number, grid: Cell[][]) {
-			const cv = document.createElement('canvas');
-			cv.width = Math.ceil(BW * scale);
-			cv.height = Math.ceil(BH * scale);
-			const c = cv.getContext('2d')!;
-			c.scale(scale, scale);
-			c.translate(-BX, -BY);
-			// snowbank rim
-			c.fillStyle = '#f4f8ff';
-			rrect(c, BX, BY, BW, BH, 22);
-			c.fill();
-			c.strokeStyle = '#c9dbf0';
-			c.lineWidth = 3;
-			rrect(c, BX + 1.5, BY + 1.5, BW - 3, BH - 3, 21);
-			c.stroke();
-			// pond ice
-			c.save();
-			rrect(c, GX, GY, GC * CELL, GR * CELL, 14);
-			c.clip();
-			// the joints between tiles: deeper pond ice
-			c.fillStyle = '#7fb3dc';
-			c.fillRect(GX, GY, GC * CELL, GR * CELL);
-			// each tile keeps the pond's light to deep blue, shading a little more toward the bottom right
-			const mix = (a: number[], b: number[], u: number) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * u)).join(',')})`;
-			const light = [184, 220, 244], deep = [140, 192, 230];
-			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
-				const u = (x / (GC - 1) + y / (GR - 1)) / 2;
-				drawTile(c, GX + x * CELL, GY + y * CELL, mix(light, deep, u * 0.7), mix(light, deep, u * 0.7 + 0.3), '#6fa3cf');
-			}
-			// a few frost streaks across single tiles
-			c.strokeStyle = 'rgba(255,255,255,.55)';
-			c.lineWidth = 2;
-			c.lineCap = 'round';
-			for (const [tx, ty] of [[1, 1], [4, 2], [2, 4], [5, 5], [0, 7], [3, 8]]) {
-				const sx = GX + tx * CELL + 12, sy = GY + ty * CELL + 30;
-				c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + 16, sy - 9); c.stroke();
-			}
-			c.lineCap = 'butt';
-			c.restore();
-			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
-				if (grid[y][x] !== 'rock') continue;
-				drawMoonStone(c, GX + x * CELL + CELL / 2, GY + y * CELL + CELL / 2 + 2);
-			}
-			return cv;
-		},
-		button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean) {
-			drawPill(c, b, on ? '#1d4478' : '#a9c2de', on ? '#0a1a36' : null);
-			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#eef5ff' : 'rgba(18,40,74,.5)', 'center', null);
-		},
-		heart: { full: '#ff6b81', line: '#0a1a36', empty: 'rgba(10,26,54,.55)', emptyLine: 'rgba(211,222,238,.55)' },
-	},
-	// aurora night: dark teal sky with moving northern lights and blinking stars, frosted mint tiles on slate
-	{
-		snowy: false,
-		live: auroraLights,
-		bg(c: CanvasRenderingContext2D, vw: number, vh: number) {
-			const g = c.createLinearGradient(0, 0, 0, vh);
-			g.addColorStop(0, '#04121c');
-			g.addColorStop(1, '#0d2e3a');
-			c.fillStyle = g;
-			c.fillRect(0, 0, vw, vh);
-			// dark mountain line
-			c.fillStyle = '#071a24';
-			c.beginPath();
-			c.moveTo(0, vh);
-			for (let x = 0; x <= vw + 30; x += 30) c.lineTo(x, vh * 0.8 - Math.abs(Math.sin(x * 0.004)) * 90 - Math.abs(Math.sin(x * 0.011)) * 30);
-			c.lineTo(vw, vh);
-			c.fill();
-		},
-		board(scale: number, grid: Cell[][]) {
-			const cv = document.createElement('canvas');
-			cv.width = Math.ceil(BW * scale);
-			cv.height = Math.ceil(BH * scale);
-			const c = cv.getContext('2d')!;
-			c.scale(scale, scale);
-			c.translate(-BX, -BY);
-			c.fillStyle = '#0e2a33';
-			rrect(c, BX, BY, BW, BH, 16);
-			c.fill();
-			c.strokeStyle = 'rgba(110,240,200,.55)';
-			c.lineWidth = 2;
-			rrect(c, BX + 1, BY + 1, BW - 2, BH - 2, 15);
-			c.stroke();
-			for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) {
-				const px = GX + x * CELL + 2, py = GY + y * CELL + 2, s = CELL - 4;
-				const g = c.createLinearGradient(px, py, px, py + s);
-				g.addColorStop(0, (x + y) % 2 ? '#d6f7ee' : '#c8f0e6');
-				g.addColorStop(1, (x + y) % 2 ? '#b4e6dc' : '#a8dcd2');
-				c.fillStyle = g;
-				rrect(c, px, py, s, s, 7);
-				c.fill();
-				c.fillStyle = 'rgba(255,255,255,.5)';
-				rrect(c, px + 4, py + 4, s - 8, 4, 2);
-				c.fill();
-				if (grid[y][x] === 'rock') drawRock(c, px + s / 2, py + s / 2 + 2, '#3d5a63', '#e8fffa', 'rgba(0,20,25,.35)');
-			}
-			return cv;
-		},
-		button(c: CanvasRenderingContext2D, b: Box, text: string, on: boolean) {
-			drawPill(c, b, on ? 'rgba(14,42,51,.9)' : 'rgba(14,42,51,.5)', on ? 'rgba(110,240,200,.8)' : 'rgba(110,240,200,.2)');
-			label(c, text, b.x + b.w / 2, b.y + b.h / 2, 15, on ? '#bff8e6' : 'rgba(190,248,230,.35)', 'center', null);
-		},
-		heart: { full: '#ff7eb6', line: 'rgba(14,42,51,.95)', empty: 'rgba(14,42,51,.6)', emptyLine: 'rgba(110,240,200,.5)', glow: 'rgba(255,126,182,.7)' },
-	},
-];
+/** How long the door takes to swing open or shut, in seconds. */
+const SWING = 0.28;
+/** How long he is at the door before the next puzzle: he lifts his coin and holds it up for a little while. */
+const HOLD = 1.6;
+/** His feet are this far under the middle of his tile, and lower on the doorstep. Under the score his coin needs more room. */
+const FEET = 20;
+const DOORSTEP = 28;
+const DOORSTEP_ON_TOP = 31;
+/** How long one scene takes to turn into the next. */
+const DAY_TURNS = 1.1;
 
 /**
  * Moves a puzzle adds to the budget on top of its par. Generous early, then none, but never short,
@@ -735,7 +69,7 @@ export const spareMoves = (level: number) => (level < 3 ? 3 : level < 8 ? 2 : le
 const coinCount = (level: number) => (level < 2 ? 1 : level < 6 ? 2 : 3);
 
 /**
- * One slide. Coins are collected as Lofi passes over them. The cave stops him only once it is open
+ * One slide. Coins are collected as Lofi passes over them. The door lets him in only once it is open
  * (all coins collected, possibly earlier in this same slide); while shut it blocks like a rock.
  */
 export function slide(p: Puzzle, x: number, y: number, mask: number, dx: number, dy: number) {
@@ -757,7 +91,7 @@ export function slide(p: Puzzle, x: number, y: number, mask: number, dx: number,
 	return { x, y, mask, path, won: p.grid[y][x] === 'exit' };
 }
 
-/** Fewest slides to collect every coin and reach the cave, or -1 if it cannot be done. */
+/** Fewest slides to collect every coin and reach the door, or -1 if it cannot be done. */
 export function solvePuzzle(p: Puzzle) {
 	const key = (x: number, y: number, m: number) => (m * GR + y) * GC + x;
 	const seen = new Set([key(p.sx, p.sy, 0)]);
@@ -832,7 +166,7 @@ export function makePuzzle(level: number): Puzzle {
 		if (par >= 2 && (!fallback || Math.abs(par - want) < Math.abs(fallback.par - want))) fallback = cand;
 	}
 	if (fallback) return fallback;
-	// always solvable last resort: an open board, one coin on the way up to the cave
+	// always solvable last resort: an open board, one coin on the way up to the door
 	const grid: Cell[][] = Array.from({ length: GR }, () => Array<Cell>(GC).fill('ice'));
 	grid[0][3] = 'exit';
 	return { grid, sx: 3, sy: GR - 1, coins: [4 * GC + 3], par: 1 };
@@ -843,6 +177,7 @@ const cellXY = (x: number, y: number): Pt => ({ px: GX + x * CELL + CELL / 2, py
 export class SlipperySlope implements Game {
 	readonly id = 'slide' as const;
 	state: GameState = 'idle';
+	best = 0;
 
 	private vw = W;
 	private vh = H;
@@ -871,7 +206,17 @@ export class SlipperySlope implements Game {
 	private moves = 0;
 	private trail: { from: Pt; to: Pt }[] = [];
 	private anim: { from: Pt; to: Pt; u: number; dur: number; path: [number, number][]; dir: Dir; mask: number; won: boolean } | null = null;
+	/** Counts down while he is at the door with his coin. */
 	private winT = 0;
+	/** How far the door is open, 0 to 1. */
+	private door = 0;
+	/** Counts down after a coin, while the number on the door is big. */
+	private pulse = 0;
+	private him = new Slider();
+	/** Which way he looks: 1 is right, -1 is left. */
+	private side = 1;
+	/** This puzzle can beat the best, so its door has the flag. */
+	private marked = false;
 	private endT = 0;
 	private down: { x: number; y: number } | null = null;
 	private restartBox = { x: GX, y: GY + GR * CELL + 20, w: 96, h: 32 };
@@ -888,13 +233,14 @@ export class SlipperySlope implements Game {
 	/** true while the budget is close to what this puzzle still needs; flashT pulses the counter */
 	private low = false;
 	private flashT = 0;
+	/** the frame, tiles and rocks only change per puzzle, so they are drawn once */
 	private board: HTMLCanvasElement | null = null;
-	private boardP: Puzzle | null = null;
-	private boardTheme = -1;
-	private boardScale = 0;
-	/** the scene's background, drawn once per scene and view size since the night scenes are costly */
+	private boardOf: [Puzzle, Scene, scale: number] | null = null;
+	/** the scene's background, drawn once per scene and view size since it is costly */
 	private bg: HTMLCanvasElement | null = null;
-	private bgKey = '';
+	private bgOf: { scene: Scene; key: string } | null = null;
+	/** the scene before this one, which fades out over it */
+	private past: { bg: HTMLCanvasElement; since: number } | null = null;
 
 	constructor(private host: GameHost) {
 		this.reset();
@@ -906,12 +252,12 @@ export class SlipperySlope implements Game {
 		this.foot = foot;
 	}
 
-	private get theme() {
-		return Math.min(SCENES.length - 1, Math.floor(this.level / 10));
+	private get scene() {
+		return sceneAt(this.level);
 	}
 
 	get snowy() {
-		return SCENES[this.theme].snowy;
+		return this.scene.snowy;
 	}
 
 	/**
@@ -938,6 +284,8 @@ export class SlipperySlope implements Game {
 		this.streak = 0;
 		this.low = false;
 		this.flashT = 0;
+		this.side = 1;
+		this.past = null;
 		this.next();
 	}
 
@@ -948,6 +296,7 @@ export class SlipperySlope implements Game {
 			this.place();
 			this.texts = [];
 		} else this.reset();
+		this.markBest();
 		this.state = 'play';
 	}
 
@@ -957,7 +306,15 @@ export class SlipperySlope implements Game {
 		this.budget += this.p.par + spareMoves(this.level);
 		this.startBudget = this.budget;
 		this.moves = 0;
+		this.door = 0;
+		this.markBest();
 		this.place();
+	}
+
+	/** The flag stands at the door of the first puzzle that is worth enough to beat the best. */
+	private markBest() {
+		const most = (SOLVE_PTS + PAR_PTS + this.p.coins.length * COIN_PTS) * pointsMult(this.level) + streakBonus(this.streak + 1);
+		this.marked = this.best > 0 && this.score <= this.best && this.score + most > this.best;
 	}
 
 	/** Put Lofi back on the start square with no coins. Moves already spent stay spent. */
@@ -991,8 +348,7 @@ export class SlipperySlope implements Game {
 		this.budget -= UNDO_COST;
 		this.moves += UNDO_COST;
 		this.hint = null;
-		const c = cellXY(this.x, this.y);
-		this.text(`-${UNDO_COST} move`, c.px, c.py - 30, COLORS.ice, 14);
+		this.say(`-${UNDO_COST} move`, COLORS.ice, 14);
 		this.host.sfx.click();
 		this.checkLow();
 	}
@@ -1025,8 +381,7 @@ export class SlipperySlope implements Game {
 		this.budget = this.startBudget;
 		this.moves = 0;
 		this.place();
-		const c = cellXY(this.x, this.y);
-		this.text('-1 heart', c.px, c.py - 30, COLORS.ember, 14);
+		this.say('-1 heart', COLORS.ember, 14);
 		this.host.sfx.click();
 	}
 
@@ -1048,14 +403,23 @@ export class SlipperySlope implements Game {
 		}
 		this.budget -= HINT_COST;
 		this.hint = b.dir;
-		const c = cellXY(this.x, this.y);
-		this.text(`-${HINT_COST} moves`, c.px, c.py - 30, COLORS.ice, 14);
+		this.say(`-${HINT_COST} moves`, COLORS.ice, 14);
 		this.host.sfx.click();
 		this.checkLow();
 	}
 
-	private text(txt: string, x: number, y: number, col: string, size = 18, life = 1) {
-		this.texts.push({ txt, x, y, col, size, life });
+	/** Words that rise and go, kept inside the board. */
+	private text(txt: string, x: number, y: number, col: string, size: number) {
+		this.texts.push({ txt, x: Math.min(Math.max(x, GX + 56), GX + GC * CELL - 56), y, col, size, life: 1 });
+	}
+
+	/**
+	 * Words where Lofi is, on one line or two. They rise from over his head. In the first two rows that would be into the
+	 * score, and at the door into his coin, so there they rise from under him and are gone before they reach his feet.
+	 */
+	private say(txt: string, col: string, size: number, line = 0) {
+		const { px, py } = cellXY(this.x, this.y);
+		this.text(txt, px, py + (this.y < 2 || this.winT ? 82 + line * 22 : -47), col, size);
 	}
 
 	private move(dir: Dir) {
@@ -1072,6 +436,7 @@ export class SlipperySlope implements Game {
 		this.hint = null;
 		const from = cellXY(this.x, this.y);
 		const to = cellXY(r.x, r.y);
+		if (dir === 'left' || dir === 'right') this.side = dir === 'left' ? -1 : 1;
 		this.anim = { from, to, u: 0, dur: Math.max(0.08, r.path.length * 0.07), path: r.path, dir, mask: r.mask, won: r.won };
 		this.trail.push({ from, to });
 		this.x = r.x;
@@ -1087,12 +452,15 @@ export class SlipperySlope implements Game {
 		if (this.state !== 'play' && this.state !== 'ending') return;
 		this.t += dt;
 		this.texts = updateTexts(this.texts, dt);
+		this.him.step(dt, this.anim ? DIRS[this.anim.dir][0] : 0);
 		if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt);
 		if (this.state === 'ending') {
 			this.endT -= dt;
 			if (this.endT <= 0) this.finish();
 			return;
 		}
+		this.door = clamp(this.door + (this.mask === this.full ? dt : -dt) / SWING, 0, 1);
+		this.pulse = Math.max(0, this.pulse - dt / 0.3);
 		if (this.anim) {
 			const a = this.anim;
 			a.u = Math.min(1, a.u + dt / a.dur);
@@ -1104,8 +472,8 @@ export class SlipperySlope implements Game {
 				const c = cellXY(k % GC, Math.floor(k / GC));
 				if (Math.hypot(c.px - cx, c.py - cy) < 22 || a.u >= 1) {
 					this.mask |= 1 << i;
+					this.pulse = 1;
 					this.host.sfx.flake();
-					if (this.mask === this.full) this.caveOpenText();
 				}
 			});
 			if (a.u >= 1) {
@@ -1133,43 +501,34 @@ export class SlipperySlope implements Game {
 		}
 	}
 
-	/** "Cave open!" goes just under the cave, kept inside the board, so it never meets the win popup above it. */
-	private caveOpenText() {
-		for (let y = 0; y < GR; y++)
-			for (let x = 0; x < GC; x++)
-				if (this.p.grid[y][x] === 'exit') {
-					const c = cellXY(x, y);
-					this.text('Cave open!', Math.min(Math.max(c.px, GX + 52), GX + GC * CELL - 52), c.py + 40, COLORS.gold, 16);
-				}
-	}
-
+	/** He is at the door: he holds up his coin, and after a little while the next puzzle comes. */
 	private win() {
+		this.winT = HOLD;
 		this.solved++;
 		const nCoins = this.p.coins.length;
 		this.coinsGot += nCoins;
 		const mult = pointsMult(this.level);
 		let pts = (SOLVE_PTS + nCoins * COIN_PTS) * mult;
-		const c = cellXY(this.x, this.y);
+		// nothing said before gets in the way of what he has won
+		this.texts = [];
 		if (this.moves <= this.p.par) {
 			this.streak++;
 			pts += PAR_PTS * mult + streakBonus(this.streak);
 			this.parHits++;
-			this.text(`Par! +${pts}`, c.px, c.py - 30, COLORS.gold, 20);
-			if (this.streak >= 2) this.text(`${this.streak} in a row`, c.px, c.py - 8, COLORS.snow, 13);
+			this.say(`Par! +${pts}`, COLORS.gold, 20);
+			if (this.streak >= 2) this.say(`${this.streak} in a row`, COLORS.snow, 13, 1);
 			this.host.sfx.perfect(Math.min(5, 2 + this.streak));
 		} else {
 			this.streak = 0;
-			this.text(`+${pts}`, c.px, c.py - 30, COLORS.snow, 20);
+			this.say(`+${pts}`, COLORS.snow, 20);
 			this.host.sfx.perfect(0);
 		}
 		this.score += pts;
-		this.winT = 0.7;
 	}
 
 	/** Out of moves with a heart left: say so, then a heart is spent and the puzzle starts over by itself. */
 	private outOfMovesWithHeart() {
-		const c = cellXY(this.x, this.y);
-		this.text('Out of moves', c.px, c.py - 30, COLORS.ember, 18);
+		this.say('Out of moves', COLORS.ember, 18);
 		this.host.sfx.warn();
 		this.refillT = 0.9;
 	}
@@ -1202,8 +561,7 @@ export class SlipperySlope implements Game {
 	private outOfMoves() {
 		this.state = 'ending';
 		this.endT = 1.1;
-		const c = cellXY(this.x, this.y);
-		this.text('Out of moves', c.px, c.py - 30, COLORS.ember, 18);
+		this.say('Out of moves', COLORS.ember, 18);
 		this.host.sfx.splash();
 	}
 
@@ -1291,32 +649,44 @@ export class SlipperySlope implements Game {
 	}
 
 	// ---------- drawing ----------
-	private drawCave(c: CanvasRenderingContext2D, cx: number, cy: number, open: boolean, t: number, left: number) {
-		if (open) {
-			c.fillStyle = `rgba(255,207,92,${0.3 + 0.15 * Math.sin(t * 4)})`;
-			ell(c, cx, cy - 2, 23, 23);
+	/** The land behind the board. When the scene changes, the one before fades out over it. */
+	private drawLand(c: CanvasRenderingContext2D, scale: number, t: number) {
+		const { scene, vw, vh, foot } = this;
+		const key = `${vw} ${vh} ${foot} ${scale}`;
+		if (!this.bg || this.bgOf?.scene !== scene || this.bgOf.key !== key) {
+			const before = this.bgOf?.key === key && this.level > 0 && !reduceMotion ? this.bg : null;
+			if (before) {
+				// with its clouds or stars where they are right now
+				const last = before.getContext('2d');
+				if (last) this.bgOf!.scene.live?.(last, vw, vh, t);
+				this.past = { bg: before, since: t };
+			}
+			const cv = document.createElement('canvas');
+			cv.width = Math.ceil(vw * scale);
+			cv.height = Math.ceil(vh * scale);
+			const land = cv.getContext('2d')!;
+			land.scale(scale, scale);
+			scene.bg(land, vw, vh, foot);
+			this.bg = cv;
+			this.bgOf = { scene, key };
 		}
-		c.fillStyle = '#eef7ff';
-		c.beginPath();
-		c.arc(cx, cy, 19, Math.PI, 0);
-		c.lineTo(cx + 19, cy + 14);
-		c.lineTo(cx - 19, cy + 14);
-		c.closePath();
-		c.fill();
-		// shut: the mouth is packed with snow; open: dark entrance
-		c.fillStyle = open ? COLORS.night : '#b9d3ec';
-		c.beginPath();
-		c.arc(cx, cy + 2, 12, Math.PI, 0);
-		c.lineTo(cx + 12, cy + 14);
-		c.lineTo(cx - 12, cy + 14);
-		c.closePath();
-		c.fill();
-		c.strokeStyle = COLORS.outline;
-		c.lineWidth = 2;
-		c.beginPath();
-		c.arc(cx, cy, 19, Math.PI, 0);
-		c.stroke();
-		if (!open) label(c, String(left), cx, cy + 6, 13, COLORS.night2, 'center', null);
+		c.drawImage(this.bg, 0, 0, vw, vh);
+		scene.live?.(c, vw, vh, t);
+		if (!this.past) return;
+		const left = 1 - (t - this.past.since) / DAY_TURNS;
+		if (left > 0 && left <= 1) {
+			c.globalAlpha = left;
+			c.drawImage(this.past.bg, 0, 0, vw, vh);
+			c.globalAlpha = 1;
+		} else this.past = null;
+	}
+
+	/** Lofi, seen from the middle of his tile. The last bit of his slide to the door takes him onto the doorstep. */
+	private drawHim(c: CanvasRenderingContext2D, x: number, y: number, t: number) {
+		const { anim, winT, side } = this;
+		const onStep = anim?.won ? clamp((anim.u - 1) * anim.path.length + 1, 0, 1) : winT ? 1 : 0;
+		const step = this.y ? DOORSTEP : DOORSTEP_ON_TOP;
+		this.him.draw(c, x, y + FEET + (step - FEET) * onStep, { side, since: winT ? HOLD - winT : null, t });
 	}
 
 	/** A chevron pointing dir, centred on (cx, cy). */
@@ -1334,50 +704,35 @@ export class SlipperySlope implements Game {
 	}
 
 	draw(c: CanvasRenderingContext2D, t: number) {
-		const { theme } = this;
-		const scene = SCENES[theme];
+		const { scene } = this;
 		const scale = Math.abs(c.getTransform().a) || 1;
-		const key = `${theme} ${this.vw} ${this.vh} ${this.foot} ${scale}`;
-		if (!this.bg || this.bgKey !== key) {
-			const cv = document.createElement('canvas');
-			cv.width = Math.ceil(this.vw * scale);
-			cv.height = Math.ceil(this.vh * scale);
-			const bc = cv.getContext('2d')!;
-			bc.scale(scale, scale);
-			scene.bg(bc, this.vw, this.vh, this.foot);
-			this.bg = cv;
-			this.bgKey = key;
-		}
-		c.drawImage(this.bg, 0, 0, this.vw, this.vh);
-		scene.live?.(c, this.vw, this.vh, t);
+		this.drawLand(c, scale, t);
 		const { ox, oy } = this.offset();
 		c.save();
 		c.translate(ox, oy);
 
-		const coinsLeft = this.p.coins.length - [...this.p.coins.keys()].filter((i) => this.mask & (1 << i)).length;
-		// the frame, tiles and rocks only change per puzzle, so they are drawn once into a cached canvas
-		if (!this.board || this.boardP !== this.p || this.boardTheme !== theme || this.boardScale !== scale) {
-			this.board = scene.board(scale, this.p.grid);
-			this.boardP = this.p;
-			this.boardTheme = theme;
-			this.boardScale = scale;
+		if (!this.board || !this.boardOf || this.boardOf[0] !== this.p || this.boardOf[1] !== scene || this.boardOf[2] !== scale) {
+			this.board = paintBoard(scene, scale, this.p.grid);
+			this.boardOf = [this.p, scene, scale];
 		}
-		// some themes make the picture a little larger than the board, for its shadow
+		// some scenes make the picture a little larger than the board, for its shadow
 		c.drawImage(this.board, BX, BY, this.board.width / scale, this.board.height / scale);
-		for (let y = 0; y < GR; y++) {
+
+		const left = this.p.coins.filter((_, i) => !(this.mask & (1 << i))).length;
+		for (let y = 0; y < GR; y++)
 			for (let x = 0; x < GC; x++) {
-				if (this.p.grid[y][x] === 'exit') {
-					this.drawCave(c, GX + x * CELL + CELL / 2, GY + y * CELL + CELL / 2 + 4, coinsLeft === 0, t, coinsLeft);
-				}
+				if (this.p.grid[y][x] !== 'exit') continue;
+				const { px, py } = cellXY(x, y);
+				drawDoor(c, px, py + FOOT, { open: this.door, left, pulse: this.pulse, t: reduceMotion ? 0 : t, look: scene.door });
+				if (this.marked && this.state !== 'idle') drawFlag(c, px + 17, py + FOOT + 3, 0.3, t);
 			}
-		}
 		this.p.coins.forEach((k, i) => {
 			if (this.mask & (1 << i)) return;
 			const p = cellXY(k % GC, Math.floor(k / GC));
 			drawSuiCoin(c, p.px, p.py, 11, t, i);
 		});
 
-		c.strokeStyle = 'rgba(98,140,200,.5)';
+		c.strokeStyle = scene.trail;
 		c.lineWidth = 2;
 		for (const s of this.trail) {
 			const horizontal = s.from.py === s.to.py;
@@ -1402,15 +757,7 @@ export class SlipperySlope implements Game {
 			lx = p.px;
 			ly = p.py;
 		}
-		const dir = this.anim?.dir;
-		const hopUp = this.winT > 0 ? Math.sin(((0.7 - this.winT) / 0.7) * Math.PI) * 14 : 0;
-		// small enough that on the top row his head stays inside the board's frame
-		drawLofiArt(c, lx, ly + 20 - hopUp, 0.34, {
-			t,
-			lean: dir === 'left' ? -0.25 : dir === 'right' ? 0.25 : 0,
-			arms: this.winT > 0 ? 1 : this.anim ? 0.5 : 0,
-			flip: dir === 'left',
-		});
+		if (inRun(this.state)) this.drawHim(c, lx, ly, t);
 		// hint: a pulsing gold arrow beside Lofi pointing the way to slide
 		if (this.hint && !this.anim) {
 			const [dx, dy] = DIRS[this.hint];
@@ -1426,24 +773,26 @@ export class SlipperySlope implements Game {
 		}
 		drawTexts(c, this.texts);
 
-		// HUD: score left, moves left in the middle, puzzle and hearts right
+		if (inRun(this.state)) this.drawHud(c, scene);
+		c.restore();
+	}
+
+	/** Score left, moves left in the middle, puzzle and hearts right, and the three buttons under the board. */
+	private drawHud(c: CanvasRenderingContext2D, scene: Scene) {
 		const low = this.low && this.state === 'play';
 		const pulse = this.flashT > 0 ? 1 + 0.25 * Math.abs(Math.sin(this.flashT * 10)) : 1;
 		const mult = pointsMult(this.level);
 		label(c, String(this.score), 26, 56, 38, COLORS.score, 'left');
-		if (this.streak >= 2) label(c, `${this.streak} in a row`, 26, 88, 12, COLORS.gold, 'left');
+		// at a win the words by Lofi say it, and he may be cheering right here
+		if (this.streak >= 2 && !this.winT) label(c, `${this.streak} in a row`, 26, 88, 12, COLORS.gold, 'left');
 		label(c, String(this.budget), W / 2, 56, Math.round(30 * pulse), low ? COLORS.ember : COLORS.snow);
 		label(c, this.budget === 1 ? 'move left' : 'moves left', W / 2, 80, 12, low ? COLORS.ember : COLORS.ice);
 		label(c, `Puzzle ${this.level + 1}${mult > 1 ? `  x${mult}` : ''}`, W - 20, 52, 13, COLORS.ice, 'right');
 		for (let i = 0; i < HEARTS; i++) this.heart(c, scene.heart, W - 30 - (HEARTS - 1 - i) * 24, 76, 9, i < this.hearts);
-
-		// outside a run the footer is on show; in a short window it lies over the buttons, so they stay out of it
-		const running = this.state === 'play' || this.state === 'ending';
-		if (running || oy + this.restartBox.y + this.restartBox.h <= this.vh - this.foot) {
-			scene.button(c, this.restartBox, 'Restart', this.canRestart);
-			scene.button(c, this.undoBox, `Undo  -${UNDO_COST}`, this.canUndo);
-			scene.button(c, this.hintBox, `Hint  -${HINT_COST}`, this.canHint);
-		}
-		c.restore();
+		// the pause screen shows the footer; in a short window it lies over the buttons, so they stay out of it
+		if (this.state === 'paused' && this.offset().oy + this.restartBox.y + this.restartBox.h > this.vh - this.foot) return;
+		paintButton(c, scene, this.restartBox, 'Restart', this.canRestart);
+		paintButton(c, scene, this.undoBox, `Undo  -${UNDO_COST}`, this.canUndo);
+		paintButton(c, scene, this.hintBox, `Hint  -${HINT_COST}`, this.canHint);
 	}
 }

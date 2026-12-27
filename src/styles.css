@@ -86,9 +86,9 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .tier-1 { --metal: #c9d6e8; }
 .tier-2 { --metal: var(--gold); }
 .wallet-btn:disabled { opacity: 0.7; cursor: progress; }
-.wallet-menu { position: relative; }
+.wallet-menu { position: relative; display: flex; align-items: center; gap: 10px; }
 .wallet-pop {
-	position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(404px, calc(100vw - 32px));
+	position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(784px, calc(100vw - 32px));
 	max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
 	background: var(--night-2); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
@@ -120,26 +120,55 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .name-form button { min-width: 78px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--sui); color: #04122a; font-weight: 800; cursor: pointer; }
 .name-form button:disabled { opacity: 0.7; cursor: progress; }
 
-/* the badge collection: one circle per game, with a ring that fills as the player earns Bronze, Silver and Gold */
-.badges { padding: 18px 20px; }
-.badges header { display: flex; justify-content: space-between; align-items: baseline; }
-.badges h2 { margin: 0; font: 800 20px/1.2 var(--display); }
-.badges header span { color: var(--muted); font-size: 14px; font-weight: 700; }
+/* the account menu: Lofi in what he wears, and beside him the badges, over the things they give him */
+.account-body { display: grid; grid-template-columns: 212px minmax(0, 1fr); grid-template-rows: auto 1fr; }
+.lofi-picture { position: relative; grid-row: 1 / 3; overflow: hidden; }
+.lofi-picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.badges, .closet { padding: 18px 20px 0; }
+.badges header, .closet header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.badges h2, .closet h2 { margin: 0; font: 800 20px/1.2 var(--display); }
+.badges header span, .closet header span { color: var(--muted); font-size: 14px; font-weight: 700; }
+/* one circle per game, with a ring that fills as the player earns Bronze, Silver and Gold */
 .badges p { margin-top: 10px; color: var(--muted); font-size: 14px; }
-.badges ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; margin: 16px 0 0; padding: 0; }
-.badges li { color: var(--muted); font-size: 12.8px; font-weight: 700; line-height: 1.25; text-align: center; white-space: pre-line; }
-.badges li.earned { color: var(--snow); }
-.badge-ring { position: relative; width: 66px; aspect-ratio: 1; margin: 0 auto 8px; padding: 9px; }
+.badges ul, .closet ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; margin: 14px 0 0; padding: 0; }
+.badges li { font-size: 12.4px; font-weight: 700; line-height: 1.25; text-align: center; white-space: pre-line; }
+.badges li[data-none] { color: var(--muted); }
+.badge-ring { position: relative; width: min(60px, 100%); aspect-ratio: 1; margin: 0 auto 7px; padding: 8px; }
 .badge-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #2a4577; stroke-width: 3.6; stroke-linecap: round; }
 .badge-ring .on { stroke: var(--metal); }
 .badge-art { position: relative; display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: #1a3059; }
+/* what Lofi can wear, with an edge in the metal of its badge: the two things of a badge side by side under its circle. A thing lights up while he has it on. */
+.closet { padding-bottom: 18px; }
+.closet ul { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 9px 0; }
+.closet li { display: grid; justify-items: end; padding: 0 2px 0 4px; }
+.closet li:nth-child(even) { justify-items: start; padding: 0 4px 0 2px; }
+.item { width: min(48px, 100%); aspect-ratio: 1; padding: 4px; border: 2px solid var(--metal, transparent); border-radius: 13px; background: #234680; cursor: pointer; }
+.item canvas { display: block; width: 100%; height: 100%; }
+.item[aria-pressed='true'] { background: var(--snow); }
+@media (hover: hover) { .item[aria-pressed='false']:hover { background: #3568b0; } }
+.item[aria-disabled] { background: #1a3059; cursor: default; }
+.item[aria-disabled] canvas { opacity: 0.5; filter: grayscale(1); }
 .badge-art img { position: absolute; left: -18.5%; top: -14%; width: 137%; max-width: none; }
+/* a narrow window: Lofi stays at the top while the rest moves under him */
+@media (max-width: 719px) and (orientation: portrait) {
+	.account-body { display: block; }
+	.lofi-picture { position: sticky; top: 0; z-index: 1; height: 148px; }
+	.item { width: min(56px, 100%); }
+}
+/* on a phone the two things of a badge are one under the other */
+@media (max-width: 539px) {
+	.closet ul { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 5px 0; }
+	.closet li, .closet li:nth-child(even) { grid-column: var(--game); justify-items: center; padding: 0; }
+	.closet li:nth-child(even) { margin-bottom: 7px; }
+}
 @media (max-width: 420px) {
 	.player-name { padding: 13px 16px 12px; }
 	.name-form { padding: 16px; }
-	.badges { padding: 16px; }
+	.badges, .closet { padding: 16px 16px 0; }
+	.closet { padding-bottom: 16px; }
 	.badges li { font-size: clamp(10.4px, 3.2vw, 11.5px); }
-	.badge-ring { width: min(56px, 100%); padding: 8px; }
+	.badge-ring { width: min(56px, 100%); }
+	.item { border-radius: 12px; }
 	.account-links { padding: 0 16px; font-size: 13px; }
 }
 
@@ -187,18 +216,18 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 	.icon-btn.gear svg, .switch, .switch::after { transition: none; }
 }
 
-/* Menus sit straight on the game world, softly darkened in the middle so text stays readable. */
+/* Menus sit straight on the game world, under a blue sky that keeps the words readable. */
 .overlay {
 	position: absolute; inset: 0; z-index: 3;
 	display: flex; flex-direction: column; align-items: center; gap: 10px;
 	padding: 80px 24px; text-align: center; overflow-y: auto;
-	background: radial-gradient(ellipse 60% 70% at 50% 50%, rgba(12, 26, 51, 0.82), rgba(12, 26, 51, 0.45) 75%, rgba(12, 26, 51, 0.3));
+	background: linear-gradient(rgba(14, 40, 96, 0.94), rgba(26, 72, 148, 0.9) 50%, rgba(38, 92, 172, 0.84) 84%, rgba(76, 140, 214, 0.6));
 }
 /* centred with margins, not justify-content, so when there is too much to fit the top can still be scrolled to */
 .overlay > :first-child { margin-top: auto; }
 .overlay > :last-child { margin-bottom: auto; }
 .overlay h2 { font-family: var(--display); font-weight: 800; font-size: clamp(32px, 6vw, 56px); line-height: 1.05; margin: 0; text-wrap: balance; }
-.overlay p { margin: 0; max-width: 40ch; color: var(--ice); }
+.overlay p { margin: 0; max-width: 40ch; color: #e6f1ff; }
 .picker { display: flex; align-items: center; gap: clamp(12px, 3vw, 32px); }
 .arrow {
 	border: 0; background: rgba(12, 26, 51, 0.6); color: var(--snow); cursor: pointer;
@@ -207,8 +236,8 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 }
 .arrow:hover { background: var(--night-3); }
 .dots { display: flex; gap: 8px; margin-bottom: 6px; }
-.dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
-.dots span.on { background: var(--lofi); }
+.dots span { width: 8px; height: 8px; border-radius: 50%; background: rgba(190, 215, 250, 0.35); }
+.dots span.on { background: var(--snow); }
 .keys { font-size: 14px; color: var(--muted) !important; margin-top: 4px !important; }
 kbd {
 	display: inline-block; min-width: 26px; padding: 2px 8px; border-radius: 6px;
@@ -231,18 +260,18 @@ kbd {
 	.menu-card .picker { gap: 8px; }
 }
 .menu-goal { min-height: 2.8em; display: flex; align-items: center; justify-content: center; text-wrap: balance; }
-.menu-controls { font-size: 13px; color: var(--muted) !important; }
+.menu-controls { font-size: 13px; color: #bcd4f5 !important; }
 .menu-best { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--gold); min-height: 1.3em; }
 .pause-actions { display: flex; gap: 18px; justify-content: center; }
 .score-big { font-family: var(--display); font-weight: 800; font-size: 64px; line-height: 1; color: var(--score); }
 .stat-line { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--gold); }
-/* Game over: same quiet layout as the menu */
-.end-card { width: min(720px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.end-card .btn { margin-top: 18px; }
+/* Game over and pause: same quiet layout as the menu */
+.end-card, .pause-card { width: min(720px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.end-card .btn, .pause-card .btn { margin-top: 18px; }
 /* two to four numbers, one column each, so they always sit in the middle */
 .run-stats { display: grid; grid-auto-flow: column; gap: 4px 26px; margin: 8px 0 0; }
 .run-stats div { display: flex; flex-direction: column; gap: 2px; }
-.run-stats dt { font-size: 13px; color: var(--muted); }
+.run-stats dt { font-size: 13px; color: #bcd4f5; }
 .run-stats dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
 /* four are too many for one line on a phone, so they make two lines of two (a short phone has no room for that) */
 @media (max-width: 420px) and (min-height: 561px) {
@@ -268,7 +297,7 @@ kbd {
 	border: 0; background: none; padding: 4px; cursor: pointer; color: var(--lofi);
 	font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-align: left;
 }
-.overlay .link-btn { text-align: center; }
+.overlay .link-btn { color: #e6f1ff; text-align: center; }
 .link-btn.danger { color: var(--danger); }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
@@ -283,8 +312,12 @@ kbd {
 @keyframes spin { to { transform: rotate(360deg); } }
 .save-error { color: var(--danger); }
 .save-error p { color: var(--danger); margin: 0; }
-.badges-earned { display: flex; gap: 12px; justify-content: center; margin-top: 6px; }
+.badges-earned { display: flex; gap: 34px; justify-content: center; margin-top: 6px; }
 .badges-earned figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--gold); }
+/* what the new badge gives Lofi to wear, one thing at each side of it */
+.badges-earned span { position: relative; display: flex; }
+.badges-earned canvas { position: absolute; left: -22%; bottom: -4%; width: 48%; height: 48%; padding: 3px; border-radius: 50%; background: var(--snow); }
+.badges-earned canvas + canvas { left: auto; right: -22%; }
 
 /* ---------- leaderboard drawer ---------- */
 .drawer {
@@ -436,7 +469,7 @@ kbd {
 	.end-card .btn { margin-top: clamp(4px, 10vh - 42px, 18px); }
 }
 @media (max-width: 539px) and (max-height: 700px) {
-	.app[data-phase='over'] .overlay { padding-top: 48px; padding-bottom: 38px; }
+	.app[data-phase='over'] .overlay { padding-top: 48px; padding-bottom: 44px; }
 	.end-card h2 { font-size: clamp(25px, 4.9vh, 32px); }
 }
 @media (max-width: 539px) and (max-height: 560px) {
@@ -446,7 +479,7 @@ kbd {
 	.app[data-phase='over'] .overlay { padding-top: 60px; padding-bottom: 40px; }
 	.end-card h2 { font-size: min(45px, (100vw - 48px) / 15.8); } /* the longest headline stays on one line */
 }
-/* a narrow window has no room for the score between the logo and the buttons, so the top bar hides while paused (same query as in draw.ts) */
+/* a narrow window has no room for the score between the logo and the buttons, so the top bar hides while paused */
 @media (max-width: 720px), (max-width: 840px) and (orientation: portrait) {
 	.app[data-phase='paused'] .chrome { display: none; }
 }
@@ -459,16 +492,33 @@ kbd {
 	.brand span { font-size: 19px; }
 	.wallet-btn, .ghost-btn { padding: 7px 14px; font-size: 14px; }
 	.avatar-btn { width: 36px; height: 36px; }
+	.wallet-pop { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px); }
+	.player-name { padding: 10px 20px 9px; }
+	.account-body { grid-template-columns: clamp(130px, 26%, 170px) minmax(0, 1fr); }
+	.badges, .closet { padding: 11px 16px 0; }
+	.badges ul, .closet ul { margin-top: 9px; }
+	.badge-ring { width: min(48px, 100%); margin-bottom: 4px; padding: 6px; }
+	.badges li { font-size: 11px; line-height: 1.15; }
+	.closet { padding-bottom: 12px; }
+	.closet ul { gap: 5px 0; }
+	.item { width: min(40px, 100%); padding: 3px; border-radius: 11px; }
+	.account-links a, .account-links button { padding: 9px 0 10px; }
 	.overlay { padding: 50px 24px calc(max(8px, env(safe-area-inset-bottom, 0px)) + 24px); }
 	.overlay h2 { font-size: 32px; }
 	.menu-card { gap: 4px; }
 	.menu-card .dots { margin-bottom: 0; }
 	.menu-goal { min-height: 0; }
-	.menu-card .btn, .end-card .btn { margin-top: 8px; padding: 10px 28px; }
+	.menu-card .btn, .end-card .btn, .pause-card .btn { margin-top: 8px; padding: 10px 28px; }
 	.end-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr); gap: 28px; }
 	.end-card h2 { font-size: 30px; }
 	.end-score, .end-next { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
 	.run-stats { margin-top: 0; white-space: nowrap; }
+}
+/* on a narrow sideways phone four numbers make two lines too, so the headline beside them has room */
+@media (min-height: 331px) and (max-height: 480px) and (min-width: 540px) and (max-width: 740px) {
+	.run-stats:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, auto); row-gap: 0; }
+	.end-next { gap: 3px; }
+	.end-card .btn { margin-top: 6px; }
 }
 /* the shortest sideways phones: the end screen needs the footer's line, and puts its two buttons side by side, clear of the gear */
 @media (max-height: 330px) and (min-width: 540px) {
@@ -487,6 +537,74 @@ kbd {
 }
 /* badges are smaller in short windows */
 @media (max-height: 560px), (max-width: 539px) and (max-height: 700px) {
-	.badges-earned { margin-top: 0; white-space: nowrap; }
+	.badges-earned { gap: 12px; margin-top: 0; white-space: nowrap; }
 	.badges-earned img { width: 44px; height: 44px; }
 }
+
+/* ---------- the big Lofi ----------
+   He stands over the words on a phone and beside them in a wide window, and only takes the room they leave,
+   so the end screen still never needs a scroll. */
+.overlay.with-hero { gap: 0; }
+.hero {
+	position: relative; container-type: size; flex: 1 1 0; width: 100%; min-height: 0; max-height: 56vh;
+	pointer-events: none;
+}
+/* a little air under the top bar, so the ice never touches its buttons */
+.hero svg { position: absolute; left: 0; bottom: 0; width: 100%; height: calc(100% - 12px); overflow: visible; }
+/* in his clothes he is painted right where his picture is, and hops as high */
+.hero canvas { position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; width: auto; height: min(100cqh - 12px, 100cqw * 750 / 516); aspect-ratio: 516 / 750; --hop: -3.5%; }
+@container (max-height: 64px) { .hero :is(svg, canvas) { display: none; } }
+@media (min-width: 540px) and (min-aspect-ratio: 6/5) {
+	.overlay.with-hero {
+		flex-direction: row; justify-content: center; align-items: stretch; gap: clamp(16px, 5vw, 96px);
+		background: linear-gradient(rgba(14, 40, 96, 0.94), rgba(26, 72, 148, 0.88) 45%, rgba(56, 118, 198, 0.66) 78%, rgba(110, 170, 232, 0.42));
+	}
+	/* his snow reaches down toward the footer, never past the window */
+	.overlay.with-hero > .hero { --sink: 40px; flex: 0 1 auto; width: auto; height: min(83vh, 100% + var(--sink)); max-width: 38%; max-height: none; aspect-ratio: 516 / 750; margin: auto 0 calc(-1 * var(--sink)); }
+	.overlay.with-hero > :last-child { container-type: inline-size; flex: 0 1 660px; min-width: 0; margin: auto 0; }
+	.overlay.with-hero > :last-child h2 { font-size: clamp(20px, 8.4cqw, 56px); }
+	.menu-card .picker { gap: clamp(8px, 3cqw, 32px); }
+	/* on a narrow card, what is left between the two arrows: the longest title, Snowball Stack, is 9.1 times as wide as its font size */
+	.overlay.with-hero > .menu-card h2 { font-size: clamp(20px, min(8.4cqw, (100cqw - 88px - 2 * clamp(8px, 3cqw, 32px)) / 9.1), 56px); }
+}
+@media (min-width: 540px) and (min-aspect-ratio: 6/5) and (max-height: 700px) { .overlay.with-hero:not(.menu) > .hero { --sink: 0px; } }
+/* a low window: the longest headline stays on one line, so a new badge still fits */
+@media (min-width: 540px) and (min-aspect-ratio: 6/5) and (min-height: 481px) and (max-height: 660px) {
+	.overlay.with-hero > .end-card h2 { font-size: min(45px, 6.2cqw); }
+}
+@media (min-width: 540px) and (max-height: 480px) {
+	.overlay.with-hero > .hero { --sink: 24px; }
+	.overlay.with-hero:not(.menu) > .hero { --sink: 24px; }
+	.overlay.with-hero > .end-card h2 { font-size: clamp(18px, 5.6cqw, 40px); } /* the headline has half the card */
+}
+/* the shortest sideways phones: the end screen needs every line for the words */
+@media (min-width: 540px) and (max-height: 330px) { .overlay.with-hero:not(.menu, .paused) > .hero { display: none; } }
+/* paused: he lies in the snow over the words, or beside them in the middle of a wide window */
+.hero.angel { max-height: min(56vh, 96vw); margin-bottom: 16px; }
+.angel svg { height: 100%; }
+@media (min-width: 540px) and (min-aspect-ratio: 6/5) {
+	.overlay.with-hero > .angel { width: min(43%, 72vh); height: auto; max-width: none; max-height: 100%; aspect-ratio: 208 / 212; margin: auto 0; }
+}
+/* the ice grows up round him, then cracks */
+.ice { animation: freeze 0.55s ease-out both; }
+.ice path { stroke-linejoin: round; stroke-linecap: round; }
+.seams { fill: none; stroke: rgba(255, 255, 255, 0.96); stroke-width: 4.5; }
+.edge { fill: none; stroke: #111a2b; stroke-width: 4; }
+.crack { fill: none; stroke: #111a2b; stroke-width: 3.2; stroke-dasharray: 1; animation: crack 0.35s 0.6s ease-out both; }
+@keyframes freeze { from { clip-path: inset(100% -20% 0); } to { clip-path: inset(-10% -20% 0); } }
+@keyframes crack { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+/* Play again: the ice flies apart, he hops free, and the screen clears for the run that has already begun */
+.overlay.leaving { pointer-events: none; animation: clear 0.75s both; }
+.overlay.leaving > :last-child { visibility: hidden; }
+.shard { stroke: rgba(255, 255, 255, 0.9); stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: fly 0.75s cubic-bezier(0.15, 0.7, 0.4, 1) both; }
+.leaving .hero-art { animation: hop 0.4s ease-out; }
+/* a new best: he jumps for joy with the coin, and it flashes */
+.lifting { animation: hop 0.45s 0.1s ease-out; }
+.glint { transform-box: fill-box; transform-origin: center; animation: glint 0.4s 0.35s ease-out both; }
+.glint:nth-of-type(2) { animation-delay: 0.5s; }
+.glint:nth-of-type(3) { animation-delay: 0.65s; }
+@keyframes glint { from { transform: scale(0) rotate(-40deg); } }
+@keyframes fly { to { transform: translate(var(--x), calc(var(--y) + 90px)) rotate(var(--r)); opacity: 0; } }
+@keyframes hop { 40% { transform: translateY(var(--hop, -26px)); } }
+@keyframes clear { 35% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ice, .crack, .lifting, .glint { animation: none; } }

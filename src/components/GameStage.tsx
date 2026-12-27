@@ -2,20 +2,27 @@ import { useCurrentAccount, useCurrentWallet, useWalletConnection } from '@myste
 import { isEnokiWallet } from '@mysten/enoki';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { GAME_KEYS } from '../../shared/games';
 import { ON_CHAIN } from '../config';
 import { Sfx } from '../games/audio';
-import { preloadArt } from '../games/draw';
+import { reduceMotion } from '../games/draw';
 import { BlizzardGlide } from '../games/glide';
 import { IcebergHop } from '../games/hop';
+import { itemsOf } from '../games/outfit';
 import { AvalancheRun } from '../games/runner';
 import { SlipperySlope } from '../games/slide';
 import { SnowballStack } from '../games/stack';
 import { GAME_IDS, GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
 import { startRun, type EarnedBadge } from '../lib/api';
-import { TIER_NAMES, badgeArt, badgesKey } from '../lib/badges';
+import { TIER_NAMES, badgeArt, collectionKey } from '../lib/badges';
+import type { Collection } from '../lib/collection';
 import { bestLine } from '../lib/best';
 import { fetchArcade, fetchSnapshot } from '../lib/leaderboard';
 import { quietly, saveRun } from '../lib/saves';
+import { ItemArt } from './Closet';
+import { Hero } from './Hero';
+import { heroOn } from './hero-ice';
+import { SnowAngel } from './SnowAngel';
 
 export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 
@@ -26,9 +33,9 @@ const ZOOM = 0.85;
 const INTRO: Record<GameId, { text: string; controls: string; touch: string }> = {
 	runner: { text: 'Outrun the avalanche.', controls: 'Steer with ← → or drag', touch: 'Drag to steer' },
 	hop: { text: 'Hop across the floes before the ice cracks.', controls: 'Hold to charge, release to jump', touch: 'Hold to charge, release to jump' },
-	glide: { text: 'Fly your kite through the ice cave.', controls: 'Hold to climb, release to dive', touch: 'Hold to climb, release to dive' },
+	glide: { text: 'Glide through the ice cave.', controls: 'Hold to climb, release to dive', touch: 'Hold to climb, release to dive' },
 	stack: { text: 'Build the tallest snowball tower.', controls: 'Tap or press Space to drop', touch: 'Tap to drop' },
-	slide: { text: 'Grab every coin, then slide into the cave.', controls: 'Swipe or use the arrow keys', touch: 'Swipe to slide' },
+	slide: { text: 'Grab every coin, then slide to the door.', controls: 'Swipe or use the arrow keys', touch: 'Swipe to slide' },
 };
 const TOUCH = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
@@ -121,9 +128,21 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 
 	const [phase, setPhase] = useState<Phase>('menu');
 	const [result, setResult] = useState<RunResult | null>(null);
+	/** Play again was just pressed: the ice round the big Lofi flies apart over the start of the new run. */
+	const [breaking, setBreaking] = useState(false);
+	useEffect(() => {
+		if (!breaking) return;
+		const t = setTimeout(() => setBreaking(false), 750);
+		return () => clearTimeout(t);
+	}, [breaking]);
 	const [deviceBest, setDeviceBest] = useState(() => readBest(gameId));
 	const best = Math.max(deviceBest, savedBest);
+	const bestRef = useRef(best);
+	bestRef.current = best;
 	const [isNewBest, setIsNewBest] = useState(false);
+	const newBest = isNewBest && !!result && result.score >= best;
+	const newBestRef = useRef(newBest);
+	newBestRef.current = newBest;
 	const [muted, setMuted] = useState(readMuted);
 	const [musicOn, setMusicOn] = useState(readMusicOn);
 	const [settingsOpen, setSettingsOpen] = useState(false);
@@ -149,7 +168,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 		const earned = await saveRun({ game: run.game, score: run.score, player, at: Date.now(), token: null }, run.token);
 		if (!earned) return;
 		if (runRef.current === run) setBadges(earned);
-		queryClient.setQueryData<EarnedBadge[]>(badgesKey(player), (have) => have && [...have, ...earned]);
+		queryClient.setQueryData<Collection>(collectionKey(player), (have) => have && { ...have, badges: [...have.badges, ...earned] });
 		onScoreSaved();
 	}, [player, queryClient, onScoreSaved]);
 	useEffect(() => void save(), [save]);
@@ -157,6 +176,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 	const onOver = useCallback(
 		(r: RunResult) => {
 			setResult(r);
+			setBadges([]);
 			if (runRef.current) runRef.current.score = r.score;
 			void save();
 			const prev = readBest(r.game);
@@ -259,11 +279,13 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 
 	const begin = useCallback(() => {
 		sfxRef.current.unlock();
-		sfxRef.current.click();
+		const free = phaseRef.current === 'over' && heroOn('over', newBestRef.current).ice === 'whole' && !reduceMotion;
+		setBreaking(free);
+		if (free) sfxRef.current.shieldBreak();
+		else sfxRef.current.click();
 		const g = gamesRef.current![gameId];
+		g.best = bestRef.current;
 		g.start();
-		setResult(null);
-		setBadges([]);
 		setPhaseBoth('playing');
 		runRef.current = ON_CHAIN ? { game: gameId, token: quietly(() => startRun(gameId).then((r) => r.token)), score: 0, sent: false } : null;
 		canvasRef.current?.focus({ preventScroll: true });
@@ -298,7 +320,6 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 	// main loop
 	useEffect(() => {
 		const ctx = canvasRef.current!.getContext('2d')!;
-		preloadArt();
 		let raf = 0;
 		let last = performance.now();
 		let avg = 1 / 60;
@@ -446,6 +467,8 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 	}, [settingsOpen]);
 
 	const intro = INTRO[gameId];
+	const live = phase === 'playing' || phase === 'paused';
+	const leaving = breaking && live;
 
 	return (
 		<div className="stage-wrap">
@@ -514,81 +537,89 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 					</div>
 				</div>
 
-				{phase === 'menu' && (
-					<div className="overlay menu">
-						<div className="menu-card">
-							<div className="picker">
-								<button className="arrow" onClick={() => step(-1)} aria-label="Previous game">
-									‹
-								</button>
-								<h2>{GAME_NAMES[gameId]}</h2>
-								<button className="arrow" onClick={() => step(1)} aria-label="Next game">
-									›
+				{(!live || leaving) && (
+					<div className={`overlay with-hero ${leaving ? 'leaving' : phase}`} inert={leaving}>
+						<Hero {...heroOn(leaving ? 'leaving' : phase === 'over' ? 'over' : 'menu', newBest)} />
+						{phase === 'menu' && (
+							<div className="menu-card">
+								<div className="picker">
+									<button className="arrow" onClick={() => step(-1)} aria-label="Previous game">
+										‹
+									</button>
+									<h2>{GAME_NAMES[gameId]}</h2>
+									<button className="arrow" onClick={() => step(1)} aria-label="Next game">
+										›
+									</button>
+								</div>
+								<div className="dots" aria-hidden="true">
+									{GAME_IDS.map((g) => (
+										<span key={g} className={g === gameId ? 'on' : undefined} />
+									))}
+								</div>
+								<p className="menu-goal">{intro.text}</p>
+								<p className="menu-controls">{TOUCH ? intro.touch : intro.controls}</p>
+								<div className="menu-best">{bestLine(best, bestLoading)}</div>
+								<button className="btn" onClick={begin}>
+									Play
 								</button>
 							</div>
-							<div className="dots" aria-hidden="true">
-								{GAME_IDS.map((g) => (
-									<span key={g} className={g === gameId ? 'on' : undefined} />
-								))}
+						)}
+						{phase !== 'menu' && result && (
+							<div className="end-card">
+								<div className="end-score">
+									<h2>{result.headline}</h2>
+									<div className="score-big">{result.score}</div>
+									<div className="menu-best">{newBest ? 'New best!' : `Best ${best}`}</div>
+								</div>
+								<div className="end-next">
+									<dl className="run-stats">
+										{result.stats.map((s) => (
+											<div key={s.label}>
+												<dt>{s.label}</dt>
+												<dd>{s.value}</dd>
+											</div>
+										))}
+									</dl>
+									{badges.length > 0 && (
+										<div className="badges-earned" role="status">
+											{badges.map((b) => (
+												<figure key={`${b.game}-${b.tier}`}>
+													<span>
+														<img src={badgeArt(b.game, b.tier)} alt="" width={64} height={64} />
+														{itemsOf(GAME_KEYS[b.game], b.tier).map(({ id }) => (
+															<ItemArt key={id} id={id} />
+														))}
+													</span>
+													<figcaption>{TIER_NAMES[b.tier]} badge</figcaption>
+												</figure>
+											))}
+										</div>
+									)}
+									<button className="btn" onClick={begin}>
+										Play again
+									</button>
+									<button className="link-btn small" onClick={quit}>
+										Quit to menu
+									</button>
+								</div>
 							</div>
-							<p className="menu-goal">{intro.text}</p>
-							<p className="menu-controls">{TOUCH ? intro.touch : intro.controls}</p>
-							<div className="menu-best">{bestLine(best, bestLoading)}</div>
-							<button className="btn" onClick={begin}>
-								Play
-							</button>
-						</div>
+						)}
 					</div>
 				)}
 
 				{phase === 'paused' && (
-					<div className="overlay">
-						<h2>Paused</h2>
-						<button className="btn" onClick={resume}>
-							Resume
-						</button>
-						<div className="pause-actions">
-							<button className="link-btn" onClick={begin}>
-								Restart
+					<div className="overlay with-hero paused">
+						<SnowAngel />
+						<div className="pause-card">
+							<h2>Paused</h2>
+							<button className="btn" onClick={resume}>
+								Resume
 							</button>
-							<button className="link-btn" onClick={quit}>
-								Quit to menu
-							</button>
-						</div>
-					</div>
-				)}
-
-				{phase === 'over' && result && (
-					<div className="overlay">
-						<div className="end-card">
-							<div className="end-score">
-								<h2>{result.headline}</h2>
-								<div className="score-big">{result.score}</div>
-								<div className="menu-best">{isNewBest && result.score >= best ? 'New best!' : `Best ${best}`}</div>
-							</div>
-							<div className="end-next">
-								<dl className="run-stats">
-									{result.stats.map((s) => (
-										<div key={s.label}>
-											<dt>{s.label}</dt>
-											<dd>{s.value}</dd>
-										</div>
-									))}
-								</dl>
-								{badges.length > 0 && (
-									<div className="badges-earned" role="status">
-										{badges.map((b) => (
-											<figure key={`${b.game}-${b.tier}`}>
-												<img src={badgeArt(b.game, b.tier)} alt="" width={64} height={64} />
-												<figcaption>{TIER_NAMES[b.tier]} badge</figcaption>
-											</figure>
-										))}
-									</div>
-								)}
-								<button className="btn" onClick={begin}>
-									Play again
+							<div className="pause-actions">
+								<button className="link-btn" onClick={begin}>
+									Restart
 								</button>
-								<button className="link-btn small" onClick={quit}>
+								<button className="link-btn" onClick={quit}>
 									Quit to menu
 								</button>
 							</div>

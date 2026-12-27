@@ -20,6 +20,9 @@ export interface EarnedBadge {
 	tier: number;
 }
 
+/** Index = on-chain game id. The contract has a save for each game, so an explorer shows which one a score is for. */
+const SAVE_CALLS = ['save_avalanche_run', 'save_snowball_stack', 'save_iceberg_hop', 'save_slippery_slope', 'save_blizzard_glide'];
+
 /** A ticket is sent the moment it is signed, so this only has to cover a slow network. */
 const TICKET_TTL_MS = 10 * 60 * 1000;
 
@@ -33,7 +36,7 @@ export async function saveRun(run: FinishedRun): Promise<EarnedBadge[]> {
 	const client = suiClient();
 	const expiresMs = Date.now() + TICKET_TTL_MS;
 	const signature = await arcadeSigner().sign(ticketMessage({ arcade: e.arcadeId, ...run, expiresMs }));
-	const target = `${e.packageId}::arcade::submit_score_for`;
+	const target = `${e.packageId}::arcade::${SAVE_CALLS[run.game]}`;
 	const build = () => {
 		const tx = new Transaction();
 		tx.moveCall({
@@ -41,7 +44,6 @@ export async function saveRun(run: FinishedRun): Promise<EarnedBadge[]> {
 			arguments: [
 				tx.object(e.arcadeId),
 				tx.pure.address(run.player),
-				tx.pure.u8(run.game),
 				tx.pure.u64(run.score),
 				tx.pure.u64(run.nonce),
 				tx.pure.u64(expiresMs),

@@ -24,11 +24,8 @@ export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b
 export const reduceMotion =
 	typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** In a narrow window the logo and buttons on the menu and end screen sit where the score goes. Same query as in styles.css. */
-const NARROW = '(max-width: 720px), (max-width: 840px) and (orientation: portrait)';
-const narrow = typeof window !== 'undefined' ? window.matchMedia?.(NARROW) : undefined;
-/** Whether to draw the score at the top. A narrow window only shows it during a run; the end screen has its own. */
-export const showsScore = (state: GameState) => !narrow?.matches || (state !== 'idle' && state !== 'over');
+/** Whether a run is on. Only then the score and the small Lofi show: the menu and the end screen have the big one, and the end card has the score. */
+export const inRun = (state: GameState) => state !== 'idle' && state !== 'over';
 
 export function ell(c: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rot = 0) {
 	c.beginPath();
@@ -67,44 +64,6 @@ export function label(
 	}
 	c.fillStyle = fill;
 	c.fillText(text, x, y);
-}
-
-const images = new Map<string, HTMLImageElement>();
-export function img(src: string): HTMLImageElement | null {
-	let im = images.get(src);
-	if (!im) {
-		im = new Image();
-		im.src = src;
-		images.set(src, im);
-	}
-	return im.complete && im.naturalWidth > 0 ? im : null;
-}
-export function preloadArt() {
-	img('art/lofi-head.png');
-}
-
-export interface LofiPose {
-	t?: number;
-	lean?: number;
-	/** Raise arms: 0 = down, 1 = fully up (cheering). */
-	arms?: number;
-	/** Small vertical bounce. */
-	bob?: boolean;
-	/** Flip the head horizontally to look the other way. */
-	flip?: boolean;
-	/** Squash on landing, 0..1 */
-	squash?: number;
-	/** Standing on skis: feet stay planted on the skis instead of walking. */
-	ski?: boolean;
-	/** Bend the knees and lower the body, 0..1 (a full ski tuck at 1). */
-	crouch?: number;
-	/** Raise one arm for balance, -1..1: negative lifts the left arm, positive the right. */
-	reach?: number;
-	/** Turning on skis, -1..1 (negative left): both knees and both feet point the way of the turn. */
-	turn?: number;
-	alpha?: number;
-	/** Draw the ground shadow under the feet (default true). */
-	shadow?: boolean;
 }
 
 /** Ambient snowfall shared by both games. Positions are stored as fractions of the view so it fills any size. */

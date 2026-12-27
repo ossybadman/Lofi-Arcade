@@ -5,7 +5,7 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import type { Transaction } from '@mysten/sui/transactions';
 import { fromBase64, toHex } from '@mysten/sui/utils';
 import { applyEvents, readScoreEvents, type EventPage } from '../shared/build-snapshot.js';
-import { GAME_KEYS, MAX_RUN_MS, maxPlausibleScore } from '../shared/games.js';
+import { GAME_KEYS, MAX_RUN_MS, maxPlausibleScore, type GameKey } from '../shared/games.js';
 import { LEADERBOARD_START_MS, emptySnapshot } from '../shared/snapshot.js';
 import { ticketMessage } from '../shared/ticket.js';
 import { issueRunToken, verifyRunToken } from '../api/_lib/token.js';
@@ -66,12 +66,13 @@ test('every new game has a snapshot slot and maps from its on-chain id', () => {
 		{ player: PLAYER, game: 2, score: 40, timestampMs: LEADERBOARD_START_MS + 1 },
 		{ player: PLAYER, game: 3, score: 22, timestampMs: LEADERBOARD_START_MS + 2 },
 		{ player: PLAYER, game: 4, score: 900, timestampMs: LEADERBOARD_START_MS + 3 },
-		{ player: PLAYER, game: 9, score: 1, timestampMs: LEADERBOARD_START_MS + 4 },
+		{ player: PLAYER, game: 5, score: 1, timestampMs: LEADERBOARD_START_MS + 4 },
 	]);
 	assert.equal(s.games.hop.topScore, 40);
 	assert.equal(s.games.slide.topScore, 22);
 	assert.equal(s.games.glide.topScore, 900);
 	assert.equal(s.games.runner.plays, 0);
+	assert.deepEqual(Object.keys(s.games), GAME_KEYS, 'a game that is not there gets no place');
 });
 
 test('snapshot merges bests, counts and ranks', () => {
@@ -139,7 +140,7 @@ async function api(node: { fails?: boolean; used?: boolean } = {}) {
 	const { POST: start } = await import('../api/run/start.js');
 	const { POST: finish } = await import('../api/run/finish.js');
 	const { suiClient } = await import('../api/_lib/sui.js');
-	const sent: { target: string; player: string; game: number; score: number; nonce: string; expiresMs: number; signature: Uint8Array }[] = [];
+	const sent: { target: string; player: string; score: number; nonce: string; expiresMs: number; signature: Uint8Array }[] = [];
 	Object.assign(suiClient(), {
 		signAndExecuteTransaction: async ({ transaction }: { transaction: Transaction }) => {
 			if (node.fails) throw new Error('down');
@@ -150,11 +151,10 @@ async function api(node: { fails?: boolean; used?: boolean } = {}) {
 			sent.push({
 				target: `${call.package}::${call.module}::${call.function}`,
 				player: bcs.Address.parse(pure(1)),
-				game: bcs.u8().parse(pure(2)),
-				score: Number(bcs.u64().parse(pure(3))),
-				nonce: bcs.u64().parse(pure(4)),
-				expiresMs: Number(bcs.u64().parse(pure(5))),
-				signature: Uint8Array.from(bcs.vector(bcs.u8()).parse(pure(6))),
+				score: Number(bcs.u64().parse(pure(2))),
+				nonce: bcs.u64().parse(pure(3)),
+				expiresMs: Number(bcs.u64().parse(pure(4))),
+				signature: Uint8Array.from(bcs.vector(bcs.u8()).parse(pure(5))),
 			});
 			return { Transaction: { digest: 'digest' } };
 		},
@@ -164,6 +164,8 @@ async function api(node: { fails?: boolean; used?: boolean } = {}) {
 				events: [
 					{ eventType: '0x1::arcade::ScoreSubmitted', json: { game: 1, score: '50' } },
 					{ eventType: '0x1::arcade::BadgeMinted', json: { game: 1, tier: 0 } },
+					// what the badge brings to wear is no badge
+					{ eventType: '0x1::arcade::ItemMinted', json: { name: 'Beanie', game: 1, tier: 0 } },
 				],
 			},
 		}),
@@ -200,13 +202,32 @@ test('API: a finished run is saved for its player in one request', async (t) => 
 	assert.deepEqual(await ok.json(), { badges: [{ game: 1, tier: 0 }] });
 	assert.equal(sent.length, 1);
 	const [run] = sent;
-	assert.equal(run.target, '0x' + 'cd'.repeat(32) + '::arcade::submit_score_for');
-	assert.deepEqual([run.player, run.game, run.score], [PLAYER, 1, 50]);
+	assert.equal(run.target, '0x' + 'cd'.repeat(32) + '::arcade::save_snowball_stack');
+	assert.deepEqual([run.player, run.score], [PLAYER, 50]);
 	assert.equal(run.nonce, verifyRunToken('test-run-secret', old)!.n);
 	// the signature holds for this player only
-	const signed = (player: string) => signer.getPublicKey().verify(ticketMessage({ arcade: ARCADE, ...run, player }), run.signature);
+	const signed = (player: string) => signer.getPublicKey().verify(ticketMessage({ arcade: ARCADE, ...run, game: 1, player }), run.signature);
 	assert.equal(await signed(PLAYER), true);
 	assert.equal(await signed('0x' + '22'.repeat(32)), false);
+});
+
+test('a leaderboard made before a game was there takes in its first scores', () => {
+	const before = emptySnapshot('testnet', '0xpkg', ARCADE);
+	delete (before.games as Partial<typeof before.games>).glide;
+	const after = applyEvents(before, [{ player: PLAYER, game: 4, score: 88, timestampMs: LEADERBOARD_START_MS + 1 }]);
+	assert.deepEqual(after.games.glide.top, [{ player: PLAYER, score: 88, at: LEADERBOARD_START_MS + 1 }]);
+});
+
+test('API: each game saves with the function that carries its name, so an explorer shows the game', async (t) => {
+	noWaiting(t);
+	const { finish, sent } = await api();
+	const names = { runner: 'save_avalanche_run', slide: 'save_slippery_slope', stack: 'save_snowball_stack', glide: 'save_blizzard_glide', hop: 'save_iceberg_hop' };
+	assert.deepEqual(Object.keys(names).sort(), [...GAME_KEYS].sort());
+	for (const [game, name] of Object.entries(names)) {
+		const token = issueRunToken('test-run-secret', game as GameKey, PLAYER, Date.now() - 20_000);
+		assert.equal((await finish(post({ token, score: 5 }))).status, 200);
+		assert.equal(sent.at(-1)!.target.split('::')[2], name);
+	}
 });
 
 test('API: a run that started as a guest is saved for the player who signs in', async (t) => {

@@ -59,7 +59,7 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 			{arcade.isError && <p className="save-error">Could not reach Sui. Retrying…</p>}
 			{snapshot.isError && <p className="save-error">Could not load the leaderboard from Walrus.</p>}
 			{snapshot.isLoading && <p className="muted lb-note">Loading…</p>}
-			{arcade.isSuccess && (!blobId || (snap && rows.length === 0)) && <p className="muted lb-note">No scores yet.</p>}
+			{arcade.isSuccess && (!blobId || (snapshot.data && rows.length === 0)) && <p className="muted lb-note">No scores yet.</p>}
 
 			{rows.length > 0 && (
 				<ol className="lb-rows">

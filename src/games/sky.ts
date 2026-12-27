@@ -1,6 +1,6 @@
 import { ell, rand, reduceMotion } from './draw';
 
-/** The clear night over Iceberg Hop and Snowball Stack: navy up high, blue down at the horizon. */
+/** The clear night over Snowball Stack, the one Iceberg Hop starts in: navy up high, blue down at the horizon. */
 export function drawNightSky(c: CanvasRenderingContext2D, vw: number, horizon: number) {
 	const g = c.createLinearGradient(0, 0, 0, horizon);
 	g.addColorStop(0, '#071330');
@@ -20,14 +20,14 @@ export interface Star {
 export const makeStars = (count: number): Star[] =>
 	Array.from({ length: count }, () => ({ x: rand(0, 1), y: rand(0, 1), r: rand(0.5, 1.5), tw: rand(0, 6), sp: rand(0.6, 1.5) }));
 
-/** Draw stars, each where the game places it. */
-export function drawStars(c: CanvasRenderingContext2D, stars: Star[], t: number, place: (star: Star) => [x: number, y: number]) {
+/** Draw stars, each where the game places it. They fade as bright goes from 1 to 0. */
+export function drawStars(c: CanvasRenderingContext2D, stars: Star[], t: number, place: (star: Star) => [x: number, y: number], bright = 1) {
 	const tt = reduceMotion ? 0 : t;
 	c.fillStyle = '#ffffff';
 	for (const s of stars) {
 		// each star fades almost out and back in at its own pace, so they never pulse together
 		const w = 0.5 + 0.5 * Math.sin(tt * s.sp + s.tw);
-		c.globalAlpha = (0.5 + s.r * 0.3) * (0.08 + 0.92 * w);
+		c.globalAlpha = (0.5 + s.r * 0.3) * (0.08 + 0.92 * w) * bright;
 		ell(c, ...place(s), s.r, s.r);
 	}
 	c.globalAlpha = 1;

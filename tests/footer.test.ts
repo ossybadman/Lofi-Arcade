@@ -5,6 +5,7 @@ import { BlizzardGlide } from '../src/games/glide.js';
 import { IcebergHop } from '../src/games/hop.js';
 import { AvalancheRun } from '../src/games/runner.js';
 import { SlipperySlope } from '../src/games/slide.js';
+import { SCENES } from '../src/games/slide-scenes.js';
 import { SnowballStack } from '../src/games/stack.js';
 import type { Game, GameState } from '../src/games/types.js';
 import { Paper, standInBrowser } from './paper.js';
@@ -40,8 +41,8 @@ test('the footer is dark on snow and light at night, in every game and theme', (
 	assert.deepEqual(snowy(SnowballStack, { cam: -900 }), [false, false, false], 'paused high up, the ground is out of sight');
 	assert.deepEqual(snowy(BlizzardGlide), [false, false, false]);
 	assert.deepEqual(snowy(IcebergHop), [false, false, false]);
-	const themes = { 'winter day': true, 'cozy dusk': true, 'glacier glass': false, 'moonlit pond': true, 'aurora night': false };
-	Object.entries(themes).forEach(([theme, snow], i) => assert.deepEqual(snowy(SlipperySlope, { level: i * 10 }), [snow, snow, snow], theme));
+	// only the last night is too dark for dark words
+	SCENES.forEach(({ name }, i) => assert.deepEqual(snowy(SlipperySlope, { level: i * 10 }), Array(3).fill(name !== 'Aurora night'), name));
 });
 
 test('Avalanche Run: no tree or rock stands behind the footer, and none is ever hidden during a run', () => {
@@ -66,20 +67,22 @@ test('Slippery Slope: the buttons of the board never show through the footer', (
 		open(SlipperySlope, view, { state }).draw(screen.getContext() as never, 0, 0);
 		return screen.words.filter((word) => /^(Restart|Undo|Hint)/.test(word)).length;
 	};
-	assert.equal(buttons(SIDEWAYS, 'play'), 3);
-	for (const state of ['idle', 'paused', 'over'] as const) {
-		assert.equal(buttons(SIDEWAYS, state), 0, `sideways, ${state}`);
-		assert.equal(buttons(COMPUTER, state), 3, `computer, ${state}`);
-		assert.equal(buttons(PHONE, state), 3, `phone, ${state}`);
+	for (const [state, sideways, elsewhere] of [['play', 3, 3], ['paused', 0, 3], ['idle', 0, 0], ['over', 0, 0]] as const) {
+		assert.equal(buttons(SIDEWAYS, state), sideways, `sideways, ${state}`);
+		assert.equal(buttons(COMPUTER, state), elsewhere, `computer, ${state}`);
+		assert.equal(buttons(PHONE, state), elsewhere, `phone, ${state}`);
 	}
 });
 
-test('Slippery Slope: the snow of Cozy Dusk lies under the whole footer', () => {
-	for (const view of [COMPUTER, PHONE, SIDEWAYS]) {
-		const [, height, foot] = view;
-		const game = open(SlipperySlope, view, { level: 10 });
-		game.draw(new Paper().getContext() as never, 0, 0);
-		const top = (game as unknown as { bg: Paper }).bg.boxes.find(([color]) => color === '#f3e9f0')?.[1] ?? Infinity;
-		assert.ok(top <= height - foot, `the snow starts ${height - top} px up, the words reach ${foot} px`);
-	}
+test('Slippery Slope: the snow lies under the whole footer, in every scene', () => {
+	for (const view of [COMPUTER, PHONE, SIDEWAYS])
+		SCENES.forEach(({ name }, i) => {
+			const [width, height, foot] = view;
+			const game = open(SlipperySlope, view, { level: i * 10 });
+			game.draw(new Paper().getContext() as never, 0, 0);
+			// the snow in front is the last one that goes on past both sides of the window
+			const snow = (game as unknown as { bg: Paper }).bg.traced.filter((line) => line.length > 20 && line.some(([x]) => x > width) && line.some(([x]) => x <= 0)).at(-1)!;
+			const top = Math.max(...snow.filter(([x, y]) => x >= 0 && x <= width && y < height).map(([, y]) => y));
+			assert.ok(top <= height - foot, `${name}: the snow starts ${Math.round(height - top)} px up, the words reach ${foot} px`);
+		});
 });

@@ -1,7 +1,9 @@
-import { COLORS, clamp, drawTexts, ell, label, mod, rand, showsScore, updateTexts, type FloatText } from './draw';
+import { COLORS, clamp, drawTexts, ell, inRun, label, mod, rand, reduceMotion, updateTexts, type FloatText } from './draw';
 import { Aurora } from './aurora';
+import { Clouds } from './clouds';
+import { drawFlag } from './flag';
 import { CLOUD_SEA, FUJI_HEIGHT, Fuji } from './fuji';
-import { drawLofiArt } from './lofi-art';
+import { drawLofi } from './lofi';
 import { drawMoon, drawNightSky, drawStars, makeStars } from './sky';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
@@ -71,6 +73,7 @@ const GROUND_PATCHES = Array.from({ length: 6 }, () => ({ x: rand(0, W), y: rand
 export class SnowballStack implements Game {
 	readonly id = 'stack' as const;
 	state: GameState = 'idle';
+	best = 0;
 
 	private balls: Ball[] = [];
 	private swingR = 42;
@@ -91,11 +94,16 @@ export class SnowballStack implements Game {
 	private endT = 0;
 	private reason = '';
 	private cheer = 0;
+	/** How high the cloud with the flag at the best floats, and where it is gliding to; whether the tower is past it. */
+	private flagY = 0;
+	private flagTo = 0;
+	private passed = false;
 	private t = 0;
 	private vw = W;
 	private vh = H;
 	private foot = 0;
 	private fuji = new Fuji();
+	private clouds = new Clouds();
 	private aurora = new Aurora();
 	/** Where the top of the tower will be once it is level with Fuji's summit. */
 	private summitY = 0;
@@ -142,8 +150,19 @@ export class SnowballStack implements Game {
 		this.endT = 0;
 		this.reason = '';
 		this.cheer = 0;
+		this.passed = false;
 		this.t = 0;
 		this.aimSummit();
+	}
+
+	/** The flag's cloud floats where the top of the tower will be when it beats the best at the latest, at a point a ball. */
+	private aimFlag() {
+		if (this.passed) return;
+		const top = this.top();
+		const more = Math.max(0, this.best + 1 - this.score);
+		this.flagTo = top.y - top.r;
+		for (let n = 0; n < more; n++) this.flagTo -= 2 * ballRadius(this.balls.length - 1 + n);
+		this.passed = this.best > 0 && !more;
 	}
 
 	/** Work out the tower's height at the summit ball: what stands now, plus the balls still to come. */
@@ -167,6 +186,8 @@ export class SnowballStack implements Game {
 	start() {
 		// the menu shows a freshly built world that never updates while idle: play that one instead of rolling a new one
 		if (this.state !== 'idle') this.reset();
+		this.aimFlag();
+		this.flagY = this.flagTo;
 		this.state = 'play';
 	}
 
@@ -313,6 +334,7 @@ export class SnowballStack implements Game {
 			return;
 		}
 		if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt * 1.2);
+		this.flagY += (this.flagTo - this.flagY) * Math.min(1, dt * 3);
 		for (const b of this.balls) {
 			if (b.sq) b.sq = Math.max(0, b.sq - dt * 5);
 			if (b.glow) b.glow = Math.max(0, b.glow - dt * 1.5);
@@ -370,6 +392,7 @@ export class SnowballStack implements Game {
 
 		const n = this.balls.length - 1;
 		this.aimSummit();
+		this.aimFlag();
 		this.swingR = ballRadius(n);
 		if (perfect && this.streak % 3 === 0) {
 			this.swingR = Math.min(42, this.swingR + 4);
@@ -445,6 +468,9 @@ export class SnowballStack implements Game {
 	 */
 	private drawHeaps(c: CanvasRenderingContext2D, heaps: Loose[]) {
 		if (!heaps.length) return;
+		c.save();
+		// nearer to us than Lofi, so the snow covers his feet and his shade too
+		c.translate(0, 8);
 		c.strokeStyle = COLORS.outline;
 		c.lineWidth = 4;
 		c.lineJoin = 'round';
@@ -469,6 +495,7 @@ export class SnowballStack implements Game {
 			c.fillStyle = g;
 			c.fill();
 		}
+		c.restore();
 	}
 
 	private checkBalance() {
@@ -632,6 +659,19 @@ export class SnowballStack implements Game {
 		c.stroke();
 	}
 
+	/** The flag at the best on its cloud beside the tower. */
+	private drawBest(c: CanvasRenderingContext2D, t: number) {
+		const { ox, oy } = this.offset();
+		const seen = this.flagY - this.cam + oy;
+		if (!this.best || this.state === 'idle' || seen < -60 || seen > this.vh + 140) return;
+		// beside the ball's swing where the window is wide enough, and it drifts in when it is in sight from the start
+		const away = 1 - clamp(this.t, 0, 1);
+		const x = Math.max(-70, 58 - ox) - away * away * 320;
+		this.clouds.perch(c, x, this.flagY + 26, 60, t);
+		drawFlag(c, x - 6, this.flagY + 16, 0.72, t);
+		this.clouds.perch(c, x, this.flagY + 33, 52, t + 9);
+	}
+
 	draw(c: CanvasRenderingContext2D, t: number, dt: number) {
 		const cam = this.cam;
 		const vw = this.vw;
@@ -675,13 +715,12 @@ export class SnowballStack implements Game {
 		c.fillStyle = '#c9dbf0';
 		c.fillRect(-ox - 10, G, vw + 20, 4);
 
-		const ending = this.state === 'ending' || this.state === 'over';
-		drawLofiArt(c, W / 2 - 112, G + 2, 0.85, {
-			t,
-			arms: ending ? 0.15 : this.cheer > 0 ? 0.6 + 0.4 * Math.sin(t * 16) : 0.05,
-			bob: this.state === 'play',
-			flip: true,
-		});
+		this.drawBest(c, t);
+		if (inRun(this.state)) {
+			// a Perfect makes him hop with a Sui coin over his head
+			const up = this.cheer > 0 && !reduceMotion ? Math.abs(Math.sin(this.cheer * Math.PI * 3)) * 12 : 0;
+			drawLofi(c, W / 2 - 112, G + 2, 0.95, { pose: this.cheer > 0 && this.state === 'play' ? 'coin' : 'stand', up, t });
+		}
 
 		for (const b of this.balls) this.snowball(c, b.x, b.y, b.r, b.a, b.golden, b.sq, b.glow);
 		this.drawHeaps(c, this.loose.filter((b) => b.splat !== undefined));
@@ -724,9 +763,9 @@ export class SnowballStack implements Game {
 		c.restore();
 
 		// the clouds drift past in front of the tower and the swinging ball
-		this.fuji.drawClouds(c, vw, vh, fujiTop, cloudBase, t);
+		this.clouds.draw(c, vw, vh, fujiTop, cloudBase, t);
 
-		if (showsScore(this.state)) {
+		if (inRun(this.state)) {
 			label(c, String(this.score), vw / 2, 40, 38, COLORS.score);
 			if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);
 		}

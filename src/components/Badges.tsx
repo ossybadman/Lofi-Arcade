@@ -1,6 +1,7 @@
 import { GAME_ID } from '../../shared/games';
 import { GAME_IDS, GAME_NAMES } from '../games/types';
-import { TIER_NAMES, badgeArt, useBadges } from '../lib/badges';
+import type { EarnedBadge } from '../lib/api';
+import { TIER_NAMES, badgeArt } from '../lib/badges';
 
 const TIERS = TIER_NAMES.map((_, tier) => tier);
 
@@ -14,27 +15,26 @@ const ARCS = TIERS.map((tier) => {
 });
 
 /** One circle per game. The ring around it fills as the player earns Bronze, Silver and Gold. */
-export function Badges({ player }: { player: string }) {
-	const badges = useBadges(player);
+export function Badges({ badges, failed }: { badges?: EarnedBadge[]; failed: boolean }) {
 	const games = GAME_IDS.map((id) => {
 		const game = GAME_ID[id];
-		return { id, game, earned: TIERS.filter((tier) => badges.data?.some((b) => b.game === game && b.tier === tier)) };
+		return { id, game, earned: TIERS.filter((tier) => badges?.some((b) => b.game === game && b.tier === tier)) };
 	});
 
 	return (
 		<section className="badges">
 			<header>
 				<h2>Your badges</h2>
-				{badges.data && (
+				{badges && (
 					<span>
 						{games.reduce((n, g) => n + g.earned.length, 0)} of {games.length * TIERS.length}
 					</span>
 				)}
 			</header>
-			{badges.isError && <p>Your badges could not load. Open this again in a moment.</p>}
+			{failed && <p>Your badges could not load. Open this again in a moment.</p>}
 			<ul>
 				{games.map(({ id, game, earned }) => (
-					<li key={id} className={earned.length ? 'earned' : undefined}>
+					<li key={id} data-none={earned.length ? undefined : ''}>
 						<div
 							className="badge-ring"
 							role="img"
