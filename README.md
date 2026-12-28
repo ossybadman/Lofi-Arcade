@@ -51,7 +51,7 @@ Every badge brings two things for Lofi to wear in all the games, from ski goggle
 | **Walrus** | The leaderboard and play counts (top 100 per game, every player's best, runs per day) are stored as JSON blobs on Walrus. The `Arcade` object stores the current blob id, so anyone can check the leaderboard against the chain. |
 
 ```mermaid
-flowchart LR
+flowchart TD
   P[Player browser] -- 1. start run --> API[/Vercel API/]
   API -- run token --> P
   P -- 2. finish run + score --> API
