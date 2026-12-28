@@ -4,11 +4,13 @@
 
 # Lofi Snow Arcade
 
-Five snow games starring **Lofi the Yeti**, built on Sui for **CLAY Hackathon III**.
+Many crypto games ask for a wallet before you can play. That keeps out everyone who has none.
+
+Here you open the link and play: five snow games starring **Lofi the Yeti**, built on Sui for **CLAY Hackathon III**. Your scores, badges, name and clothes are saved on Sui, and you never see a transaction.
 
 **Play it here: [lofi-snow-arcade.vercel.app](https://lofi-snow-arcade.vercel.app)**
 
-It is free and runs in the browser, on computers and on phones. Players need no wallet and no SUI.
+It is free and runs in the browser, on computers and on phones.
 
 <p align="center">
   <img src="docs/avalanche-run.jpg" width="49%" alt="Avalanche Run: Lofi skis down a slope with the shield in his hand">
@@ -18,6 +20,22 @@ It is free and runs in the browser, on computers and on phones. Players need no 
   <img src="docs/iceberg-hop.jpg" width="49%" alt="Iceberg Hop: Lofi jumps from one ice floe to the next">
   <img src="docs/badges.jpg" width="49%" alt="The badges of a player, and Lofi in a beanie, sunglasses, a hoodie and a cape">
 </p>
+
+## Try it in two minutes
+
+1. Press **Play**. No account needed.
+2. Press **Sign in** and continue with Google. Now you have a Sui address, with no wallet and no seed phrase.
+3. Open **Snowball Stack** and reach 30 points. That is your first badge.
+4. When the tower falls, close the page at once. The run saves anyway.
+5. Open the page again and press your circle at the top right. The badge is there, with a beanie and mittens for Lofi.
+6. Press **View on Suiscan** to see all three in your own account.
+
+## What is real
+
+- Nothing is mocked. Sign in, saves, badges, names and the leaderboard all work on the live site.
+- It runs on the test networks of Sui and Walrus, so badges and clothes are not worth money.
+- The server checks that a score is possible in the time played. It does not replay the run.
+- Google is the only way to sign in.
 
 ## The games
 
@@ -88,7 +106,7 @@ A new name replaces the old one, which is then free for someone else. The arcade
 
 ### Leaderboard snapshots on Walrus
 
-`/api/snapshot` reads new `ScoreSubmitted` events since the last snapshot and merges them into the previous snapshot. It writes the result to Walrus, then calls `set_leaderboard` with the new blob id. Each snapshot carries its event cursor, so no database is needed: Sui and Walrus hold all the state. It runs after a player saves a score (at most twice a minute), even if they have already left, and once a day from a Vercel cron. The daily run also renews the blob before it expires.
+`/api/snapshot` reads new `ScoreSubmitted` events since the last snapshot and merges them into the previous snapshot. It writes the result to Walrus, then calls `set_leaderboard` with the new blob id. Each snapshot carries its event cursor, so no database is needed: Sui and Walrus hold all the state. It runs after a player saves a score, even if they have already left, and once a day from a Vercel cron. The daily run also renews the blob before it expires.
 
 ## Contract
 

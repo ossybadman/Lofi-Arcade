@@ -1,7 +1,7 @@
 /**
  * Builds and publishes the Move package with the arcade signer key, then configures it:
  *   - set_signer: the signer's public key verifies score tickets
- *   - set_asset_base_url: badge images are served from SITE_URL/badges/
+ *   - set_asset_base_url: badge images are served from SITE_URL/badges/, and the badges link to SITE_URL
  * Writes PACKAGE_ID, ORIGINAL_PACKAGE_ID, UPGRADE_CAP_ID, ARCADE_ID, ADMIN_CAP_ID (and the VITE_ copies)
  * to .env.local. Later versions go out with scripts/upgrade.ts.
  *
@@ -96,8 +96,8 @@ if (publisherId) {
 		['name', '{name}'],
 		['description', 'Earned with a score of {score} in the Lofi Snow Arcade.'],
 		['image_url', '{image_url}'],
-		['project_url', 'https://lofitheyeti.com'],
 	];
+	if (site) fields.push(['project_url', site]);
 	const dtx = new Transaction();
 	const [display, cap] = dtx.moveCall({
 		target: '0x2::display_registry::new_with_publisher',
