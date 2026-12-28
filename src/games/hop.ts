@@ -1,3 +1,4 @@
+import { points } from '../lib/best';
 import { Clouds } from './clouds';
 import { drawSky, drawSun, ease, glass, lightAt, morningAt } from './dawn';
 import { COLORS, drawTexts, ell, label, mod, rand, reduceMotion, showsScore, updateTexts, type FloatText } from './draw';
@@ -6,6 +7,7 @@ import { drawAdrift, drawBottle } from './litter';
 import { drawLofi } from './lofi';
 import { drawLofiTree, drawWhiteTree } from './lofi-art';
 import { drawMoon, drawStars, makeStars } from './sky';
+import { drawPatch, fillSnow, SNOW_PATCH } from './snow';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Floe {
@@ -71,7 +73,7 @@ const GREEN_TREES: [number, number][] = [
 	[168, 0.75],
 	[620, 0.9],
 ];
-/** Texture on the mountain, soft snow patches: position along the range, depth below the crest (0 to 1), and size. */
+/** Soft patches on the mountain: position along the range, depth below the crest (0 to 1), and size. */
 const RIDGE_PATCHES = Array.from({ length: 14 }, () => ({ at: rand(0, 1100), depth: rand(0.2, 0.7), size: rand(18, 40) }));
 const stars = makeStars(80);
 
@@ -109,9 +111,6 @@ export class IcebergHop implements Game {
 	private lit = 0;
 	/** Morning clouds, warm on top and rosy underneath. */
 	private clouds = new Clouds('255,231,220', '238,170,190');
-	/** The ridge's grain texture, and the canvas it was made for. */
-	private grain: CanvasPattern | null = null;
-	private grainFor: CanvasRenderingContext2D | null = null;
 	/** Scratch canvas for drawing Lofi's body under the water. */
 	private under: HTMLCanvasElement | null = null;
 	private sink = 0;
@@ -128,9 +127,17 @@ export class IcebergHop implements Game {
 		this.reset();
 	}
 
+	/** A turned phone or a wider window: the sea lies elsewhere now, and he comes along with all that is over it. */
 	resize(w: number, h: number) {
+		const up = h - this.vh;
+		const behind = this.camX - this.follow();
 		this.vw = w;
 		this.vh = h;
+		this.ly += up;
+		if (this.jump) this.jump.y0 += up;
+		for (const it of [...this.texts, ...this.picks]) it.y += up;
+		this.camX = Math.max(0, this.follow() + behind);
+		this.layIce();
 	}
 
 	/**
@@ -139,6 +146,11 @@ export class IcebergHop implements Game {
 	 */
 	private anchor() {
 		return this.vw < 700 ? LOFI_X : this.vw * 0.5;
+	}
+
+	/** Where the camera wants to be. */
+	private follow() {
+		return Math.max(0, this.lx - this.anchor());
 	}
 
 	/** Sea level: keep the water near the bottom of any window. */
@@ -174,7 +186,7 @@ export class IcebergHop implements Game {
 		this.reason = '';
 		this.flagId = null;
 		this.floes.push(this.makeFloe(LOFI_X, 120, false, 0));
-		while (this.floes.length < 7) this.addFloe();
+		this.layIce();
 		this.lx = LOFI_X;
 		this.ly = this.sea - 8;
 	}
@@ -225,6 +237,11 @@ export class IcebergHop implements Game {
 		// off to one side, clear of the middle and of the edge
 		if (holds) floe.bottle = rand(perfectZone(w) + 10, w / 2 - 10) * (Math.random() < 0.5 ? -1 : 1);
 		this.floes.push(floe);
+	}
+
+	/** Ice to the right edge of the window, and some way past it. */
+	private layIce() {
+		while (this.floes[this.floes.length - 1].baseX < this.camX + this.vw + 260) this.addFloe();
 	}
 
 	private power() {
@@ -317,8 +334,8 @@ export class IcebergHop implements Game {
 			}
 		}
 
-		this.camX += (Math.max(0, this.lx - this.anchor()) - this.camX) * Math.min(1, dt * 4);
-		while (this.floes[this.floes.length - 1].baseX < this.camX + this.vw + 260) this.addFloe();
+		this.camX += (this.follow() - this.camX) * Math.min(1, dt * 4);
+		this.layIce();
 		this.settleFlag();
 		// the water clears behind him, and the morning comes a little at a time
 		this.clean += Math.max(0, this.lx - this.clean) * Math.min(1, dt * 3);
@@ -326,7 +343,8 @@ export class IcebergHop implements Game {
 		if (Math.abs(this.morning - this.lit) > 0.002) this.light = lightAt((this.lit = this.morning));
 		for (const p of this.picks) p.t += dt;
 		this.picks = this.picks.filter((p) => p.t < PICK_T);
-		this.floes = this.floes.filter((f) => f.baseX + f.w > this.camX - 120 && f.sunk < 1.5);
+		// the ice behind him stays for a while: a phone held sideways shows more of it
+		this.floes = this.floes.filter((f) => f.baseX + f.w > this.camX - 1200 && f.sunk < 1.5);
 		for (const r of this.rings) r.t += dt;
 		this.rings = this.rings.filter((r) => r.t < 1.4);
 		this.texts = updateTexts(this.texts, dt);
@@ -397,7 +415,7 @@ export class IcebergHop implements Game {
 			stats: [
 				{ label: 'Floes', value: String(this.crossed) },
 				{ label: 'Perfects', value: String(this.perfects) },
-				{ label: 'Best combo', value: String(this.bestCombo) },
+				{ label: 'Best streak', value: String(this.bestCombo) },
 				{ label: 'Bottles', value: String(this.bottles) },
 			],
 		});
@@ -427,7 +445,7 @@ export class IcebergHop implements Game {
 
 	// ---------- drawing ----------
 	/**
-	 * One iceberg chunk centred on the origin. The 'under' part is the submerged block, drawn below the
+	 * One iceberg chunk centered on the origin. The 'under' part is the submerged block, drawn below the
 	 * moon's reflection; the 'top' part is the angular ice block above the water with a shaded right
 	 * face, snow dripping down from the top, and a dark outline.
 	 */
@@ -512,30 +530,30 @@ export class IcebergHop implements Game {
 			// the water surface in floe coordinates
 			const surf = this.sea - y;
 			const halves = (pt: FloePart) => {
-			for (const side of [-1, 1]) {
-				c.save();
-				c.translate(side * gap, 0);
-				c.rotate(side * rot);
-				const half = new Path2D();
-				half.moveTo(side * w, -30);
-				for (const [u, v] of split) half.lineTo(u * w, v);
-				half.lineTo(side * w, 50);
-				half.closePath();
-				c.save();
-				c.clip(half);
-				this.drawChunk(c, w, pt);
-				c.restore();
-				if (pt === 'top') {
-					c.strokeStyle = COLORS.outline;
-					c.lineWidth = 1.6;
-					c.lineCap = 'round';
-					c.beginPath();
-					c.moveTo(edgeAt(edgeTop), edgeTop);
-					c.lineTo(edgeAt(edgeBottom), edgeBottom);
-					c.stroke();
+				for (const side of [-1, 1]) {
+					c.save();
+					c.translate(side * gap, 0);
+					c.rotate(side * rot);
+					const half = new Path2D();
+					half.moveTo(side * w, -30);
+					for (const [u, v] of split) half.lineTo(u * w, v);
+					half.lineTo(side * w, 50);
+					half.closePath();
+					c.save();
+					c.clip(half);
+					this.drawChunk(c, w, pt);
+					c.restore();
+					if (pt === 'top') {
+						c.strokeStyle = COLORS.outline;
+						c.lineWidth = 1.6;
+						c.lineCap = 'round';
+						c.beginPath();
+						c.moveTo(edgeAt(edgeTop), edgeTop);
+						c.lineTo(edgeAt(edgeBottom), edgeBottom);
+						c.stroke();
+					}
+					c.restore();
 				}
-				c.restore();
-			}
 			};
 			if (f.sinking && part === 'top') {
 				// above the water in full
@@ -568,7 +586,7 @@ export class IcebergHop implements Game {
 				c.globalAlpha = 1;
 			}
 		}
-		// centre marker, hidden once the floe has split
+		// center marker, hidden once the floe has split
 		if (part === 'top' && (!f.cracked || f.crackT < 0)) {
 			c.strokeStyle = 'rgba(255,207,92,.55)';
 			c.lineWidth = 2;
@@ -583,27 +601,6 @@ export class IcebergHop implements Game {
 	/** Come up softly at the start of a run, for a flag that stands in sight already. */
 	private get soft() {
 		return Math.min(1, this.t * 2);
-	}
-
-	/**
-	 * A tile of tiny light and dark specks, made once and repeated over the ridge as a grain texture.
-	 * Dense and low in contrast, so it reads as snow surface rather than stars.
-	 */
-	private ridgeGrain(c: CanvasRenderingContext2D) {
-		if (this.grain && this.grainFor === c) return this.grain;
-		const tile = document.createElement('canvas');
-		tile.width = tile.height = 120;
-		const g = tile.getContext('2d');
-		if (!g) return null;
-		for (let i = 0; i < 1400; i++) {
-			const light = Math.random() < 0.55;
-			g.fillStyle = light ? `rgba(236,244,255,${rand(0.06, 0.16).toFixed(3)})` : `rgba(120,130,148,${rand(0.06, 0.14).toFixed(3)})`;
-			const s = Math.random() < 0.85 ? 1 : 2;
-			g.fillRect(Math.floor(rand(0, 120)), Math.floor(rand(0, 120)), s, s);
-		}
-		this.grain = c.createPattern(tile, 'repeat');
-		this.grainFor = c;
-		return this.grain;
 	}
 
 	/** Moon position: high on the right, fixed in the sky. */
@@ -629,19 +626,11 @@ export class IcebergHop implements Game {
 		for (let x = 0; x <= this.vw + 4; x += 4) shape.lineTo(x, ridge(x));
 		shape.lineTo(this.vw + 4, this.sea);
 		shape.closePath();
-		// the same bright snow as the Snowball Stack ground
-		c.fillStyle = this.light.snow;
-		c.fill(shape);
-		// fine snow grain over the whole ridge, sliding with it
-		const grain = this.ridgeGrain(c);
-		if (grain) {
-			grain.setTransform(new DOMMatrix().translateSelf(-shift, 0));
-			c.fillStyle = grain;
-			c.fill(shape);
-		}
+		// its grain slides with it
+		fillSnow(c, shape, this.light.snow, -shift);
 		c.save();
 		c.clip(shape);
-		// a light texture: soft snow patches, sliding with the range
+		// soft patches, sliding with the range
 		const period = 1100 * k;
 		const marks = (list: { at: number; depth: number; size: number }[], draw: (x: number, y: number, size: number) => void) => {
 			for (const m of list) {
@@ -653,13 +642,8 @@ export class IcebergHop implements Game {
 				}
 			}
 		};
-		c.fillStyle = 'rgba(140,160,195,.16)';
-		marks(RIDGE_PATCHES, (x, y, size) => {
-			c.beginPath();
-			c.ellipse(x, y, size * hk * 1.4, size * hk * 0.45, 0, 0, Math.PI * 2);
-			c.ellipse(x + size * hk * 0.7, y - size * hk * 0.15, size * hk * 0.8, size * hk * 0.35, 0, 0, Math.PI * 2);
-			c.fill();
-		});
+		c.fillStyle = SNOW_PATCH;
+		marks(RIDGE_PATCHES, (x, y, size) => drawPatch(c, x, y, size * hk));
 		// the Snowball Stack ground's band along the snow's surface
 		c.strokeStyle = this.light.skyline;
 		c.lineWidth = 4;
@@ -767,7 +751,7 @@ export class IcebergHop implements Game {
 		drawSky(c, light, this.vw, this.sea);
 		// stars drift with the camera, slower than the mountains, wrapping around the window; they and the moon fade at first light
 		const starlight = 1 - ease(morning, 0, 0.55);
-		if (starlight > 0) drawStars(c, stars, t, (s) => [mod(s.x * this.vw - this.camX * 0.08, this.vw), s.y * this.sea * 0.75], starlight);
+		if (starlight > 0) drawStars(c, stars, t, (s) => [mod(s.x * this.vw - this.camX * 0.08, this.vw), s.y * this.sea * 0.75, starlight]);
 		const m = this.moon;
 		const moonlight = 1 - ease(morning, 0.15, 0.6);
 		if (moonlight > 0) {
@@ -904,8 +888,8 @@ export class IcebergHop implements Game {
 		drawTexts(c, this.texts);
 		c.restore();
 		if (showsScore(this.state)) {
-			label(c, String(this.score), this.vw / 2, 40, 38, COLORS.score);
-			if (this.combo > 1) label(c, `combo ×${this.combo}`, this.vw / 2, 72, 14, COLORS.gold);
+			label(c, points(this.score), this.vw / 2, 40, 38, COLORS.score);
+			if (this.combo > 1) label(c, `streak ×${this.combo}`, this.vw / 2, 72, 14, COLORS.gold);
 		}
 	}
 }

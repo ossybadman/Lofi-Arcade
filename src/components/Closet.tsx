@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from 'react';
-import { reduceMotion } from '../games/draw';
 import { drawItem } from '../games/item-art';
 import { ITEMS, onOutfit, outfit, takeOff, wear, type Item, type ItemId } from '../games/outfit';
 import { Portrait } from '../games/portrait';
 import { GAME_IDS, GAME_NAMES } from '../games/types';
 import { TIER_NAMES } from '../lib/badges';
 import { opens, type Collection } from '../lib/collection';
+import { keepPainted } from '../lib/picture';
 
 /** What the badges give, in rows of Bronze, Silver and Gold: two things for each badge, under its game. */
 const ROWS = TIER_NAMES.map((_, tier) => ITEMS.filter((item) => item.tier === tier));
@@ -71,34 +71,15 @@ export function ItemArt({ id }: { id: ItemId }) {
 export function LofiPicture() {
 	const ref = useRef<HTMLCanvasElement>(null);
 	useEffect(() => {
-		const canvas = ref.current;
-		const c = canvas?.getContext('2d');
-		if (!canvas || !c) return;
+		if (!ref.current) return;
 		const picture = new Portrait();
-		const start = performance.now();
 		let changed = -Infinity;
-		let frame = 0;
-		const paint = (now: number) => {
-			const { clientWidth: w, clientHeight: h } = canvas;
-			const dpr = Math.min(2, window.devicePixelRatio || 1);
-			const [wide, high] = [Math.round(w * dpr), Math.round(h * dpr)];
-			if (canvas.width !== wide || canvas.height !== high) [canvas.width, canvas.height] = [wide, high];
-			c.setTransform(dpr, 0, 0, dpr, 0, 0);
-			picture.draw(c, w, h, (now - start) / 1000, (now - changed) / 1000);
-			if (!reduceMotion) frame = requestAnimationFrame(paint);
-		};
-		const forget = onOutfit(() => {
-			changed = performance.now();
-			if (reduceMotion) paint(changed);
-		});
-		const size = new ResizeObserver(() => reduceMotion && paint(performance.now()));
-		size.observe(canvas);
-		paint(start);
-		return () => {
-			forget();
-			size.disconnect();
-			cancelAnimationFrame(frame);
-		};
+		const changes = (paint: () => void) =>
+			onOutfit(() => {
+				changed = performance.now();
+				paint();
+			});
+		return keepPainted(ref.current, (c, w, h, t) => picture.draw(c, w, h, t, (performance.now() - changed) / 1000), changes);
 	}, []);
 	return (
 		<div className="lofi-picture">

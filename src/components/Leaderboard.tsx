@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { GAME_ID, type GameKey } from '../../shared/games';
+import type { GameKey } from '../../shared/games';
 import { ON_CHAIN, explorerAccount } from '../config';
 import { GAME_IDS, GAME_NAMES } from '../games/types';
+import { points } from '../lib/best';
+import { boardNote } from '../lib/board-note';
 import { fetchArcade, fetchSnapshot, shortAddress } from '../lib/leaderboard';
 import { useName } from '../lib/names';
 import { Handle } from './PlayerName';
@@ -34,20 +36,12 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 		);
 	}
 
-	const live = arcade.data?.games[GAME_ID[game]];
-	const snap = snapshot.data?.games[game];
-	const rows = snap?.top.slice(0, 10) ?? [];
+	const rows = snapshot.data?.games[game]?.top.slice(0, 10) ?? [];
+	const note = boardNote(arcade, snapshot, rows.length);
 
 	return (
 		<section className="leaderboard" aria-labelledby="lb-title">
-			<div className="panel-head">
-				<h2 id="lb-title">Leaderboard</h2>
-				{live && live.plays > 0 && (
-					<span className="lb-meta">
-						{live.players.toLocaleString()} {live.players === 1 ? 'player' : 'players'}
-					</span>
-				)}
-			</div>
+			<h2 id="lb-title">Leaderboard</h2>
 			<div className="seg" role="tablist" aria-label="Leaderboard game">
 				{(GAME_IDS as GameKey[]).map((g) => (
 					<button key={g} role="tab" aria-selected={game === g} aria-label={GAME_NAMES[g]} onClick={() => setGame(g)}>
@@ -56,10 +50,7 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 				))}
 			</div>
 
-			{arcade.isError && <p className="save-error">Could not reach Sui. Retrying…</p>}
-			{snapshot.isError && <p className="save-error">Could not load the leaderboard from Walrus.</p>}
-			{snapshot.isLoading && <p className="muted lb-note">Loading…</p>}
-			{arcade.isSuccess && (!blobId || (snapshot.data && rows.length === 0)) && <p className="muted lb-note">No scores yet.</p>}
+			{note && <p className={arcade.isError || snapshot.isError ? 'save-error' : 'muted lb-note'}>{note}</p>}
 
 			{rows.length > 0 && (
 				<ol className="lb-rows">
@@ -67,7 +58,7 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 						<li key={r.player}>
 							<span className="rank">{i + 1}</span>
 							<Player address={r.player} />
-							<span className="pts">{r.score.toLocaleString()}</span>
+							<span className="pts">{points(r.score)}</span>
 						</li>
 					))}
 				</ol>

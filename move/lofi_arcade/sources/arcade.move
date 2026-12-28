@@ -1,5 +1,5 @@
 /// Lofi Snow Arcade: on-chain high scores, play counts and badges for the
-/// Lofi the Yeti mini-games (Avalanche Run, Snowball Stack, Iceberg Hop,
+/// Lofi the Yeti games (Avalanche Run, Snowball Stack, Iceberg Hop,
 /// Slippery Slope and Blizzard Glide).
 ///
 /// Every badge brings something for Lofi to wear, each an NFT in the same collection.

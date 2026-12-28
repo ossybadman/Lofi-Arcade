@@ -69,41 +69,6 @@ export function label(
 	c.fillText(text, x, y);
 }
 
-/** Ambient snowfall shared by both games. Positions are stored as fractions of the view so it fills any size. */
-export class Snowfall {
-	private flakes = Array.from({ length: 320 }, () => ({
-		x: Math.random(),
-		y: Math.random(),
-		r: rand(0.8, 2.4),
-		s: rand(18, 55),
-		d: rand(0, 6),
-	}));
-
-	draw(c: CanvasRenderingContext2D, t: number, dt: number, extraVy: number, color: string, w = 360, h = 540) {
-		c.fillStyle = color;
-		// keep the same number of flakes per area as the original 360 by 540 view
-		const n = Math.min(this.flakes.length, Math.round((70 * w * h) / (360 * 540)));
-		for (let i = 0; i < n; i++) {
-			const f = this.flakes[i];
-			f.y += ((f.s + extraVy) * dt) / h;
-			f.x += (Math.sin(t + f.d) * 12 * dt) / w;
-			if (f.y > 1.01) {
-				f.y = -0.01;
-				f.x = Math.random();
-			}
-			if (f.y < -0.01) {
-				f.y = 1.01;
-				f.x = Math.random();
-			}
-			if (f.x < -0.01) f.x = 1.01;
-			if (f.x > 1.01) f.x = -0.01;
-			c.beginPath();
-			c.arc(f.x * w, f.y * h, f.r, 0, Math.PI * 2);
-			c.fill();
-		}
-	}
-}
-
 /** Euclidean modulo: always in [0, m). */
 export const mod = (v: number, m: number) => ((v % m) + m) % m;
 

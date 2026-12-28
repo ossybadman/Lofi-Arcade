@@ -10,12 +10,12 @@ interface Inside {
 	vy: number;
 	lx: number;
 	dist: number;
-	travelled: number;
+	traveled: number;
 	holding: boolean;
 	items: { x: number; fromTop: boolean; len: number; w: number }[];
 	flagX: number;
 	wallAt(wx: number): { top: number; bot: number };
-	metres(): number;
+	meters(): number;
 }
 const inside = (g: BlizzardGlide) => g as unknown as Inside;
 
@@ -34,7 +34,7 @@ function begin(view: readonly [number, number], best = 0) {
 	return { g, s: inside(g) };
 }
 /** How far into the cave he is. */
-const place = (s: Inside) => s.dist + s.travelled + s.lx;
+const place = (s: Inside) => s.dist + s.traveled + s.lx;
 
 /** Play for `secs`, holding Lofi in the middle of the cave so the run only ends if something is unfair. */
 function fly(g: BlizzardGlide, secs: number) {
@@ -60,11 +60,11 @@ test('Blizzard Glide: turning the phone mid run keeps Lofi at the same spot in t
 			assert.equal(g.state, 'play', `the run is still going after ${secs} s`);
 			const here = s.wallAt(s.dist + s.lx);
 			const ahead = s.wallAt(s.dist + s.lx + 300);
-			const metres = s.metres();
+			const meters = s.meters();
 			g.resize(to[0], to[1]);
 			assert.deepEqual(s.wallAt(s.dist + s.lx), here, `same walls around Lofi at ${secs} s`);
 			assert.deepEqual(s.wallAt(s.dist + s.lx + 300), ahead, `same walls ahead at ${secs} s`);
-			assert.equal(s.metres(), metres, `same score at ${secs} s`);
+			assert.equal(s.meters(), meters, `same score at ${secs} s`);
 			g.update(1 / 60);
 			assert.equal(g.state, 'play', `no crash from turning at ${secs} s`);
 		}
@@ -127,7 +127,7 @@ test('Blizzard Glide: the cave is calm for the first seconds, and no icicle is i
 		const { g, s } = begin(view);
 		for (const it of s.items) assert.ok(it.x - it.w / 2 > view[0], `an icicle at ${it.x}`);
 		const [first] = s.items;
-		const x = first.x + s.travelled;
+		const x = first.x + s.traveled;
 		let secs = 0;
 		while (place(s) < x) {
 			fly(g, 1 / 60);
@@ -137,10 +137,10 @@ test('Blizzard Glide: the cave is calm for the first seconds, and no icicle is i
 	}
 });
 
-test('Blizzard Glide: he is over the flag when his metres reach the best, however short that was', () => {
+test('Blizzard Glide: he is over the flag when his meters reach the best, however short that was', () => {
 	for (const view of VIEWS) for (const best of [2, 9, 30, 90]) {
 		const { g, s } = begin(view, best);
-		while (s.metres() < best) fly(g, 1 / 60);
+		while (s.meters() < best) fly(g, 1 / 60);
 		assert.ok(Math.abs(s.flagX - s.dist - s.lx) < 6, `best ${best}, ${view[0]} wide: ${s.flagX - s.dist - s.lx} from it`);
 	}
 });
@@ -156,7 +156,7 @@ test('Blizzard Glide: the cave keeps narrowing on a long flight and never spring
 		fly(g, 1);
 		const w = s.wallAt(s.dist + s.lx);
 		const gap = w.bot - w.top;
-		assert.ok(gap < narrowest + 1, `no wider again at ${s.metres()} m`);
+		assert.ok(gap < narrowest + 1, `no wider again at ${s.meters()} m`);
 		narrowest = Math.min(narrowest, gap);
 	}
 });

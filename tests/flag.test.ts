@@ -41,7 +41,7 @@ const PLAY: Record<GameId, (g: Inside, frame: number) => void> = {
 		if (!g.anim) g.keyDown(KEYS[bestMove(g.p, g.x, g.y, g.mask)!.dir]);
 	},
 };
-const scoreOf = (g: Inside): number => (g.id === 'runner' ? g.score() : g.id === 'glide' ? g.metres() : g.score);
+const scoreOf = (g: Inside): number => (g.id === 'runner' ? g.score() : g.id === 'glide' ? g.meters() : g.score);
 
 /** Plays for a while. Tells the scores at which the flag was on show, and the one when it was gone. */
 function play(id: GameId, best: number, view: readonly [number, number, number] = COMPUTER, seconds = 40) {
@@ -112,7 +112,7 @@ test('Blizzard Glide: no icicle grows by the flag', () => {
 		for (let i = 0; i < 60 * 20; i++) {
 			PLAY.glide(game, i);
 			game.update(1 / 60);
-			for (const it of game.items) assert.ok(Math.abs(it.x + game.travelled - flag) > 100, `icicle ${Math.round(it.x + game.travelled - flag)} from the flag`);
+			for (const it of game.items) assert.ok(Math.abs(it.x + game.traveled - flag) > 100, `icicle ${Math.round(it.x + game.traveled - flag)} from the flag`);
 		}
 	}
 });

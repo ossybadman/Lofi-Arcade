@@ -1,3 +1,4 @@
+import { points } from '../lib/best';
 import { clamp, COLORS, drawTexts, ell, label, rand, reduceMotion, updateTexts, type FloatText } from './draw';
 import { drawFlag } from './flag';
 import { drawCoin, drawDoor } from './slide-blocks';
@@ -44,7 +45,7 @@ export const pointsMult = (level: number) => Math.min(4, 1 + Math.floor(level / 
 export const streakBonus = (streak: number) => Math.min(5, Math.max(0, streak - 1));
 /** A hint shows the next best slide and costs this many moves. */
 const HINT_COST = 2;
-/** How far the layout is lifted so the score, board and buttons sit centred on screen. */
+/** How far the layout is lifted so the score, board and buttons sit centered on screen. */
 const LIFT = 25;
 /** Undo takes back the last slide for this many moves (the slide itself stays spent). */
 const UNDO_COST = 1;
@@ -183,7 +184,8 @@ export class SlipperySlope implements Game {
 	private t = 0;
 	private score = 0;
 	private solved = 0;
-	private parHits = 0;
+	/** puzzles solved in the fewest moves there are */
+	private perfects = 0;
 	private coinsGot = 0;
 	private level = 0;
 	/** moves left in the shared budget */
@@ -199,7 +201,7 @@ export class SlipperySlope implements Game {
 	private x = 0;
 	private y = 0;
 	private mask = 0;
-	/** moves spent on this puzzle, restarts included (par is judged on these) */
+	/** moves spent on this puzzle since it began or started over (par is judged on these) */
 	private moves = 0;
 	private trail: { from: Pt; to: Pt }[] = [];
 	private anim: { from: Pt; to: Pt; u: number; dur: number; path: [number, number][]; dir: Dir; mask: number; won: boolean } | null = null;
@@ -262,7 +264,7 @@ export class SlipperySlope implements Game {
 	}
 
 	/**
-	 * The board is laid out in a W by H frame, centred in the window. Its content runs from the score
+	 * The board is laid out in a W by H frame, centered in the window. Its content runs from the score
 	 * at the top to the buttons, which hang below the frame, so it is lifted to sit in the true middle.
 	 */
 	private offset() {
@@ -273,7 +275,7 @@ export class SlipperySlope implements Game {
 		this.t = 0;
 		this.score = 0;
 		this.solved = 0;
-		this.parHits = 0;
+		this.perfects = 0;
 		this.coinsGot = 0;
 		this.level = 0;
 		this.texts = [];
@@ -510,14 +512,14 @@ export class SlipperySlope implements Game {
 		this.streak = par ? this.streak + 1 : 0;
 		if (par) {
 			pts += PAR_PTS * mult + streakBonus(this.streak);
-			this.parHits++;
+			this.perfects++;
 		}
 		this.score += pts;
 		this.level++;
 		this.next();
 		this.cheer = 1;
 		// over his coin
-		if (par) this.say(`Par! +${pts}`, COLORS.gold, 20, 60);
+		if (par) this.say(`Perfect! +${pts}`, COLORS.gold, 20, 60);
 		else this.say(`+${pts}`, COLORS.snow, 20, 60);
 		this.host.sfx.perfect(par ? Math.min(5, 2 + this.streak) : 0);
 	}
@@ -529,7 +531,7 @@ export class SlipperySlope implements Game {
 		this.refillT = 0.9;
 	}
 
-	/** A small heart centred at (x, y) in the scene's style, filled while it is still there. */
+	/** A small heart centered at (x, y) in the scene's style, filled while it is still there. */
 	private heart(c: CanvasRenderingContext2D, st: Scene['heart'], x: number, y: number, s: number, full: boolean) {
 		c.beginPath();
 		c.moveTo(x, y + s * 0.9);
@@ -570,7 +572,7 @@ export class SlipperySlope implements Game {
 			headline: 'Out of moves',
 			stats: [
 				{ label: 'Puzzles', value: String(this.solved) },
-				{ label: 'At par', value: String(this.parHits) },
+				{ label: 'Perfects', value: String(this.perfects) },
 				{ label: 'Sui coins', value: String(this.coinsGot) },
 				{ label: 'Reached', value: `Puzzle ${this.level + 1}` },
 			],
@@ -693,7 +695,7 @@ export class SlipperySlope implements Game {
 		this.him.draw(c, x, y + FEET, { side: this.side, cheer: this.cheer, t });
 	}
 
-	/** A chevron pointing dir, centred on (cx, cy). */
+	/** A chevron pointing dir, centered on (cx, cy). */
 	private chevron(c: CanvasRenderingContext2D, cx: number, cy: number, dir: Dir, size: number) {
 		const a = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[dir];
 		c.save();
@@ -788,11 +790,11 @@ export class SlipperySlope implements Game {
 		const low = this.low && this.state === 'play';
 		const pulse = this.flashT > 0 ? 1 + 0.25 * Math.abs(Math.sin(this.flashT * 10)) : 1;
 		const mult = pointsMult(this.level);
-		label(c, String(this.score), 26, 56, 38, COLORS.score, 'left');
-		if (this.streak >= 2) label(c, `${this.streak} in a row`, 26, 88, 12, COLORS.gold, 'left');
+		label(c, points(this.score), 26, 56, 38, COLORS.score, 'left');
+		if (this.streak >= 2) label(c, `streak ×${this.streak}`, 26, 88, 12, COLORS.gold, 'left');
 		label(c, String(this.budget), W / 2, 56, Math.round(30 * pulse), low ? COLORS.ember : COLORS.snow);
 		label(c, this.budget === 1 ? 'move left' : 'moves left', W / 2, 80, 12, low ? COLORS.ember : COLORS.ice);
-		label(c, `Puzzle ${this.level + 1}${mult > 1 ? `  x${mult}` : ''}`, W - 20, 52, 13, COLORS.ice, 'right');
+		label(c, `Puzzle ${this.level + 1}${mult > 1 ? `  ×${mult}` : ''}`, W - 20, 52, 13, COLORS.ice, 'right');
 		for (let i = 0; i < HEARTS; i++) this.heart(c, scene.heart, W - 30 - (HEARTS - 1 - i) * 24, 76, 9, i < this.hearts);
 		// outside a run the footer is on show; in a short window it lies over the buttons, so they stay out of it
 		if (this.state !== 'play' && this.state !== 'ending' && this.offset().oy + this.restartBox.y + this.restartBox.h > this.vh - this.foot) return;

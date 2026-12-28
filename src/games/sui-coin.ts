@@ -3,7 +3,7 @@
  *
  * It is the official Sui mark from the Sui media kit (live.standards.site/sui-media-kit,
  * Logo_Sui_Droplet_White.svg, 783 by 1000). Brand rules: only black, white or Sui Blue 600, never
- * recoloured with several colours, stretched or reshaped. Here it is drawn in plain white and only
+ * recolored with several colors, stretched or reshaped. Here it is drawn in plain white and only
  * scaled uniformly.
  */
 export const DROPLET_D =

@@ -43,6 +43,14 @@ export class Paper {
 	clips: [from: string, rule: unknown, before: number][] = [];
 	/** the same for lines drawn with a pen: how wide, and how many shapes lie under them */
 	pens: { color: unknown; width: number; loops: Loop[]; under: number; room: Room; alpha: number }[] = [];
+	/** grain laid on it: from which tile, where the corner of that tile is on the screen, how it is blended in, and the corners of the shape it is laid on */
+	laid: { tile: Paper; x: number; y: number; blend: unknown; corners: [x: number, y: number][] }[] = [];
+	/** what was put on it pixel by pixel */
+	image: { width: number; height: number; data: Uint8ClampedArray } | null = null;
+
+	toDataURL() {
+		return `data:image/png;base64,${this.width}x${this.height}`;
+	}
 
 	/** How far everything drawn point by point reaches: left, right, top and bottom. What was cut out of it does not count. */
 	reach() {
@@ -56,6 +64,7 @@ export class Paper {
 		let at = { scale: 1, x: 0, y: 0 };
 		const kept: (typeof at)[] = [];
 		const style: Record<string, unknown> = { globalAlpha: 1 };
+		const alphas: unknown[] = [];
 		let pen = [0, 0];
 		// the whole transform, for paths made point by point: a point (x, y) goes to (ax + cy + e, bx + dy + f)
 		let m = [1, 0, 0, 1, 0, 0];
@@ -79,9 +88,15 @@ export class Paper {
 			}
 		};
 		const methods: Record<string, (...n: never[]) => unknown> = {
-			getTransform: () => ({ a: 2 * at.scale, b: 0, c: 0, d: 2 * Math.abs(at.scale) }),
-			save: () => kept.push({ ...at }) && before.push(m) && rooms.push(room),
-			restore: () => ((at = kept.pop() ?? at), (m = before.pop() ?? m), (room = rooms.pop() ?? room)),
+			getTransform: () => ({ a: 2 * at.scale, b: 0, c: 0, d: 2 * Math.abs(at.scale), e: 2 * at.x, f: 2 * at.y }),
+			createImageData: (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
+			putImageData: (image: Paper['image']) => (this.image = image),
+			createPattern: (tile: unknown, how: string) => {
+				const pattern = { tile, how, at: {}, setTransform: (to: object) => (pattern.at = to) };
+				return pattern;
+			},
+			save: () => kept.push({ ...at }) && before.push(m) && rooms.push(room) && alphas.push(style.globalAlpha),
+			restore: () => ((at = kept.pop() ?? at), (m = before.pop() ?? m), (room = rooms.pop() ?? room), (style.globalAlpha = alphas.pop() ?? style.globalAlpha)),
 			scale: (s: number, sy = s) => ((at.scale *= s), then([s, 0, 0, sy, 0, 0])),
 			translate: (x: number, y: number) => Object.assign(at, { x: at.x + x * at.scale, y: at.y + y * at.scale }) && then([1, 0, 0, 1, x, y]),
 			rotate: (a: number) => then([Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0]),
@@ -99,6 +114,8 @@ export class Paper {
 			addColorStop: (_at: number, color: string) => this.stops.push(color),
 			fillRect: (_x: number, y: number) => this.boxes.push([style.fillStyle, y]),
 			fill: (path?: { from?: string; corners?: [number, number][] }) => {
+				const grain = style.fillStyle as { how?: string; tile: Paper; at: { e: number; f: number } } | undefined;
+				if (grain?.how === 'repeat') this.laid.push({ tile: grain.tile, x: 2 * (at.x + grain.at.e * at.scale), y: 2 * (at.y + grain.at.f * Math.abs(at.scale)), blend: style.globalCompositeOperation, corners: (path?.corners ?? []).map(([x, y]) => [at.x + x * at.scale, at.y + y * Math.abs(at.scale)]) });
 				if (path?.from) this.lines.push([path.from, at.scale, at.y, this.boxes.length]) && this.stamps.push([path.from, m]);
 				if (path?.corners?.length) this.traced.push(path.corners.map(([x, y]) => [at.x + x * at.scale, at.y + y * Math.abs(at.scale)]));
 				if (!path?.corners && loops.length) this.shapes.push({ color: style.fillStyle, loops: [...loops], under: this.lines.length, room, alpha: Number(style.globalAlpha) });
@@ -120,8 +137,10 @@ export class Paper {
 			lineTo: (x: number, y: number) => (go(x, y), this.straight.push([pen[0], pen[1], x, y]) && (pen = [x, y])),
 		};
 		const context: object = new Proxy({}, {
-			get: (_, name) => methods[String(name)] ?? (() => context),
+			get: (_, name) => (name === 'globalAlpha' ? style.globalAlpha : (methods[String(name)] ?? (() => context))),
 			set: (_, name, value) => {
+				// a real one ignores such a number and goes on as see through as before
+				if (name === 'globalAlpha' && !(value >= 0 && value <= 1)) throw new Error(`globalAlpha ${value}`);
 				style[String(name)] = value;
 				if (name === 'fillStyle') this.colors.push(value);
 				return true;
@@ -133,5 +152,5 @@ export class Paper {
 
 /** The few parts of a browser the games draw with. */
 export function standInBrowser() {
-	Object.assign(globalThis, { document: { createElement: () => new Paper() }, Path2D: class { corners: [number, number][] = []; constructor(public from?: string) {} moveTo(x: number, y: number) { this.corners.push([x, y]); } lineTo(x: number, y: number) { this.corners.push([x, y]); } bezierCurveTo() {} quadraticCurveTo() {} closePath() {} }, DOMMatrix: class { translateSelf() {} }, Image: class {} });
+	Object.assign(globalThis, { document: { createElement: () => new Paper() }, Path2D: class { corners: [number, number][] = []; constructor(public from?: string) {} moveTo(x: number, y: number) { this.corners.push([x, y]); } lineTo(x: number, y: number) { this.corners.push([x, y]); } rect(x: number, y: number, w: number, h: number) { this.corners.push([x, y], [x + w, y], [x + w, y + h], [x, y + h]); } ellipse() {} bezierCurveTo() {} quadraticCurveTo() {} closePath() {} }, Image: class {} });
 }

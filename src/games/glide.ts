@@ -1,6 +1,9 @@
-import { COLORS, clamp, drawTexts, ell, label, rand, reduceMotion, showsScore, updateTexts, type FloatText } from './draw';
+import { points } from '../lib/best';
+import { COLORS, clamp, ell, label, mod, rand, reduceMotion, showsScore } from './draw';
 import { drawFlag } from './flag';
 import { Glider } from './glider';
+import { drawMoon, drawNightSky, drawStars, makeStars } from './sky';
+import { laySheet } from './snow';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Spike {
@@ -27,8 +30,8 @@ interface Puff {
 
 const LX = 105;
 const SEG = 20;
-/** How far one metre is. */
-const METRE = 10;
+/** How far one meter is. */
+const METER = 10;
 /** No icicle grows this near the flag at the best. */
 const FLAG_ROOM = 110;
 const R = 12;
@@ -42,10 +45,11 @@ const FULL_FORCE = 170;
 /** How fast he sinks until the player takes hold for the first time. */
 const SINKS = 26;
 
-/** Stars as fractions of the view, so they fill any window size. */
-const stars = Array.from({ length: 80 }, () => ({ x: rand(0, 1), y: rand(0, 1), r: rand(0.5, 1.5), tw: rand(0, 6) }));
+const stars = makeStars(80);
+/** How far below the top of the cave the moon stands: in the open as a run starts, then the ice goes by in front of it. */
+const MOON_Y = 187;
 
-/** Wall colours: soft steel blue at the edge, darker deeper into the packed snow. */
+/** Wall colors: soft steel blue at the edge, darker deeper into the packed snow. */
 // glacier ice walls: teal blue at the cave, deep blue further in
 const GLASS_NEAR = '#5ca0c4';
 const GLASS_DEEP = '#1e4270';
@@ -69,9 +73,9 @@ export class BlizzardGlide implements Game {
 
 	private t = 0;
 	private dist = 0;
-	/** Lofi's x on screen: he starts at the left, and the view follows him more and more until he is in the centre. */
+	/** Lofi's x on screen: he starts at the left, and the view follows him more and more until he is in the center. */
 	private lx = LX;
-	/** How far the opening has got: 0 at the left start, 1 once Lofi is in the centre. */
+	/** How far the opening has got: 0 at the left start, 1 once Lofi is in the center. */
 	private opening = 0;
 	/**
 	 * How far the calm, straight part of the cave goes: some seconds of flight, and further than the start screen shows.
@@ -85,7 +89,6 @@ export class BlizzardGlide implements Game {
 	private held = false;
 	/** How he hangs from his canopy. */
 	private glider = new Glider();
-	private texts: FloatText[] = [];
 	private puffs: Puff[] = [];
 	private trail: { x: number; y: number; life: number }[] = [];
 	private crash = 0;
@@ -113,22 +116,27 @@ export class BlizzardGlide implements Game {
 		const moved = this.screenX - this.lx;
 		this.lx += moved;
 		this.dist -= moved;
-		this.travelled += moved;
-		for (const p of [...this.trail, ...this.puffs, ...this.texts]) p.x += moved;
+		this.traveled += moved;
+		for (const p of [...this.trail, ...this.puffs]) p.x += moved;
 		this.fill();
 	}
 
-	/** How far Lofi flies from the left start to the centre. */
-	private get toCentre() {
+	/** The ice flies past. */
+	get ownGrain() {
+		return this.state === 'play' || this.state === 'ending';
+	}
+
+	/** How far Lofi flies from the left start to the center. */
+	private get toCenter() {
 		return Math.max(0, this.vw / 2 - LX);
 	}
 
 	/** Where Lofi belongs on screen: at first all of his way is on the screen, and by the end of the opening none of it. */
 	private get screenX() {
-		return LX + this.toCentre * this.opening * (2 - this.opening);
+		return LX + this.toCenter * this.opening * (2 - this.opening);
 	}
 
-	/** The cave is H tall in world space; centre it vertically in the window. */
+	/** The cave is H tall in world space; center it vertically in the window. */
 	private get oy() {
 		return (this.vh - H) / 2;
 	}
@@ -143,7 +151,6 @@ export class BlizzardGlide implements Game {
 		this.vy = 0;
 		this.holding = this.held = false;
 		this.glider = new Glider();
-		this.texts = [];
 		this.puffs = [];
 		this.trail = [];
 		this.crash = 0;
@@ -154,17 +161,17 @@ export class BlizzardGlide implements Game {
 		this.center = H / 2;
 		this.cv = 0;
 		this.nextObs = this.calmTo;
-		this.travelled = 0;
+		this.traveled = 0;
 		this.trimmed = 0;
 		this.fill();
 	}
 
-	/** Where on the cave floor the flag stands: Lofi is over it as his metres reach the best. */
+	/** Where on the cave floor the flag stands: Lofi is over it as his meters reach the best. */
 	private get flagX() {
-		const metres = this.best * METRE;
-		// the metres count how far the cave has moved past, and in the opening that is less than he has flown
-		const opening = Math.min(1, Math.sqrt(metres / this.toCentre));
-		return LX + metres + this.toCentre * opening * (2 - opening) - this.travelled;
+		const meters = this.best * METER;
+		// the meters count how far the cave has moved past, and in the opening that is less than he has flown
+		const opening = Math.min(1, Math.sqrt(meters / this.toCenter));
+		return LX + meters + this.toCenter * opening * (2 - opening) - this.traveled;
 	}
 
 	/** Whether an icicle here would grow by the flag. */
@@ -282,10 +289,10 @@ export class BlizzardGlide implements Game {
 		this.y += this.vy * dt;
 		// he hangs by the angle of his flight, which is as steep while it is slow
 		this.glider.step(dt, { vy: this.vy / slow, climbs: this.holding, t: this.t });
-		// he flies from the left to the centre while the view begins to follow him: the cave moves past by the rest of his way
+		// he flies from the left to the center while the view begins to follow him: the cave moves past by the rest of his way
 		const off = Math.min(1, this.t / START_UP);
 		const flown = speed * off * off * (3 - 2 * off) * dt;
-		this.opening = Math.min(1, this.opening + flown / (2 * this.toCentre));
+		this.opening = Math.min(1, this.opening + flown / (2 * this.toCenter));
 		const scroll = flown - (this.screenX - this.lx);
 		this.lx = this.screenX;
 		this.dist += scroll;
@@ -313,7 +320,7 @@ export class BlizzardGlide implements Game {
 				this.dist -= shift;
 				this.genX -= shift;
 				this.nextObs -= shift;
-				this.travelled += shift;
+				this.traveled += shift;
 				this.trimmed += shift;
 				for (const it of this.items) it.x -= shift;
 			}
@@ -324,28 +331,26 @@ export class BlizzardGlide implements Game {
 			p.life -= dt;
 		}
 		this.trail = this.trail.filter((p) => p.life > 0);
-		this.texts = updateTexts(this.texts, dt);
-		for (const tx of this.texts) tx.x -= scroll * 0.5;
 	}
 
 	/** Distance dropped from the arrays on long runs; added back for scoring. */
-	private travelled = 0;
+	private traveled = 0;
 	/** Length of cave dropped from the arrays, so it goes on narrowing on long runs instead of starting over. */
 	private trimmed = 0;
 
-	private metres() {
-		return Math.floor((this.dist + this.travelled) / METRE);
+	private meters() {
+		return Math.floor((this.dist + this.traveled) / METER);
 	}
 
 	private finish() {
 		this.state = 'over';
 		this.host.onOver({
 			game: this.id,
-			score: this.metres(),
+			score: this.meters(),
 			durationMs: Math.round(this.t * 1000),
 			headline: 'Lofi hit the ice',
 			stats: [
-				{ label: 'Distance', value: `${this.metres()} m` },
+				{ label: 'Distance', value: `${points(this.meters())} m` },
 				{ label: 'Time', value: `${this.t.toFixed(1)} s` },
 			],
 		});
@@ -460,7 +465,7 @@ export class BlizzardGlide implements Game {
 
 	/** Diagonal light streaks across the glass walls, locked to the world so they pass by with the cave. Call inside the wall clip. */
 	private drawSheen(c: CanvasRenderingContext2D, oy: number) {
-		const wx = this.dist + this.travelled;
+		const wx = this.dist + this.traveled;
 		const top = -oy - 10;
 		const h = this.vh + 20;
 		const first = Math.floor((wx - 400) / SHEEN_EVERY);
@@ -487,21 +492,13 @@ export class BlizzardGlide implements Game {
 	}
 
 	draw(c: CanvasRenderingContext2D, t: number) {
-		const g = c.createLinearGradient(0, 0, 0, this.vh);
-		g.addColorStop(0, '#071330');
-		g.addColorStop(1, '#22508e');
-		c.fillStyle = g;
-		c.fillRect(0, 0, this.vw, this.vh);
-		const scroll = this.dist + this.travelled;
-		for (const s of stars) {
-			const x = (((s.x - (scroll * 0.1) / this.vw) % 1) + 1) % 1;
-			c.globalAlpha = 0.3 + 0.4 * Math.sin(t * 2 + s.tw);
-			c.fillStyle = '#ffffff';
-			ell(c, x * this.vw, s.y * this.vh, s.r, s.r);
-		}
-		c.globalAlpha = 1;
-
 		const oy = this.oy;
+		drawNightSky(c, this.vw, this.vh, this.ownGrain ? this.vh : 0);
+		// far away, so they pass slowly
+		const passed = (this.dist + this.traveled) * 0.1;
+		drawStars(c, stars, t, (s) => [mod(s.x * this.vw - passed, this.vw), s.y * this.vh]);
+		drawMoon(c, this.vw * 0.78, oy + MOON_Y);
+
 		c.save();
 		c.translate(0, oy);
 
@@ -512,6 +509,8 @@ export class BlizzardGlide implements Game {
 		// the canopy goes before the walls too: close to the roof its top slips behind the ice
 		const flying = !this.crash || this.crash > 0.9;
 		if (flying) this.glider.drawCanopy(c, this.lx, this.y);
+		const view = new Path2D();
+		view.rect(0, -oy - 10, this.vw, this.vh + 20);
 		for (const [arr, isTop] of [
 			[this.top, true],
 			[this.bot, false],
@@ -547,10 +546,11 @@ export class BlizzardGlide implements Game {
 			c.strokeStyle = 'rgba(200,236,255,.28)';
 			c.lineWidth = 20;
 			c.stroke();
+			if (this.ownGrain) laySheet(c, view, -this.dist - this.traveled);
 			c.restore();
 			if (isTop) {
 				// a soft wavy band of meltwater hanging along the ceiling, locked to the world
-				const wx = this.dist + this.travelled;
+				const wx = this.dist + this.traveled;
 				const y = (x: number) => this.wallAt(x + this.dist).top;
 				c.beginPath();
 				c.moveTo(-10, y(-10));
@@ -589,11 +589,10 @@ export class BlizzardGlide implements Game {
 		if (flying) this.glider.drawLofi(c, this.lx, this.y, t);
 		for (const p of this.puffs) this.drawPiece(c, p);
 		c.globalAlpha = 1;
-		drawTexts(c, this.texts);
 		c.restore();
 		if (showsScore(this.state)) {
-			label(c, String(this.metres()), this.vw / 2, 40, 38, COLORS.score);
-			label(c, `${this.metres()} m`, this.vw / 2, 70, 13, COLORS.ice);
+			label(c, points(this.meters()), this.vw / 2, 40, 38, COLORS.score);
+			label(c, `${points(this.meters())} m`, this.vw / 2, 70, 13, COLORS.ice);
 		}
 	}
 }

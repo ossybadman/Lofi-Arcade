@@ -4,6 +4,7 @@
  * The moon lights its right side: a ridge runs down the middle, and long plain planes run from the crater to the foot.
  * Everything is placed by its distance below the summit, so y = 0 is the summit and y = FUJI_HEIGHT the ground.
  */
+import { laySheet } from './snow';
 
 type Point = [x: number, y: number];
 
@@ -83,7 +84,7 @@ const SEA_LAP = 20;
 const SEA_FADE = 420;
 
 /** Continue a path as one flowing curve past the points, ending on the last one. */
-function flow(c: CanvasRenderingContext2D, points: Point[]) {
+function flow(c: CanvasPath, points: Point[]) {
 	for (let i = 0; i < points.length - 1; i++) {
 		const [a, b] = [points[i], points[i + 1]];
 		c.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
@@ -92,13 +93,25 @@ function flow(c: CanvasRenderingContext2D, points: Point[]) {
 	c.lineTo(x, y);
 }
 
-function outline(c: CanvasRenderingContext2D) {
-	c.beginPath();
-	for (let d = DEPTH; d > 8; d -= 12) c.lineTo(across(-1, d), d);
-	flow(c, RIM);
-	for (let d = 8; d <= DEPTH; d += 12) c.lineTo(across(1, d), d);
-	c.lineTo(across(1, DEPTH), DEPTH);
-	c.closePath();
+/** Trace the mountain, or only its top as far down as `to`. */
+function outline(line: CanvasPath, to = DEPTH) {
+	for (let d = to; d > 8; d -= 12) line.lineTo(across(-1, d), d);
+	flow(line, RIM);
+	for (let d = 8; d <= to; d += 12) line.lineTo(across(1, d), d);
+	line.lineTo(across(1, to), to);
+	line.closePath();
+}
+
+/** Trace the swells along the top of a layer of the cloud sea, in a view vw wide with the summit at mid and top. */
+function swell(line: CanvasPath, { y: d, swells }: (typeof SEA)[number], vw: number, mid: number, top: number, t: number) {
+	const y = top + d;
+	const drift = mid + Math.sin(t * 0.06 + d) * 16;
+	for (const { x, r } of swells) {
+		if (Math.abs(x + drift - mid) > vw / 2 + r) continue;
+		line.moveTo(x + drift - r, y + 1);
+		line.ellipse(x + drift, y + 1, r, r * SWELL, 0, Math.PI, Math.PI * 2);
+		line.closePath();
+	}
 }
 
 /** Continue a path down a bent line, with its corners softly rounded. */
@@ -137,6 +150,7 @@ function fillSlope(c: CanvasRenderingContext2D, { from, to, stops, shade, dimmer
 /** Paint the whole mountain; the canvas edge crops it to the part on show. */
 function paint(c: CanvasRenderingContext2D) {
 	c.save();
+	c.beginPath();
 	outline(c);
 	c.clip();
 	fillSlope(c, ROCK);
@@ -182,8 +196,8 @@ export class Fuji {
 	private strips = new Map<number, HTMLCanvasElement>();
 	private key = '';
 
-	/** Draw the mountain and its cloud sea across a view vw wide and vh tall, with its summit in the middle at height top. */
-	draw(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, t: number) {
+	/** Draw the mountain and its cloud sea across a view vw wide and vh tall, with its summit in the middle at height top. With `ownGrain` they take their grain along. */
+	draw(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, t: number, ownGrain = false) {
 		const width = Math.min(vw, 2 * half(DEPTH));
 		const scale = Math.min(3, c.getTransform().a || 1);
 		const key = `${width}x${scale}`;
@@ -197,27 +211,32 @@ export class Fuji {
 			if (strip) c.drawImage(strip, (vw - width) / 2, top - HEADROOM + i * STRIP, width, STRIP + LAP);
 		}
 		this.drawSea(c, vw, vh, top, t);
+		if (!ownGrain) return;
+		// the summit, and all from the cloud sea down, in one go, so the grain lies nowhere twice
+		const past = new Path2D();
+		outline(past, CLOUD_SEA + SEA_LAP);
+		past.rect(-vw / 2, CLOUD_SEA, vw, Math.max(0, vh - top - CLOUD_SEA));
+		swell(past, SEA[0], vw, 0, 0, t);
+		c.save();
+		c.translate(vw / 2, top);
+		laySheet(c, past);
+		c.restore();
 	}
 
 	/** The cloud sea, upper layer first. The lower one covers its end, then thins out into mist. */
 	private drawSea(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, t: number) {
-		SEA.forEach(({ y: d, color, swells }, i) => {
-			const y = top + d;
+		SEA.forEach((layer, i) => {
+			const { color } = layer;
+			const y = top + layer.y;
 			const below = SEA[i + 1];
-			const depth = below ? below.y - d + SEA_LAP : SEA_FADE;
+			const depth = below ? below.y - layer.y + SEA_LAP : SEA_FADE;
 			if (y + depth < 0 || y - 70 > vh) return;
 			const mist = c.createLinearGradient(0, y + SEA_LAP, 0, y + depth);
 			for (let k = 0; k <= 1; k += 0.125) mist.addColorStop(k, `rgba(${color},${1 - k * k * (3 - 2 * k)})`);
 			c.fillStyle = below ? `rgb(${color})` : mist;
 			c.beginPath();
 			c.rect(0, y, vw, depth);
-			const drift = vw / 2 + Math.sin(t * 0.06 + d) * 16;
-			for (const { x, r } of swells) {
-				if (x + drift + r < 0 || x + drift - r > vw) continue;
-				c.moveTo(x + drift - r, y + 1);
-				c.ellipse(x + drift, y + 1, r, r * SWELL, 0, Math.PI, Math.PI * 2);
-				c.closePath();
-			}
+			swell(c, layer, vw, vw / 2, top, t);
 			c.fill();
 		});
 	}

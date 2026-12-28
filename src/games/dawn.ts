@@ -1,5 +1,6 @@
 /** The light over Iceberg Hop: a clear night that turns into morning the farther Lofi gets. */
 import { clamp } from './draw';
+import { SNOW, SNOW_EDGE } from './snow';
 
 /** Every color that changes with the light, as '#rrggbb'. */
 export interface Light {
@@ -29,8 +30,8 @@ const SKY_AT = [0, 0.32, 0.58, 0.8, 1];
 
 export const NIGHT: Light = {
 	sky: ['#071330', '#10274e', '#173667', '#1d447b', '#22508e'],
-	snow: '#e8f1fc',
-	skyline: '#c9dbf0',
+	snow: SNOW,
+	skyline: SNOW_EDGE,
 	far: '#1d4478',
 	near: '#0a1a36',
 	horizon: '#12284a',

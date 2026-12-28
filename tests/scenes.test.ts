@@ -45,6 +45,11 @@ test('the day goes by: light skies first, the night at the end', () => {
 	evening.slice(1).forEach((sky, i) => assert.ok(sky <= evening[i], skies.map(Math.round).join(' ')));
 });
 
+test('the snow of the glacier is whole: its edge is the only line drawn on it', () => {
+	const glacier = SCENES.find(({ name }) => name === 'Glacier')!;
+	assert.deepEqual(drawn((c) => glacier.bg(c, 1130, 635, 30)).pens.map(({ color }) => color), ['#9fd3ee']);
+});
+
 test('no two scenes have the same thing in his way, and it always stays on its tile', () => {
 	const seen = new Map<string, string>();
 	for (const { name, block } of SCENES) {

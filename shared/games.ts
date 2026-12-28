@@ -7,13 +7,13 @@ export const GAME_ID: Record<GameKey, number> = { runner: 0, stack: 1, hop: 2, s
  * The most points a fair run can earn in a given time. The server refuses to
  * sign a score above this, so a tampered client cannot post huge scores.
  *
- * Avalanche Run: at most ~37 m/s of distance, a few flakes (25) and one jump (50) per second.
+ * Avalanche Run: at most ~35 m/s of distance and one jump (50) per second.
  * Snowball Stack: a drop takes at least ~0.35 s and is worth at most 1 + 3 (perfect) + 3 (golden).
- * Iceberg Hop: a jump takes 0.62 s and is worth at most ~3 floes + 5 combo + 5 fish.
+ * Iceberg Hop: a jump takes 0.62 s and is worth at most ~3 floes, 5 for a streak of Perfects and 5 for a bottle.
  * Slippery Slope: no clock; a puzzle takes at least ~0.85 s (one slide and a short look at the next one) and is worth
- *   at most (3 solve + 2 par + 3 coins) times the multiplier (x1 for puzzles 1 to 10, rising to x4),
+ *   at most (3 for the puzzle + 2 for the fewest moves + 3 coins) times the multiplier (x1 for puzzles 1 to 10, rising to x4),
  *   plus a streak bonus of up to 5.
- * Blizzard Glide: at most 33 m/s plus roughly one flake (10) per second.
+ * Blizzard Glide: at most ~33 m/s.
  */
 export function maxPlausibleScore(game: GameKey, elapsedMs: number): number {
 	const s = Math.max(0, elapsedMs) / 1000;

@@ -50,6 +50,8 @@ export interface Game {
 	resize(w: number, h: number, foot?: number): void;
 	/** True while the footer lies on bright snow, where its words must be dark. */
 	readonly snowy: boolean;
+	/** True while the game lays the sheet of grain itself (laySheet in snow.ts), so the walls of its world take it along as they move past. */
+	readonly ownGrain?: boolean;
 	update(dt: number): void;
 	draw(c: CanvasRenderingContext2D, t: number, dt: number): void;
 	pointerDown(x: number, y: number): void;

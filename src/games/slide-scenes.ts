@@ -2,10 +2,13 @@
  * The ten scenes of Slippery Slope. The day goes by as the puzzles do, from sunrise to the northern lights.
  * A scene is the land behind the board, its tiles, the thing that stands in his way, its door, buttons and hearts.
  */
+import { Aurora } from './aurora';
 import { ell, label, reduceMotion, rrect } from './draw';
 import { drawLofiTree, drawSnowman, drawWhiteTree } from './lofi-art';
+import { drawMoon, drawNightSky, drawStars } from './sky';
 import * as blocks from './slide-blocks';
 import { BH, BW, BX, BY, CELL, GC, GR, GX, GY, type Box, type Cell } from './slide-grid';
+import { drawPatch, fillSnow, SNOW, SNOW_EDGE, SNOW_PATCH } from './snow';
 import { drawCabin, drawPeak } from './valley';
 
 type C = CanvasRenderingContext2D;
@@ -60,7 +63,7 @@ const some = sequence(3);
 /** Iceberg Hop's stars: position as a fraction of the sky, size, and their own twinkle phase and pace. */
 const STARS = Array.from({ length: 80 }, () => ({ x: some(), y: some(), r: 0.5 + some(), tw: some() * 6, sp: 0.6 + some() * 0.9 }));
 /** Soft patches on the snow in two staggered rows, evenly spaced so they never touch. */
-const PATCHES = Array.from({ length: 9 }, (_, i) => ({ at: (i + 0.5) / 9 + (some() - 0.5) * 0.03, depth: i % 2 ? 0.62 : 0.3, size: 11 + some() * 5 }));
+const PATCHES = Array.from({ length: 9 }, (_, i) => ({ at: (i + 0.5) / 9 + (some() - 0.5) * 0.03, depth: i % 2 ? 0.62 : 0.3, size: 17 + some() * 7 }));
 
 function sky(c: C, vw: number, vh: number, down: number, stops: Stops) {
 	const g = c.createLinearGradient(0, 0, 0, vh * down);
@@ -81,41 +84,20 @@ function disc(c: C, x: number, y: number, r: number, color: string) {
 	ell(c, x, y, r, r);
 }
 
-/** Iceberg Hop's snow grain: a tile of tiny light and dark specks, repeated over the snow. */
-function snowGrain(c: C) {
-	const tile = document.createElement('canvas');
-	tile.width = tile.height = 120;
-	const g = tile.getContext('2d');
-	if (!g) return null;
-	const r = sequence(7);
-	for (let i = 0; i < 1400; i++) {
-		const light = r() < 0.55;
-		g.fillStyle = light ? `rgba(236,244,255,${(0.06 + r() * 0.1).toFixed(3)})` : `rgba(120,130,148,${(0.06 + r() * 0.08).toFixed(3)})`;
-		const sz = r() < 0.85 ? 1 : 2;
-		g.fillRect(Math.floor(r() * 120), Math.floor(r() * 120), sz, sz);
-	}
-	return c.createPattern(tile, 'repeat');
-}
-/** A snowfield in Iceberg Hop's style: snow with a fine grain and soft patches, and a band of light along its top. */
-function snowfield(c: C, vw: number, vh: number, top: Ground, color = '#e8f1fc', band = '#c9dbf0', patch = 'rgba(140,160,195,.1)') {
+/** A snowfield like in the other games: snow with its grain and soft patches, and a band of light along its top. */
+function snowfield(c: C, vw: number, vh: number, top: Ground, color = SNOW, band = SNOW_EDGE, patch = SNOW_PATCH) {
 	const shape = new Path2D();
 	shape.moveTo(0, vh);
 	for (let x = 0; x <= vw + 8; x += 8) shape.lineTo(x, top(x));
 	shape.lineTo(vw + 8, vh);
 	shape.closePath();
-	c.fillStyle = color;
-	c.fill(shape);
-	const grain = snowGrain(c);
-	if (grain) {
-		c.fillStyle = grain;
-		c.fill(shape);
-	}
+	fillSnow(c, shape, color);
 	c.save();
 	c.clip(shape);
 	c.fillStyle = patch;
 	for (const p of PATCHES) {
 		const x = p.at * vw;
-		ell(c, x, top(x) + (vh - top(x)) * p.depth, p.size * 2.2, p.size * 0.4);
+		drawPatch(c, x, top(x) + (vh - top(x)) * p.depth, p.size);
 	}
 	c.strokeStyle = band;
 	c.lineWidth = 4;
@@ -212,17 +194,15 @@ function clouds(c: C, vw: number, vh: number, t: number, light = '255,255,255', 
 			}
 	}
 }
-/** The stars, each fading almost out and back in at its own pace. `clear` is a place without any: the moon. */
-function stars(c: C, vw: number, vh: number, t: number, down: number, much = 1, clear?: readonly [x: number, y: number, r: number]) {
-	const tt = reduceMotion ? 0 : t;
-	c.fillStyle = '#ffffff';
-	for (const s of STARS) {
+/** The moon stands where it does in the other games, from the blue hour on. */
+const moonAt = (vw: number, vh: number): [x: number, y: number] => [vw * 0.78, Math.min(120, vh * 0.144)];
+/** The stars. In the evening they are fainter, most of all down at the horizon. None is in front of the moon. */
+function stars(c: C, vw: number, vh: number, t: number, down: number, much = 1) {
+	const [mx, my] = moonAt(vw, vh);
+	drawStars(c, STARS, t, (s) => {
 		const [x, y] = [s.x * vw, s.y * vh * down];
-		if (clear && Math.hypot(x - clear[0], y - clear[1]) < clear[2]) continue;
-		c.globalAlpha = (0.5 + s.r * 0.3) * (0.08 + 0.92 * (0.5 + 0.5 * Math.sin(tt * s.sp + s.tw))) * much * (much < 1 ? 1 - s.y : 1);
-		ell(c, x, y, s.r, s.r);
-	}
-	c.globalAlpha = 1;
+		return [x, y, Math.hypot(x - mx, y - my) < 57 ? 0 : much < 1 ? much * (1 - s.y) : 1];
+	});
 }
 /** A few birds far off, crossing the sky. */
 function birds(c: C, vw: number, vh: number, t: number, color: string) {
@@ -407,20 +387,6 @@ function glacier(c: C, vw: number, vh: number) {
 	}
 	const ground: Ground = (x) => foot + Math.sin(x * 0.005 + 1) * 8;
 	snowfield(c, vw, vh, ground, '#e3f5fd', '#9fd3ee', 'rgba(70,150,205,.16)');
-	// cracks in it
-	c.strokeStyle = 'rgba(96,172,218,.7)';
-	c.lineWidth = 1.6;
-	for (const [at, down, s] of [[0.14, 0.3, 1], [0.33, 0.62, -1], [0.72, 0.55, 1], [0.9, 0.28, -1]]) {
-		const [x, y] = [at * vw, foot + (vh - foot) * down];
-		c.beginPath();
-		c.moveTo(x - 46 * s, y + 6);
-		c.lineTo(x - 18 * s, y);
-		c.lineTo(x, y + 7);
-		c.lineTo(x + 30 * s, y + 1);
-		c.moveTo(x, y + 7);
-		c.lineTo(x + 12 * s, y + 16);
-		c.stroke();
-	}
 }
 /** Glints that run over the ice, and one thin row of clouds. */
 function glints(c: C, vw: number, vh: number, t: number) {
@@ -551,14 +517,7 @@ const village = (vw: number, vh: number) => {
 };
 function blueHour(c: C, vw: number, vh: number) {
 	sky(c, vw, vh, 0.76, [[0, '#1c3370'], [0.5, '#4668b2'], [0.82, '#a7afe2'], [1, '#f5cbc0']]);
-	// a thin moon and the evening star
-	const [mx, my] = [vw * 0.8, vh * 0.17];
-	shine(c, mx, my, 90, '220,230,255', 0.35);
-	c.fillStyle = '#f7f3dc';
-	c.beginPath();
-	c.arc(mx, my, 25, 0.62, Math.PI + 0.94, false);
-	c.quadraticCurveTo(mx - 4, my + 12, mx + 25 * Math.cos(0.62), my + 25 * Math.sin(0.62));
-	c.fill();
+	drawMoon(c, ...moonAt(vw, vh));
 	for (const [at, w, h] of [[0.02, 0.24, 0.26], [0.2, 0.22, 0.34], [0.38, 0.2, 0.2], [0.66, 0.2, 0.24], [0.97, 0.24, 0.36]]) drawPeak(c, vw * at, vh * 0.77, vh * w * 1.5, vh * h, '#a5b9ea', '#667fc2');
 	const back = BLUE_BACK(vh);
 	snowfield(c, vw, vh, back, '#93a9dc', '#c3d1f4', 'rgba(40,60,130,.14)');
@@ -577,29 +536,18 @@ function blueHour(c: C, vw: number, vh: number) {
 	}
 }
 
-const MOON = (vw: number, vh: number) => ({ x: vw * 0.78, y: Math.min(120, vh * 0.144), r: 30 });
 /** Moonlit pond: Iceberg Hop's night sky, moon and snow. */
 function moonlit(c: C, vw: number, vh: number) {
 	const horizon = vh * 0.72;
-	sky(c, vw, vh, 0.72, [[0, '#071330'], [1, '#22508e']]);
-	// Iceberg Hop's full moon with a soft glow and three craters
-	const m = MOON(vw, vh);
-	const glow = c.createRadialGradient(m.x, m.y, m.r * 0.9, m.x, m.y, m.r * 1.9);
-	glow.addColorStop(0, 'rgba(220,234,255,.1)');
-	glow.addColorStop(1, 'rgba(220,234,255,0)');
-	c.fillStyle = glow;
-	c.fillRect(m.x - m.r * 1.9, m.y - m.r * 1.9, m.r * 3.8, m.r * 3.8);
-	disc(c, m.x, m.y, m.r, '#d3deee');
-	c.fillStyle = 'rgba(150,168,198,.35)';
-	ell(c, m.x - 9, m.y - 6, 7, 6);
-	ell(c, m.x + 10, m.y + 8, 5, 4);
-	ell(c, m.x + 6, m.y - 13, 3.5, 3);
+	drawNightSky(c, vw, horizon);
+	drawMoon(c, ...moonAt(vw, vh));
 	snowfield(c, vw, vh, (x) => horizon + Math.sin(x * 0.006) * 22 + Math.sin(x * 0.017) * 8);
 }
 
 /** Aurora night: snow and peaks that take the color of the northern lights. */
 function aurora(c: C, vw: number, vh: number) {
-	sky(c, vw, vh, 0.85, [[0, '#04111d'], [0.7, '#0c2f3e'], [1, '#17525a']]);
+	drawNightSky(c, vw, vh * 0.8);
+	drawMoon(c, ...moonAt(vw, vh));
 	const foot = vh * 0.8;
 	for (const [at, w, h] of [[0.33, 0.24, 0.22], [0.66, 0.24, 0.25], [0.06, 0.3, 0.42], [0.21, 0.26, 0.3], [0.94, 0.32, 0.46], [0.8, 0.26, 0.31]]) drawPeak(c, vw * at, foot, vh * w * 1.4, vh * h, '#4fa39c', '#184a58');
 	const back: Ground = (x) => vh * 0.76 + Math.sin(x * 0.0046 + 1.2) * 16;
@@ -610,43 +558,11 @@ function aurora(c: C, vw: number, vh: number) {
 	shine(c, vw * 0.3, vh * 0.9, vh * 0.4, '90,240,190', 0.14);
 	shine(c, vw * 0.74, vh * 0.9, vh * 0.36, '150,120,240', 0.16);
 }
-/** One soft strip of light for each color of the aurora, stretched over each piece of a ribbon. */
-const strips = new Map<string, HTMLCanvasElement>();
-function strip(rgb: string, a: number) {
-	let cv = strips.get(rgb);
-	if (cv) return cv;
-	cv = document.createElement('canvas');
-	cv.width = 1;
-	cv.height = 64;
-	const g = cv.getContext('2d');
-	if (g) {
-		const light = g.createLinearGradient(0, 0, 0, 64);
-		light.addColorStop(0, `rgba(${rgb},0)`);
-		light.addColorStop(0.8, `rgba(${rgb},${a})`);
-		light.addColorStop(1, `rgba(${rgb},0)`);
-		g.fillStyle = light;
-		g.fillRect(0, 0, 1, 64);
-	}
-	strips.set(rgb, cv);
-	return cv;
-}
-/** Blinking stars, then the northern lights rippling and slowly swaying. */
+const lights = new Aurora();
+/** The stars, and the northern lights of Snowball Stack. */
 function northernLights(c: C, vw: number, vh: number, t: number) {
-	const tt = reduceMotion ? 0 : t;
 	stars(c, vw, vh, t, 0.5);
-	for (const { y, amp, rgb, a, sp } of [
-		{ y: 0.24, amp: 40, rgb: '90,240,190', a: 0.34, sp: 0.25 },
-		{ y: 0.33, amp: 55, rgb: '150,120,240', a: 0.24, sp: -0.18 },
-	]) {
-		const light = strip(rgb, a);
-		for (let x = -20; x < vw + 20; x += 6) {
-			const yc = vh * y + Math.sin(x * 0.006 + tt * sp) * amp + Math.sin(x * 0.015 - tt * 0.4) * 12;
-			const h = 100 + Math.sin(x * 0.02 + tt * 0.6) * 34;
-			c.globalAlpha = 0.75 + 0.25 * Math.sin(x * 0.01 + tt * 0.8);
-			c.drawImage(light, x, yc - h, 7, h + 20);
-		}
-	}
-	c.globalAlpha = 1;
+	lights.draw(c, vw, vh * 0.8, moonAt(vw, vh)[0], t);
 }
 
 // ---------- the scenes ----------
@@ -811,7 +727,7 @@ export const SCENES: readonly Scene[] = [
 		snowy: true,
 		bg: blueHour,
 		live(c, vw, vh, t) {
-			stars(c, vw, vh, t, 0.5, 0.95, [vw * 0.8, vh * 0.17, 44]);
+			stars(c, vw, vh, t, 0.5, 0.95);
 			village(vw, vh).forEach(({ x, y, s }, i) => i % 2 || smoke(c, x, y, s, t + i * 2, '190,202,238'));
 		},
 		board: {
@@ -829,10 +745,7 @@ export const SCENES: readonly Scene[] = [
 		name: 'Moonlit pond',
 		snowy: true,
 		bg: moonlit,
-		live(c, vw, vh, t) {
-			const { x, y } = MOON(vw, vh);
-			stars(c, vw, vh, t, 0.54, 1, [x, y, 60]);
-		},
+		live: (c, vw, vh, t) => stars(c, vw, vh, t, 0.54),
 		board: {
 			rim: '#f4f8ff', line: '#c9dbf0', wide: 3, corner: 22, bed: '#7fb3dc', lip: '#6fa3cf',
 			tile(x, y) {

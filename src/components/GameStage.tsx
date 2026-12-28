@@ -1,7 +1,7 @@
 import { useCurrentAccount, useCurrentWallet, useWalletConnection } from '@mysten/dapp-kit-react';
 import { isEnokiWallet } from '@mysten/enoki';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { GAME_KEYS } from '../../shared/games';
 import { ON_CHAIN } from '../config';
 import { Sfx } from '../games/audio';
@@ -10,19 +10,21 @@ import { IcebergHop } from '../games/hop';
 import { itemsOf } from '../games/outfit';
 import { AvalancheRun } from '../games/runner';
 import { SlipperySlope } from '../games/slide';
+import { liftSheet } from '../games/snow';
 import { SnowballStack } from '../games/stack';
 import { GAME_IDS, GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
 import { startRun, type EarnedBadge } from '../lib/api';
 import { TIER_NAMES, badgeArt, collectionKey } from '../lib/badges';
 import type { Collection } from '../lib/collection';
-import { bestLine } from '../lib/best';
+import { bestLine, points } from '../lib/best';
 import { fetchArcade, fetchSnapshot } from '../lib/leaderboard';
+import { whenLeft } from '../lib/leave';
 import { quietly, saveRun } from '../lib/saves';
 import { ItemArt } from './Closet';
 
 export type Phase = 'menu' | 'playing' | 'paused' | 'over';
 
-/** Camera zoom for both games: 0.85 draws the world 15% smaller than a tight fit. */
+/** Camera zoom for all games: 0.85 draws the world 15% smaller than a tight fit. */
 const ZOOM = 0.85;
 
 /** Menu copy. Same shape for every game: one short goal line, one short controls line (touch wording on phones). */
@@ -319,6 +321,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 			// split into equal steps of at most about 1/60 s, never a tiny leftover step
 			const n = Math.max(1, Math.round(dt * 60));
 			for (let i = 0; i < n && (g.state === 'play' || g.state === 'ending'); i++) g.update(dt / n);
+			liftSheet(!!g.ownGrain);
 			g.draw(ctx, now / 1000, g.state === 'paused' ? 0 : dt);
 			raf = requestAnimationFrame(frame);
 		};
@@ -433,21 +436,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 	const settingsRef = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		if (!settingsOpen) return;
-		const away = (e: PointerEvent) => {
-			if (!settingsRef.current?.contains(e.target as Node)) setSettingsOpen(false);
-		};
-		const esc = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') {
-				e.stopPropagation();
-				setSettingsOpen(false);
-			}
-		};
-		window.addEventListener('pointerdown', away);
-		window.addEventListener('keydown', esc, true);
-		return () => {
-			window.removeEventListener('pointerdown', away);
-			window.removeEventListener('keydown', esc, true);
-		};
+		return whenLeft((el) => !!settingsRef.current?.contains(el), () => setSettingsOpen(false));
 	}, [settingsOpen]);
 
 	const intro = INTRO[gameId];
@@ -568,8 +557,10 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 						<div className="end-card">
 							<div className="end-score">
 								<h2>{result.headline}</h2>
-								<div className="score-big">{result.score}</div>
-								<div className="menu-best">{isNewBest && result.score >= best ? 'New best!' : `Best ${best}`}</div>
+								<div className="score-big" style={{ '--length': points(result.score).length } as CSSProperties}>
+									{points(result.score)}
+								</div>
+								<div className="menu-best">{isNewBest && result.score >= best ? 'New best!' : bestLine(best, false)}</div>
 							</div>
 							<div className="end-next">
 								<dl className="run-stats">

@@ -17,6 +17,5 @@ export const ON_CHAIN = Boolean(ORIGINAL_PACKAGE_ID && ARCADE_ID);
 /** zkLogin (Sign in with Google via Enoki) is configured. */
 export const ZKLOGIN = Boolean(ENOKI_API_KEY && GOOGLE_CLIENT_ID);
 
-export const explorerObject = (id: string) => `https://suiscan.xyz/${NETWORK}/object/${id}`;
 export const explorerAccount = (address: string) => `https://suiscan.xyz/${NETWORK}/account/${address}`;
 export const walrusBlobUrl = (blobId: string) => `${WALRUS_AGGREGATOR}/v1/blobs/${blobId}`;

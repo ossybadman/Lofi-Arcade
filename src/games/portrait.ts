@@ -1,28 +1,15 @@
-import { clamp, ell, rand, reduceMotion } from './draw';
+import { clamp, reduceMotion } from './draw';
 import { drawLofi } from './lofi';
 import { drawLofiTree } from './lofi-art';
 import { drawMoon, drawNightSky, drawStars, makeStars } from './sky';
+import { drawPatch, fillSnow, SNOW_PATCH } from './snow';
 
 /** Lofi hops when he puts something on: up and down again in this many seconds. */
 export const HOP = 0.4;
 
-/** A small tile of light and dark specks, the fine grain of snow. */
-function grain() {
-	const tile = document.createElement('canvas');
-	tile.width = tile.height = 120;
-	const g = tile.getContext('2d');
-	for (let i = 0; g && i < 1400; i++) {
-		g.fillStyle = Math.random() < 0.5 ? `rgba(255,255,255,${rand(0.08, 0.2).toFixed(3)})` : `rgba(80,104,146,${rand(0.05, 0.12).toFixed(3)})`;
-		const s = Math.random() < 0.85 ? 1 : 2;
-		g.fillRect(Math.floor(rand(0, 120)), Math.floor(rand(0, 120)), s, s);
-	}
-	return tile;
-}
-
 /** The picture of Lofi in the account menu: a clear night, snow, and him in what he wears. */
 export class Portrait {
 	private stars = makeStars(34);
-	private specks: CanvasPattern | null | undefined;
 
 	/** Fills a picture w wide and h high. `since` is how many seconds ago he put something on or took it off. */
 	draw(c: CanvasRenderingContext2D, w: number, h: number, t: number, since: number) {
@@ -41,21 +28,15 @@ export class Portrait {
 		c.restore();
 		for (const [at, size] of [[0.07, 0.62], [0.95, 0.74], [0.84, 0.46]]) drawLofiTree(c, w * at, snow(w * at) + 4, size * Math.min(1, s * 0.8));
 
-		c.beginPath();
-		c.moveTo(-2, h + 2);
-		for (let at = -2; at <= w + 4; at += 6) c.lineTo(at, snow(at));
-		c.lineTo(w + 4, h + 2);
-		c.closePath();
-		c.fillStyle = '#e8f1fc';
-		c.fill();
-		if (this.specks === undefined) this.specks = c.createPattern(grain(), 'repeat');
-		if (this.specks) {
-			c.fillStyle = this.specks;
-			c.fill();
-		}
-		c.fillStyle = 'rgba(140,160,195,.2)';
-		ell(c, w * 0.14, foot + 5 * s, w * 0.13, 3 * s);
-		ell(c, w * 0.9, foot + 1 * s, w * 0.12, 2.4 * s);
+		const ground = new Path2D();
+		ground.moveTo(-2, h + 2);
+		for (let at = -2; at <= w + 4; at += 6) ground.lineTo(at, snow(at));
+		ground.lineTo(w + 4, h + 2);
+		ground.closePath();
+		fillSnow(c, ground);
+		c.fillStyle = SNOW_PATCH;
+		drawPatch(c, w * 0.14, foot + 4 * s, w * 0.09);
+		drawPatch(c, w * 0.88, foot + 1 * s, w * 0.08);
 
 		const k2 = clamp(since / HOP, 0, 1);
 		const breath = reduceMotion ? 0 : Math.sin(t * 2.1);

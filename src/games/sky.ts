@@ -1,12 +1,17 @@
 import { ell, rand, reduceMotion } from './draw';
+import { laySheet } from './snow';
 
-/** The clear night over Snowball Stack, the one Iceberg Hop starts in: navy up high, blue down at the horizon. */
-export function drawNightSky(c: CanvasRenderingContext2D, vw: number, horizon: number) {
+/** The clear night over Snowball Stack, the one Iceberg Hop starts in: navy up high, blue down at the horizon. A game that lays the grain itself says how far down the sky has it. */
+export function drawNightSky(c: CanvasRenderingContext2D, vw: number, horizon: number, grain = 0) {
 	const g = c.createLinearGradient(0, 0, 0, horizon);
 	g.addColorStop(0, '#071330');
 	g.addColorStop(1, '#22508e');
 	c.fillStyle = g;
-	c.fillRect(0, 0, vw, horizon + 20);
+	c.fillRect(0, 0, vw, horizon + 40);
+	if (grain <= 0) return;
+	const sky = new Path2D();
+	sky.rect(0, 0, vw, grain);
+	laySheet(c, sky);
 }
 
 /** A star: its place as fractions of the sky, so it fills any window size, its size, and the phase and pace of its twinkle. */
@@ -20,15 +25,17 @@ export interface Star {
 export const makeStars = (count: number): Star[] =>
 	Array.from({ length: count }, () => ({ x: rand(0, 1), y: rand(0, 1), r: rand(0.5, 1.5), tw: rand(0, 6), sp: rand(0.6, 1.5) }));
 
-/** Draw stars, each where the game places it. They fade as bright goes from 1 to 0. */
-export function drawStars(c: CanvasRenderingContext2D, stars: Star[], t: number, place: (star: Star) => [x: number, y: number], bright = 1) {
+/** Draw stars, each where the game places it, and as bright as it says: 1 at night, less on the way to morning. */
+export function drawStars(c: CanvasRenderingContext2D, stars: Star[], t: number, place: (star: Star) => [x: number, y: number, bright?: number]) {
 	const tt = reduceMotion ? 0 : t;
 	c.fillStyle = '#ffffff';
 	for (const s of stars) {
+		const [x, y, bright = 1] = place(s);
+		if (!bright) continue;
 		// each star fades almost out and back in at its own pace, so they never pulse together
 		const w = 0.5 + 0.5 * Math.sin(tt * s.sp + s.tw);
 		c.globalAlpha = (0.5 + s.r * 0.3) * (0.08 + 0.92 * w) * bright;
-		ell(c, ...place(s), s.r, s.r);
+		ell(c, x, y, s.r, s.r);
 	}
 	c.globalAlpha = 1;
 }

@@ -108,8 +108,8 @@ test('Slippery Slope: a win says its points by him, and the row of wins stands u
 	const game = inRow(0, 0);
 	SAYS['an undo'](game);
 	SAYS['a third win at par in a row'](game);
-	assert.deepEqual(game.texts.map(({ txt }: FloatText) => txt.replace(/\d+$/, 'n')), ['Par! +n'], 'and nothing said before gets in the way');
-	assert.equal(shown(game).words.filter((words) => words === '3 in a row').length, 1);
+	assert.deepEqual(game.texts.map(({ txt }: FloatText) => txt.replace(/\d+$/, 'n')), ['Perfect! +n'], 'and nothing said before gets in the way');
+	assert.equal(shown(game).words.filter((words) => words === 'streak ×3').length, 1);
 });
 
 /** An open board: the door at the top of a column, a coin half way up, and Lofi at the bottom. */

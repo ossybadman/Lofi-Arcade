@@ -10,7 +10,6 @@ export const isName = (name: string) => /^(?=.{3,15}$)[a-z0-9]+(-[a-z0-9]+)*$/.t
 export const NAME_RULE = 'Use 3 to 15 letters or numbers.';
 
 export const domainOf = (name: string) => `${name}.${ARCADE_DOMAIN}`;
-export const handleOf = (name: string) => `${name}@${ARCADE_NAME}`;
 
 /** The player's part of a name the arcade gave out, or null for any other SuiNS name. */
 export function nameIn(domain: string | null | undefined): string | null {

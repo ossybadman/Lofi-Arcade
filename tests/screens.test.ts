@@ -60,6 +60,15 @@ test('Iceberg Hop: behind the end screen he is still in the water he fell into',
 	assert.ok(!paper.stamps.some(([from]) => from === LINES.stand.ink), 'not standing on it');
 });
 
+test('on the lowest sideways phones a long score gets smaller, so it stays in its half', () => {
+	assert.match(file('src/components/GameStage.tsx'), /'--length': points\(result\.score\)\.length/);
+	const [, times, less] = /\(max-height: 330px\)[^@]*\.score-big \{ font-size: min\(clamp\(48px, 20vh, 64px\), \((\d+)vw - (\d+)px\) \/ var\(--length\)\); \}/.exec(file('src/styles.css')) ?? [];
+	const size = (wide: number, score: string) => Math.min(64, ((Number(times) / 100) * wide - Number(less)) / score.length);
+	// measured in a browser: how wide 888,888 is at a size of 1, and how much of the window is not for the score
+	for (const wide of [540, 568, 600, 667]) assert.ok(size(wide, '888,888') * 4.34 <= wide - 382, `${wide}: ${size(wide, '888,888')}`);
+	assert.equal(size(568, '849'), 64, 'a short score stays as big as ever');
+});
+
 test('no picture stands in line before the page: everything in the games is drawn in code', () => {
 	const pages = ['index.html', 'public/privacy.html', 'src/App.tsx', ...readdirSync(new URL('../src/components/', import.meta.url)).map((name) => `src/components/${name}`)].map(file);
 	assert.deepEqual([...pages[0].matchAll(/<link rel="preload" as="image" href="([^"]+)"/g)].map(([, href]) => href), []);

@@ -5,7 +5,7 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { fromBase64, isValidSuiNSName, normalizeSuiNSName, toBase58 } from '@mysten/sui/utils';
 import { verifyTransactionSignature } from '@mysten/sui/verify';
-import { domainOf, handleOf, isName, nameIn, tidyName } from '../shared/names.js';
+import { ARCADE_NAME, domainOf, isName, nameIn, tidyName } from '../shared/names.js';
 
 test('a name is 3 to 15 small letters, numbers or hyphens', () => {
 	for (const good of ['ossy', 'yeti99', 'abc', 'snow-yeti', 'a1b2c3d4e5f6g7h']) assert.ok(isName(good), good);
@@ -19,8 +19,8 @@ test('what a player types is tidied first', () => {
 test('names are written the SuiNS way', () => {
 	assert.equal(domainOf('ossy'), 'ossy.lofiarcade.sui');
 	assert.ok(isValidSuiNSName(domainOf('snow-yeti')));
-	assert.equal(handleOf('ossy'), 'ossy@lofiarcade');
-	assert.equal(handleOf('ossy'), normalizeSuiNSName(domainOf('ossy'), 'at'));
+	assert.equal(normalizeSuiNSName(domainOf('ossy'), 'at'), `ossy@${ARCADE_NAME}`);
+	assert.equal(ARCADE_NAME, 'lofiarcade');
 });
 
 test('only names the arcade gave out are shown', () => {

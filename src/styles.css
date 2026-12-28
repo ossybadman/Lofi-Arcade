@@ -40,7 +40,7 @@ button { font: inherit; }
 
 /* The game is the page: a full window canvas with small floating controls on top. */
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
-/* Phones: no grey flash on every tap, no text selection or callout menu when holding to charge */
+/* Phones: no gray flash on every tap, no text selection or callout menu when holding to charge */
 html {
 	-webkit-tap-highlight-color: transparent;
 	-webkit-user-select: none; user-select: none;
@@ -48,6 +48,13 @@ html {
 }
 input, textarea { -webkit-user-select: text; user-select: text; }
 .app { position: fixed; inset: 0; }
+/* the still grain over everything (src/games/snow.ts). The sign in window lies above the page, so it has its own. */
+.app::after, .connect-dialog::after {
+	content: ''; position: absolute; z-index: 30; inset: 0; pointer-events: none;
+	background: var(--grain) 0 0 / var(--grain-size); image-rendering: pixelated; mix-blend-mode: overlay;
+}
+/* a game whose world moves past lays it itself */
+[data-own-grain] .app::after { display: none; }
 .app[data-playing] .chrome { display: none; }
 
 /* ---------- top bar ---------- */
@@ -89,7 +96,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .wallet-menu { position: relative; display: flex; align-items: center; gap: 10px; }
 .wallet-pop {
 	position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(784px, calc(100vw - 32px));
-	max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+	max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px);
 	background: var(--night-2); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 .wallet-pop p { margin: 0; }
@@ -223,7 +230,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 	padding: 80px 24px; text-align: center; overflow-y: auto;
 	background: radial-gradient(ellipse 60% 70% at 50% 50%, rgba(12, 26, 51, 0.82), rgba(12, 26, 51, 0.45) 75%, rgba(12, 26, 51, 0.3));
 }
-/* centred with margins, not justify-content, so when there is too much to fit the top can still be scrolled to */
+/* centered with margins, not justify-content, so when there is too much to fit the top can still be scrolled to */
 .overlay > :first-child { margin-top: auto; }
 .overlay > :last-child { margin-bottom: auto; }
 .overlay h2 { font-family: var(--display); font-weight: 800; font-size: clamp(32px, 6vw, 56px); line-height: 1.05; margin: 0; text-wrap: balance; }
@@ -238,11 +245,6 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .dots { display: flex; gap: 8px; margin-bottom: 6px; }
 .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
 .dots span.on { background: var(--lofi); }
-.keys { font-size: 14px; color: var(--muted) !important; margin-top: 4px !important; }
-kbd {
-	display: inline-block; min-width: 26px; padding: 2px 8px; border-radius: 6px;
-	border: 1px solid var(--ice); color: var(--snow); font: 700 12px var(--body); text-transform: uppercase; letter-spacing: 0.04em;
-}
 .overlay.menu h2 { min-width: 9ch; white-space: nowrap; }
 /* Same layout for every game, so switching games never shifts anything */
 .menu-card {
@@ -254,8 +256,8 @@ kbd {
 .menu-card .btn { margin-top: 18px; }
 .overlay.menu .menu-card h2 { flex: 1; min-width: 0; }
 @media (max-width: 480px) {
-	/* on phones the title shrinks to stay on one line between the arrows */
-	.overlay.menu .menu-card h2 { font-size: clamp(18px, 6.2vw, 32px); }
+	/* on phones the title shrinks to stay on one line between the arrows, on the narrowest ones a little more */
+	.overlay.menu .menu-card h2 { font-size: min(clamp(18px, 6.2vw, 32px), 11.6vw - 16px); }
 	.overlay.menu { padding-left: 16px; padding-right: 16px; }
 	.menu-card .picker { gap: 8px; }
 }
@@ -264,7 +266,6 @@ kbd {
 .menu-best { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--gold); min-height: 1.3em; }
 .pause-actions { display: flex; gap: 18px; justify-content: center; }
 .score-big { font-family: var(--display); font-weight: 800; font-size: 64px; line-height: 1; color: var(--score); }
-.stat-line { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--gold); }
 /* Game over: same quiet layout as the menu */
 .end-card { width: min(720px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .end-card .btn { margin-top: 18px; }
@@ -286,8 +287,6 @@ kbd {
 }
 .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ember-deep); }
 .btn:disabled { opacity: 0.6; cursor: progress; }
-.btn-sui { background: var(--sui); box-shadow: 0 4px 0 #2a6fc4; font-size: 17px; padding: 11px 24px; }
-.btn-sui:active { box-shadow: 0 1px 0 #2a6fc4; }
 .btn-google {
 	background: #fff; color: #1f1f1f; box-shadow: 0 4px 0 #b9c4d6; font-family: var(--body); font-size: 16px;
 	display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
@@ -298,20 +297,9 @@ kbd {
 	font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-align: left;
 }
 .overlay .link-btn { text-align: center; }
-.link-btn.danger { color: var(--danger); }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
-.center { text-align: center; }
-
-.save-status { display: inline-flex; align-items: center; gap: 8px; color: var(--ice); }
-.spinner {
-	width: 16px; height: 16px; border-radius: 50%;
-	border: 2px solid rgba(207, 230, 255, 0.3); border-top-color: var(--ice);
-	animation: spin 0.8s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
 .save-error { color: var(--danger); }
-.save-error p { color: var(--danger); margin: 0; }
 .badges-earned { display: flex; gap: 34px; justify-content: center; margin-top: 6px; }
 .badges-earned figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--gold); }
 /* what the new badge gives Lofi to wear, one thing at each side of it */
@@ -322,36 +310,43 @@ kbd {
 /* ---------- leaderboard drawer ---------- */
 .drawer {
 	position: absolute; z-index: 6; right: max(16px, env(safe-area-inset-right, 0px)); top: 72px; bottom: 16px;
-	width: min(400px, calc(100vw - 32px)); overflow-y: auto;
+	width: min(400px, calc(100vw - 32px));
 	display: flex; flex-direction: column; gap: 12px;
 }
-.drawer-close { align-self: flex-end; }
+.drawer-close { flex: none; align-self: flex-end; }
+/* the settings button is under the drawer */
+.app:has(.drawer) .settings { visibility: hidden; }
+
+/* a long panel scrolls inside its frame, with a slim bar that stays clear of the round corners */
+.wallet-pop, .about-card { overflow: hidden auto; overscroll-behavior: contain; }
+@media (pointer: fine) {
+	.wallet-pop::-webkit-scrollbar, .about-card::-webkit-scrollbar { width: 8px; }
+	.wallet-pop::-webkit-scrollbar-track, .about-card::-webkit-scrollbar-track { margin: 20px 0; }
+	.wallet-pop::-webkit-scrollbar-thumb, .about-card::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--line); }
+}
+@supports not selector(::-webkit-scrollbar) {
+	.wallet-pop, .about-card { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+}
 
 /* ---------- side panels ---------- */
 .panel { background: var(--night-2); border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
 .panel h2 { font-family: var(--display); font-weight: 800; font-size: 24px; margin: 0; }
 /* the About drawer: one card with the intro, how to play and the leaderboard */
-.about-card { padding: 0; overflow: hidden; border: 0; border-radius: 24px; box-shadow: 0 18px 40px rgba(2, 8, 20, 0.45); flex: none; }
-.about-scene { position: relative; height: 150px; background: linear-gradient(#10224a, #1e3d73); overflow: hidden; color: var(--night-2); }
-.about-moon {
-	position: absolute; right: 26px; top: 18px; width: 30px; height: 30px; border-radius: 50%;
-	background: #e8eef8; box-shadow: 0 0 24px rgba(232, 238, 248, 0.5);
+.about-card {
+	min-height: 0; padding: 0; border: 0; border-radius: 24px; box-shadow: 0 18px 40px rgba(2, 8, 20, 0.45);
 }
-.about-stars {
-	position: absolute; inset: 0;
-	background-image:
-		radial-gradient(1.2px 1.2px at 12% 18%, #fff, transparent), radial-gradient(1.2px 1.2px at 30% 40%, #fff, transparent),
-		radial-gradient(1.2px 1.2px at 42% 14%, #fff, transparent), radial-gradient(1.2px 1.2px at 58% 32%, #fff, transparent),
-		radial-gradient(1.2px 1.2px at 72% 52%, #fff, transparent), radial-gradient(1.2px 1.2px at 90% 46%, #fff, transparent);
-	opacity: 0.8;
-}
+.about-scene { position: relative; height: 150px; overflow: hidden; color: var(--night-2); }
+.about-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .about-ridge { position: absolute; left: 0; bottom: -1px; width: 100%; height: 50px; }
-.about-scene img { position: absolute; left: 16px; bottom: 8px; width: 92px; height: auto; }
+.about-scene img {
+	position: absolute; left: 16px; bottom: 11px; width: 90px; height: auto;
+	/* trims the sea under the ice, so its square edge does not show on the snow */
+	clip-path: polygon(0 0, 100% 0, 100% 93%, 82.9% 94%, 82.9% 95.3%, 82% 96.2%, 80% 96.9%, 77% 97.6%, 74% 98.1%, 66% 98.4%, 60% 99%, 48% 98.3%, 36% 98.9%, 20% 98.4%, 8% 98.2%, 3% 97.6%, 1.4% 97%, 2.4% 95.9%, 2.6% 94.5%, 0 94%);
+}
 .about-scene h2 { color: var(--snow); position: absolute; left: 116px; bottom: 44px; font-size: 25px; line-height: 1; white-space: nowrap; }
 .about-body { padding: 6px 20px 20px; display: flex; flex-direction: column; gap: 20px; }
 .about-lead { margin: 0; color: var(--ice); font-size: 15px; line-height: 1.45; }
 .about-body h2 { font-size: 18px; }
-.about-card .lb-meta { display: none; }
 .how-to ul { list-style: none; margin: 8px 0 0; padding: 0; color: var(--ice); font-size: 14px; }
 .how-to li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
 .how-to li::before {
@@ -365,7 +360,6 @@ kbd {
 .about-card .lb-rows li { border-bottom: 0; padding: 9px 10px; border-radius: 12px; }
 .about-card .lb-rows li:nth-child(1) { background: rgba(255, 207, 92, 0.12); }
 .about-card .lb-rows li:nth-child(1) .pts { color: var(--gold); }
-.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .seg { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 2px; }
 .seg button {
 	border: 0; background: none; color: var(--muted); cursor: pointer; white-space: nowrap;
@@ -375,7 +369,6 @@ kbd {
 .seg button[aria-selected='true'] { color: var(--snow); border-bottom-color: var(--lofi); }
 
 .leaderboard .seg { margin-top: 12px; }
-.lb-meta { font-size: 13px; color: var(--muted); }
 .lb-note { margin: 12px 0 0; font-size: 14px; }
 
 .lb-rows { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; }
@@ -403,15 +396,6 @@ kbd {
 .connect-dialog p { margin: 0; }
 .connect-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .connect-head h2 { font-family: var(--display); font-weight: 800; font-size: 24px; margin: 0; }
-.divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
-.divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
-.wallet-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.wallet-list button {
-	width: 100%; display: flex; align-items: center; gap: 12px; cursor: pointer;
-	background: var(--night); color: var(--snow); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-weight: 700;
-}
-.wallet-list button:hover { border-color: var(--lofi); }
-.wallet-list img { border-radius: 6px; }
 
 /* three names on one line, level with the settings button: light on night scenes, dark on snow */
 .site-foot {
@@ -447,7 +431,6 @@ kbd {
 
 @media (prefers-reduced-motion: reduce) {
 	.btn:active { transform: none; }
-	.spinner { animation-duration: 2s; }
 }
 
 @media (max-width: 480px) {
@@ -532,7 +515,7 @@ kbd {
 		padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
 	}
 	.end-card h2 { font-size: clamp(20px, 9.4vh, 30px); }
-	.end-card .score-big { font-size: clamp(48px, 20vh, 64px); }
+	.end-card .score-big { font-size: min(clamp(48px, 20vh, 64px), (161vw - 616px) / var(--length)); } /* a long score stays in its half */
 	.end-score { gap: 4px; }
 	.end-next { display: grid; grid-template-columns: auto auto; gap: 6px 14px; align-content: center; }
 	.run-stats, .badges-earned { grid-column: 1 / -1; justify-content: center; }

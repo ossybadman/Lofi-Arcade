@@ -1,24 +1,49 @@
+<p align="center">
+  <a href="https://lofi-snow-arcade.vercel.app"><img src="public/art/share.jpg" width="280" alt="Lofi the Yeti with a blue Sui flag on a block of ice, at night under the moon"></a>
+</p>
+
 # Lofi Snow Arcade
 
-Five browser mini-games starring **Lofi the Yeti**, built for **CLAY Hackathon III** on Sui.
+Five snow games starring **Lofi the Yeti**, built on Sui for **CLAY Hackathon III**.
 
-- **Avalanche Run**: Lofi skis downhill ahead of an avalanche. Dodge trees, rocks and rolling snowballs, hit pillows for big air, and pick up the shield, a small Sui drop he holds in one hand. It takes one hit for him and breaks.
-- **Snowball Stack**: drop snowballs to build the tallest tower you can. Land off-centre and the tower leans, then topples. Perfect drops build streaks, golden snowballs give bonus points, and the climb goes up Mount Fuji and out above the clouds.
-- **Iceberg Hop**: hold to charge, release to jump between drifting ice floes. Landings in the middle build a combo, and a bottle off the ice is worth 5. Get off cracked ice before it sinks. The water clears behind Lofi, and the night turns into morning.
-- **Slippery Slope**: an ice-slide puzzle. Lofi slides until something stops him. Collect every coin to open the door, then slide to it. The day goes by from sunrise to the northern lights: ten places, ten puzzles in each. Each puzzle adds its par plus a few spare moves to a shared budget, and the run ends when the moves run out. Points rise every 10 puzzles, par streaks earn a bonus, Undo takes back a slide for 1 move, and a hint costs 2 moves.
-- **Blizzard Glide**: hold to climb and release to dive as Lofi glides under his big blue canopy through a narrowing ice cave full of icicles.
+**Play it here: [lofi-snow-arcade.vercel.app](https://lofi-snow-arcade.vercel.app)**
+
+It is free and runs in the browser, on computers and on phones. Players need no wallet and no SUI.
+
+<p align="center">
+  <img src="docs/avalanche-run.jpg" width="49%" alt="Avalanche Run: Lofi skis down a slope with the shield in his hand">
+  <img src="docs/slippery-slope.jpg" width="49%" alt="Slippery Slope: a sliding puzzle on ice in front of a snowy village">
+  <img src="docs/snowball-stack.jpg" width="49%" alt="Snowball Stack: a tower of snowballs high up on Mount Fuji">
+  <img src="docs/blizzard-glide.jpg" width="49%" alt="Blizzard Glide: Lofi glides through an ice cave under his blue canopy">
+  <img src="docs/iceberg-hop.jpg" width="49%" alt="Iceberg Hop: Lofi jumps from one ice floe to the next">
+  <img src="docs/badges.jpg" width="49%" alt="The badges of a player, and Lofi in a beanie, sunglasses, a hoodie and a cape">
+</p>
+
+## The games
+
+- **Avalanche Run**: Lofi skis downhill ahead of an avalanche. Dodge trees, rocks and rolling snowballs. Red pillows throw him into the air and frozen puddles make him fast. The shield, a small Sui drop he holds in one hand, takes one hit for him and breaks.
+- **Slippery Slope**: a sliding puzzle on ice. Lofi slides until something stops him. Collect every coin to open the door, then slide to it. The day goes by from sunrise to the northern lights, in ten places with ten puzzles each, and the puzzles go on after that. Moves you do not use come along to the next puzzle. Undo costs 1 move and a hint costs 2. You have three hearts: each one starts the puzzle again with all its moves. When the moves run out and no heart is left, the run ends. A puzzle solved in the fewest moves is a Perfect, Perfects in a row earn a bonus, and later puzzles are worth up to four times as much.
+- **Snowball Stack**: drop snowballs to build the tallest tower you can. Land one off center and the tower leans, then topples. Perfects build a streak, golden snowballs give bonus points, and the climb goes up Mount Fuji and out above the clouds.
+- **Blizzard Glide**: hold to climb and let go to dive. Lofi glides under his big blue canopy through an ice cave that gets narrower and is full of icicles.
+- **Iceberg Hop**: hold to charge and let go to jump between drifting ice floes. Landings in the middle build a streak, and a bottle off the ice is worth 5. Get off cracked ice before it sinks. The water clears behind Lofi, and the night turns into morning.
 
 In every game a blue Sui flag stands where your best run ended.
 
-Anyone can play as a guest. **Sign in with Google (zkLogin)** and every run is saved on Sui the moment it ends. There you pick a name such as `snowy@lofiarcade`, climb a leaderboard stored on **Walrus** and earn **Bronze, Silver and Gold badge NFTs**, which you collect in the account menu. Every badge brings two things for Lofi to wear in all the games, from ski goggles to a crown: 30 things in all, each an NFT in the same collection as the badges, and he can wear many at once.
+## Scores, names and badges
 
-![Lofi Snow Arcade logo](public/art/logo.png)
+Anyone can play as a guest. **Sign in with Google (zkLogin)** and every run is saved on Sui the moment it ends. Then you can:
+
+- pick a name such as `snowy@lofiarcade`
+- climb a leaderboard stored on **Walrus**
+- earn **Bronze, Silver and Gold badge NFTs**, which you find in the account menu
+
+Every badge brings two things for Lofi to wear in all the games, from ski goggles to a crown. There are 30 in all, each an NFT in the same collection as the badges, and he can wear many at once.
 
 ## How it uses the Sui stack
 
 | Piece | What it does |
 | --- | --- |
-| **Sui Move contract** (`move/lofi_arcade`) | Shared `Arcade` object that keeps every player's best score per game, total runs, player counts and the record holder. At score milestones it mints `Badge` NFTs (with Sui Display), each with two things for Lofi to wear in the same collection. |
+| **Sui Move contract** (`move/lofi_arcade`) | One shared `Arcade` object keeps every player's best score per game, the number of runs and players, and who holds the record. At certain scores it mints a `Badge` NFT (with Sui Display) and two things for Lofi to wear, all in one collection. |
 | **Signed score tickets** | The game server checks each run, then signs an ed25519 ticket that names the player. The contract verifies it with `sui::ed25519` before it records the score. Each ticket can be used once and expires after 10 minutes. |
 | **zkLogin via Enoki** | "Continue with Google" gives players a Sui address with no wallet install and no seed phrase. A sign in lasts about 30 days. |
 | **Sponsored transactions** | The server sends each save itself and Enoki pays the gas, so players never sign anything and never need SUI. If Enoki is down, the arcade's own account pays. |
@@ -47,7 +72,7 @@ The page hands a finished run to the server in one request, and the server does 
 
 A browser game can't fully stop cheating, but this setup makes it hard to post fake scores:
 
-1. When a run starts, the server issues an HMAC-signed **run token**. It holds the game, the start time and a nonce. The player is whoever is signed in when the score is saved.
+1. When a run starts, the server hands out a **run token** signed with HMAC. It holds the game, the start time and a nonce. The player is whoever is signed in when the score is saved.
 2. When a run ends, the server checks the claimed score against the time since the run started (`shared/games.ts`). It refuses anything a fair run couldn't reach.
 3. The ticket it signs is tied to the Arcade object, the player address, the game, the score, the nonce and an expiry. The contract checks all of these, so a ticket can't be replayed, reused by someone else or sent to a different deployment.
 
@@ -76,7 +101,7 @@ A new name replaces the old one, which is then free for someone else. The arcade
 | `submit_score(arcade, game, score, nonce, expires_ms, signature, clock)` | player | The same, for the sender. |
 | `set_leaderboard(arcade, blob_id, clock)` | operator | Points the arcade at a new Walrus snapshot. |
 | `set_signer`, `set_operator`, `set_badge_tiers`, `set_asset_base_url`, `migrate` | `AdminCap` | Configuration. |
-| `best_of`, `plays`, `players`, `top_score`, `top_player`, `has_badge`, `has_item`, `leaderboard_blob_id` | anyone | Read-only getters. |
+| `best_of`, `plays`, `players`, `top_score`, `top_player`, `has_badge`, `has_item`, `leaderboard_blob_id` | anyone | Getters. They only read. |
 
 Badge thresholds (bronze / silver / gold), and what each badge brings for Lofi to wear:
 
@@ -88,14 +113,18 @@ Badge thresholds (bronze / silver / gold), and what each badge brings for Lofi t
 | Slippery Slope | 3 | 100 / 250 / 500 | Cap, Slides / T-Shirt, Track Pants / Crown, Gold Medal |
 | Blizzard Glide | 4 | 1,000 / 2,500 / 5,000 | Cape, Belt Bag / Overalls, Fleece Jacket / Backpack, Helmet |
 
-**Deployed (testnet):** Package [`0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380`](https://suiscan.xyz/testnet/object/0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380) (original) · Latest [`0xb84b2a84c57e1d4ec98e4b2116f5be0e2a95439881deca56a2566d477e1fb8a6`](https://suiscan.xyz/testnet/object/0xb84b2a84c57e1d4ec98e4b2116f5be0e2a95439881deca56a2566d477e1fb8a6) · Arcade [`0x099e88db847ac323b8871666691b4233676e9a599b7de2a87e7e006066d592f9`](https://suiscan.xyz/testnet/object/0x099e88db847ac323b8871666691b4233676e9a599b7de2a87e7e006066d592f9)
+**Deployed on Sui testnet:**
+
+- Package, first version: [`0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380`](https://suiscan.xyz/testnet/object/0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380)
+- Package, newest version: [`0xb84b2a84c57e1d4ec98e4b2116f5be0e2a95439881deca56a2566d477e1fb8a6`](https://suiscan.xyz/testnet/object/0xb84b2a84c57e1d4ec98e4b2116f5be0e2a95439881deca56a2566d477e1fb8a6)
+- Shared `Arcade` object: [`0x099e88db847ac323b8871666691b4233676e9a599b7de2a87e7e006066d592f9`](https://suiscan.xyz/testnet/object/0x099e88db847ac323b8871666691b4233676e9a599b7de2a87e7e006066d592f9)
 
 ## Run it locally
 
 ```bash
 npm install
 npx tsx scripts/keys.ts --faucet   # creates .env.local with server secrets, prints the signer address
-npm run dev                        # game runs as guest-only until the contract is configured
+npm run dev                        # the games are for guests until the contract is set up
 ```
 
 The dev server also runs the functions in `api/`, so scores and names work there the way they do on the live site.
@@ -139,7 +168,7 @@ Run it again before the year ends to add another one.
 
 ### Environment variables
 
-See [`.env.example`](.env.example). `VITE_*` values are public and built into the page. Everything else is server-only. Set them in the Vercel project settings.
+See [`.env.example`](.env.example). `VITE_*` values are public and built into the page. Everything else stays on the server. Set them in the Vercel project settings.
 
 ## Tests
 
@@ -157,12 +186,13 @@ A shared test vector checks that the TypeScript ticket encoding (`shared/ticket.
 api/                 Vercel functions: run tokens, saving runs, player names, Walrus snapshots
 move/lofi_arcade/    Sui Move package and unit tests
 shared/              Code used by both browser and server (ticket encoding, score limits, names, snapshot format)
-src/games/           The five canvas games, Lofi sprite, sound effects and generated lofi music (no game engine, no audio files)
+src/games/           The five canvas games, with Lofi, the sounds and the music all made in code (no game engine, no audio files)
 src/components/      Game stage, sign in, player name, badge collection, dressing Lofi, leaderboard
 scripts/             Key generation, publish and configure, SuiNS name
 public/              Lofi art, pictures of the badges and of what he can wear, logo
+docs/                Pictures for this page
 ```
 
 ## Credits
 
-Lofi the Yeti character art © [Lofi](https://lofitheyeti.com), used with the Lofi team's hackathon materials. Game code, badge and logo compositions were made for this hackathon entry. The Sui droplet on the ice coins is the official mark from the [Sui media kit](https://live.standards.site/sui-media-kit), used unaltered in white per the Sui brand guidelines.
+Lofi the Yeti is a character of [Lofi](https://lofitheyeti.com) (© Lofi). The pictures of him in the logo, on the badges and on the About card are official Lofi art. In the games he is drawn in code after that art. The code, the scenes, the badges and the clothes were made for this hackathon entry. The Sui droplet on the coins, the shield, the flag and the clothes is the official mark from the [Sui media kit](https://live.standards.site/sui-media-kit), in plain white and never stretched, as its brand guidelines ask.

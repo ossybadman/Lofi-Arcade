@@ -7,6 +7,7 @@ import { keepOnly } from '../games/outfit';
 import { ALL_BADGES, useCollection } from '../lib/badges';
 import { bestBadge } from '../lib/best-badge';
 import { opens } from '../lib/collection';
+import { whenLeft } from '../lib/leave';
 import { useName } from '../lib/names';
 import { BadgeArt, Badges } from './Badges';
 import { Closet, LofiPicture } from './Closet';
@@ -42,16 +43,7 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 
 	useEffect(() => {
 		if (!menu) return;
-		const close = (e: MouseEvent) => {
-			if (ref.current && !ref.current.contains(e.target as Node)) setMenu(false);
-		};
-		const escape = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
-		document.addEventListener('mousedown', close);
-		document.addEventListener('keydown', escape);
-		return () => {
-			document.removeEventListener('mousedown', close);
-			document.removeEventListener('keydown', escape);
-		};
+		return whenLeft((el) => !ref.current || ref.current.contains(el), () => setMenu(false));
 	}, [menu]);
 
 	// only Google (zkLogin) sign in is supported: drop any browser wallet that reconnects on its own

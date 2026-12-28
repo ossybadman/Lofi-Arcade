@@ -5,7 +5,7 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 		<meta name="theme-color" content="#071330" />
 		<meta name="description" content="How Lofi Snow Arcade handles your data." />
-		<link rel="icon" type="image/png" href="/favicon.png" />
+		<link rel="icon" type="image/png" href="/favicon.png?v=2" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link href="https://fonts.googleapis.com/css2?family=Gluten:wght@500;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -27,6 +27,12 @@
 				background: linear-gradient(#071330, #22508e); color: var(--ice); font: 16.5px/1.5 var(--body);
 			}
 			:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+			/* the still grain over everything, as in the game */
+			body::after {
+				content: ''; position: fixed; z-index: 2; inset: 0; pointer-events: none;
+				background: var(--grain) 0 0 / var(--grain-size); image-rendering: pixelated; mix-blend-mode: overlay;
+			}
 
 			/* the Iceberg Hop sky and snow, drawn by the script below */
 			canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -51,7 +57,7 @@
 			.ground .wrap { height: 100%; }
 			.lofi { position: absolute; left: 40px; bottom: 38%; height: 100%; width: auto;
 				/* trims the ice around his feet so its square edge does not show on the snow */
-				clip-path: polygon(0 0, 100% 0, 100% 93.5%, 89% 94%, 86.5% 96.5%, 82% 97.8%, 74% 98.4%, 60% 99%, 48% 98.3%, 36% 98.9%, 20% 98.4%, 8% 98.2%, 5% 96%, 0 94.5%); }
+				clip-path: polygon(0 0, 100% 0, 100% 93%, 82.9% 94%, 82.9% 95.3%, 82% 96.2%, 80% 96.9%, 77% 97.6%, 74% 98.1%, 66% 98.4%, 60% 99%, 48% 98.3%, 36% 98.9%, 20% 98.4%, 8% 98.2%, 3% 97.6%, 1.4% 97%, 2.4% 95.9%, 2.6% 94.5%, 0 94%); }
 			.btn {
 				position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 11px 34px; border-radius: 999px; white-space: nowrap;
 				background: var(--ember); color: var(--night); box-shadow: 0 5px 0 var(--ember-deep);
@@ -94,7 +100,7 @@
 	<body>
 		<canvas id="scene" aria-hidden="true"></canvas>
 		<canvas id="stars" aria-hidden="true"></canvas>
-		<a class="brand" href="/"><img src="/apple-touch-icon.png?v=2" alt="" /><span>Lofi <b>Snow</b> Arcade</span></a>
+		<a class="brand" href="/"><img src="/apple-touch-icon.png?v=3" alt="" /><span>Lofi <b>Snow</b> Arcade</span></a>
 
 		<main class="wrap">
 			<div class="title">
@@ -146,7 +152,7 @@
 				addEventListener('keydown', (e) => { if (e.key === 'Escape') back(e); });
 			}
 
-			// The Iceberg Hop sky, stars, moon, snow texture and pines (src/games/hop.ts), with the snow shaped like the one in the logo.
+			// The Iceberg Hop sky, stars, moon, snow and pines (src/games/hop.ts), with the snow shaped like the one in the logo.
 			(() => {
 				const rand = (a, b) => a + Math.random() * (b - a);
 				const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -164,14 +170,34 @@
 				const ell = (c, x, y, rx, ry) => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill(); };
 				const outline = (c, w) => { c.lineWidth = w; c.strokeStyle = '#111a2b'; c.lineJoin = 'round'; c.stroke(); };
 
-				const grain = document.createElement('canvas');
-				grain.width = grain.height = 120;
-				const gc = grain.getContext('2d');
-				for (let i = 0; i < 1400; i++) {
-					gc.fillStyle = Math.random() < 0.55 ? 'rgba(255,255,255,' + rand(0.2, 0.5) + ')' : 'rgba(110,130,165,' + rand(0.1, 0.24) + ')';
-					const s = Math.random() < 0.85 ? 1 : 2;
-					gc.fillRect(Math.floor(rand(0, 120)), Math.floor(rand(0, 120)), s, s);
+				// the grain of the game (src/games/snow.ts): one for the sheet over the page, one for the snow
+				const TILE = 128;
+				function makeGrain() {
+					let seed = 5;
+					const roll = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+					return Array.from({ length: TILE * TILE }, () => -Math.log(roll() * roll() * roll() * roll()) / 2 - 2);
 				}
+				const sheetColor = (grain) => (grain < 0 ? [0, 0, 0, -grain * 13.6] : [255, 255, 255, grain * 13.6]);
+				const snowColor = (grain) => [38, 66, 120, Math.max(0, -grain) * 12.5];
+
+				function makeTile(color) {
+					const tile = document.createElement('canvas');
+					tile.width = tile.height = TILE;
+					const c = tile.getContext('2d');
+					const image = c.createImageData(TILE, TILE);
+					makeGrain().forEach((grain, i) => image.data.set(color(grain), i * 4));
+					c.putImageData(image, 0, 0);
+					return tile;
+				}
+				const page = document.documentElement.style;
+				page.setProperty('--grain', 'url(' + makeTile(sheetColor).toDataURL() + ')');
+				const spread = () => {
+					const ratio = devicePixelRatio || 1;
+					page.setProperty('--grain-size', (TILE * Math.max(1, Math.round(ratio))) / ratio + 'px');
+				};
+				spread();
+				addEventListener('resize', spread);
+				const snowTile = makeTile(snowColor);
 
 				function tier(c, y0, w, h) {
 					c.beginPath();
@@ -292,17 +318,22 @@
 					snow.closePath();
 					c.fillStyle = '#e8f1fc';
 					c.fill(snow);
-					c.fillStyle = c.createPattern(grain, 'repeat');
+					const grain = c.createPattern(snowTile, 'repeat');
+					const d = Math.min(devicePixelRatio || 1, 2);
+					grain.setTransform({ a: Math.max(1, Math.round(d)) / d, d: Math.max(1, Math.round(d)) / d });
+					c.imageSmoothingEnabled = false;
+					c.fillStyle = grain;
 					c.fill(snow);
+					c.imageSmoothingEnabled = true;
 					c.save();
 					c.clip(snow);
-					c.fillStyle = 'rgba(140,160,195,.2)';
+					c.fillStyle = 'rgba(140,160,195,.16)';
 					const wide = Math.min(1.25, Math.max(0.6, vw / 1280));
 					for (const [at, depth, size] of patches) {
-						const x = (at / 180) * vw, top = ridge(x), y = top + (vh - top) * depth, r = size * wide;
+						const x = (at / 180) * vw, top = ridge(x), y = top + (vh - top) * depth, s = size * wide * 0.72;
 						c.beginPath();
-						c.ellipse(x, y, r, r * 0.3, 0, 0, Math.PI * 2);
-						c.ellipse(x + r * 0.7, y - r * 0.12, r * 0.6, r * 0.24, 0, 0, Math.PI * 2);
+						c.ellipse(x, y, s * 1.4, s * 0.45, 0, 0, Math.PI * 2);
+						c.ellipse(x + s * 0.7, y - s * 0.15, s * 0.8, s * 0.35, 0, 0, Math.PI * 2);
 						c.fill();
 					}
 					c.strokeStyle = '#c9dbf0';

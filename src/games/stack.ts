@@ -1,3 +1,4 @@
+import { points } from '../lib/best';
 import { COLORS, clamp, drawTexts, ell, label, mod, rand, showsScore, updateTexts, type FloatText } from './draw';
 import { Aurora } from './aurora';
 import { Clouds } from './clouds';
@@ -5,6 +6,7 @@ import { drawFlag } from './flag';
 import { CLOUD_SEA, FUJI_HEIGHT, Fuji } from './fuji';
 import { CHEER, drawLofi, hop } from './lofi';
 import { drawMoon, drawNightSky, drawStars, makeStars } from './sky';
+import { drawPatch, fillSnow, SNOW_EDGE, SNOW_PATCH } from './snow';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Ball {
@@ -57,7 +59,7 @@ const ballRadius = (n: number) => LARGEST - (LARGEST - SMALLEST) * climbed(n);
 /** How fast the next ball swings, after n have landed. */
 const swingSpeed = (n: number) => 1.1 + 1.9 * climbed(n);
 
-/** How far off centre a ball can land and still count as Perfect. */
+/** How far off center a ball can land and still count as Perfect. */
 const PERFECT = 8;
 
 /** As many stars for the sky's size as over Iceberg Hop. */
@@ -88,6 +90,9 @@ export class SnowballStack implements Game {
 	private streak = 0;
 	private bestStreak = 0;
 	private perfects = 0;
+	/** How many snowballs came to lie on the tower, and how high it was at its highest, also once it has toppled. */
+	private landed = 0;
+	private highest = 0;
 	private loose: Loose[] = [];
 	private puffs: Puff[] = [];
 	private texts: FloatText[] = [];
@@ -107,9 +112,6 @@ export class SnowballStack implements Game {
 	private aurora = new Aurora();
 	/** Where the top of the tower will be once it is level with Fuji's summit. */
 	private summitY = 0;
-	/** The ground's grain texture, and the canvas it was made for. */
-	private grain: CanvasPattern | null = null;
-	private grainFor: CanvasRenderingContext2D | null = null;
 
 	constructor(private host: GameHost) {
 		this.reset();
@@ -126,7 +128,12 @@ export class SnowballStack implements Game {
 		return H - G + this.cam >= this.foot * 0.75;
 	}
 
-	/** Shift from world space to screen space: centre the tower and keep the ground near the bottom. */
+	/** The mountain sinks past as the tower grows. */
+	get ownGrain() {
+		return this.state === 'play' || this.state === 'ending';
+	}
+
+	/** Shift from world space to screen space: center the tower and keep the ground near the bottom. */
 	private offset() {
 		return { ox: this.vw / 2 - W / 2, oy: this.vh - H };
 	}
@@ -144,6 +151,8 @@ export class SnowballStack implements Game {
 		this.streak = 0;
 		this.bestStreak = 0;
 		this.perfects = 0;
+		this.landed = 0;
+		this.highest = this.height();
 		this.loose = [];
 		this.puffs = [];
 		this.texts = [];
@@ -386,6 +395,8 @@ export class SnowballStack implements Game {
 		}
 		this.score += points;
 		this.balls.push({ x, y, r: d.r, a: rand(0, 6), golden: d.golden, sq: 1, glow: perfect ? 1 : 0 });
+		this.landed++;
+		this.highest = Math.max(this.highest, this.height());
 		// one small puff of powder on each side, where the two balls meet
 		const cy = y + d.r * 0.9;
 		this.puffs.push({ x: x - d.r * 0.45, y: cy, vx: -40, life: 1 }, { x: x + d.r * 0.45, y: cy, vx: 40, life: 1 });
@@ -544,8 +555,8 @@ export class SnowballStack implements Game {
 			durationMs: Math.round(this.t * 1000),
 			headline: this.reason,
 			stats: [
-				{ label: 'Snowballs', value: String(this.balls.length - 1) },
-				{ label: 'Height', value: `${this.height().toFixed(1)} m` },
+				{ label: 'Snowballs', value: String(this.landed) },
+				{ label: 'Height', value: `${this.highest.toFixed(1)} m` },
 				{ label: 'Perfects', value: String(this.perfects) },
 				{ label: 'Best streak', value: String(this.bestStreak) },
 			],
@@ -677,42 +688,30 @@ export class SnowballStack implements Game {
 		const vw = this.vw;
 		const vh = this.vh;
 		const { ox, oy } = this.offset();
-		drawNightSky(c, vw, vh);
+		// Mount Fuji sinks slower than the stack, so the climb shows more and more of it up to the summit
+		const fujiTop = G + oy + this.fujiSink() - FUJI_HEIGHT;
+		drawNightSky(c, vw, vh, this.ownGrain ? fujiTop + CLOUD_SEA : 0);
 		// the stars sink slowly as the camera climbs, wrapping around out of sight
 		const span = vh * 1.6;
 		drawStars(c, stars, t, (s) => [s.x * vw, mod(s.y * span - cam * 0.25, span) - vh * 0.3]);
-		// Mount Fuji sinks slower than the stack, so the climb shows more and more of it up to the summit
-		const fujiTop = G + oy + this.fujiSink() - FUJI_HEIGHT;
 		// the moon stays up in the sky for the whole climb, and the aurora waits above the cloud sea
 		const moonX = vw * 0.78;
 		this.aurora.draw(c, vw, fujiTop + CLOUD_SEA + 10, moonX, t);
 		drawMoon(c, moonX, 90);
 
 		const cloudBase = FUJI_HEIGHT - G - oy;
-		this.fuji.draw(c, vw, vh, fujiTop, t);
+		this.fuji.draw(c, vw, vh, fujiTop, t, this.ownGrain);
 
 		c.save();
 		c.translate(ox, oy - cam);
-		c.fillStyle = '#e8f1fc';
-		c.fillRect(-ox - 10, G, vw + 20, vh + 400);
-		// fine snow grain and soft patches, the same texture as the Iceberg Hop ridge
-		const grain = this.groundGrain(c);
-		if (grain) {
-			c.fillStyle = grain;
-			c.fillRect(-ox - 10, G, vw + 20, vh + 400);
-		}
-		c.fillStyle = 'rgba(140,160,195,.16)';
+		const ground = new Path2D();
+		ground.rect(-ox - 10, G, vw + 20, vh + 400);
+		fillSnow(c, ground);
+		c.fillStyle = SNOW_PATCH;
 		for (let tx = Math.floor((-ox - 40) / W) * W; tx < vw - ox + 40; tx += W) {
-			for (const p of GROUND_PATCHES) {
-				const x = tx + p.x;
-				const y = G + p.y;
-				c.beginPath();
-				c.ellipse(x, y, p.size * 1.4, p.size * 0.45, 0, 0, Math.PI * 2);
-				c.ellipse(x + p.size * 0.7, y - p.size * 0.15, p.size * 0.8, p.size * 0.35, 0, 0, Math.PI * 2);
-				c.fill();
-			}
+			for (const p of GROUND_PATCHES) drawPatch(c, tx + p.x, G + p.y, p.size);
 		}
-		c.fillStyle = '#c9dbf0';
+		c.fillStyle = SNOW_EDGE;
 		c.fillRect(-ox - 10, G, vw + 20, 4);
 
 		this.drawBest(c, t);
@@ -763,26 +762,8 @@ export class SnowballStack implements Game {
 		this.clouds.draw(c, vw, vh, fujiTop, cloudBase, t);
 
 		if (showsScore(this.state)) {
-			label(c, String(this.score), vw / 2, 40, 38, COLORS.score);
+			label(c, points(this.score), vw / 2, 40, 38, COLORS.score);
 			if (this.streak > 1) label(c, `streak ×${this.streak}`, vw / 2, 72, 14, COLORS.gold);
 		}
-	}
-
-	/** A tile of tiny light and dark specks, made once and repeated over the ground as a grain texture. */
-	private groundGrain(c: CanvasRenderingContext2D) {
-		if (this.grain && this.grainFor === c) return this.grain;
-		const tile = document.createElement('canvas');
-		tile.width = tile.height = 120;
-		const g = tile.getContext('2d');
-		if (!g) return null;
-		for (let i = 0; i < 1400; i++) {
-			const light = Math.random() < 0.55;
-			g.fillStyle = light ? `rgba(236,244,255,${rand(0.06, 0.16).toFixed(3)})` : `rgba(120,130,148,${rand(0.06, 0.14).toFixed(3)})`;
-			const s = Math.random() < 0.85 ? 1 : 2;
-			g.fillRect(Math.floor(rand(0, 120)), Math.floor(rand(0, 120)), s, s);
-		}
-		this.grain = c.createPattern(tile, 'repeat');
-		this.grainFor = c;
-		return this.grain;
 	}
 }
