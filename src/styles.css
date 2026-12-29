@@ -136,14 +136,14 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .badge-ring { position: relative; width: min(60px, 100%); aspect-ratio: 1; margin: 0 auto 7px; padding: 8px; }
 .badge-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #2a4577; stroke-width: 3.6; stroke-linecap: round; }
 .badge-ring .on { stroke: var(--metal); }
-.badge-art { position: relative; display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: #1a3059; }
+.badge-art { position: relative; display: block; width: 100%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #1a3059; }
 /* what Lofi can wear, with an edge in the metal of its badge: the two things of a badge side by side under its circle. A thing lights up while he has it on. */
 .closet { padding-bottom: 18px; }
 .closet ul { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 9px 0; }
 .closet li { display: grid; justify-items: end; padding: 0 2px 0 4px; }
 .closet li:nth-child(even) { justify-items: start; padding: 0 4px 0 2px; }
 .item { width: min(48px, 100%); aspect-ratio: 1; padding: 4px; border: 2px solid var(--metal, transparent); border-radius: 13px; background: #234680; cursor: pointer; }
-.item canvas { display: block; width: 100%; height: 100%; }
+.item canvas { display: block; width: 100%; }
 .item[aria-pressed='true'] { background: var(--snow); }
 @media (hover: hover) { .item[aria-pressed='false']:hover { background: #3568b0; } }
 .item[aria-disabled] { background: #1a3059; cursor: default; }

@@ -20,10 +20,6 @@ test('the score has its own color, the same in the games and on the end screen',
 	for (const game of GAME_IDS) assert.match(file(`src/games/${game}.ts`), /label\(c, points\(this\.(score(\(\))?|meters\(\))\),[^;]*COLORS\.score/, game);
 });
 
-/**
- * An iPhone draws a letter as the icon while it asks for the logo. It has nothing to ask for when the page
- * already loaded the logo from the same address and may keep it.
- */
 test('everything in the top bar is as high as the logo, on every screen', () => {
 	const css = file('src/styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 	assert.match(css, /\n\.topbar \{\s*--bar: \d+px;/);
@@ -43,6 +39,20 @@ test('the circle at the top shows Lofi, and no badge', () => {
 	assert.match(circle, />\s*<LofiFace \/>\s*<\/button>/);
 });
 
+/** An iPhone counts the padding of a box that has only a ratio into the 100% height of what is in it. */
+test('the badges and the clothes keep their shape in their frames, on an iPhone too', () => {
+	const css = file('src/styles.css');
+	for (const name of ['.badge-art', '.item canvas']) {
+		const rule = css.split(`\n${name} {`)[1]?.split('}')[0] ?? '';
+		assert.match(rule, / width: 100%;/, name);
+		assert.doesNotMatch(rule, /height:/, name);
+	}
+});
+
+/**
+ * An iPhone draws a letter as the icon while it asks for the logo. It has nothing to ask for when the page
+ * already loaded the logo from the same address and may keep it.
+ */
 test('adding the game to a home screen finds the logo already on the phone', () => {
 	const icon = /<link rel="apple-touch-icon" href="([^"]+)"/.exec(file('index.html'))?.[1];
 	assert.match(icon ?? '', /^\/apple-touch-icon\.png\?v=\d+$/);
