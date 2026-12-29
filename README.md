@@ -39,7 +39,7 @@ It is free and runs in the browser, on computers and on phones.
 
 ## The games
 
-- **Avalanche Run**: Lofi skis downhill ahead of an avalanche. Dodge trees, rocks and rolling snowballs. Red pillows throw him into the air and frozen puddles make him fast. The shield, a small Sui drop he holds in one hand, takes one hit for him and breaks.
+- **Avalanche Run**: Lofi skis downhill ahead of an avalanche. Dodge trees, rocks and rolling snowballs. Blue pillows throw him into the air and frozen puddles make him fast. The shield, a small Sui drop he holds in one hand, takes one hit for him and breaks.
 - **Slippery Slope**: a sliding puzzle on ice. Lofi slides until something stops him. Collect every coin to open the door, then slide to it. The day goes by from sunrise to the northern lights, in ten places with ten puzzles each, and the puzzles go on after that. Moves you do not use come along to the next puzzle. Undo costs 1 move and a hint costs 2. You have three hearts: each one starts the puzzle again with all its moves. When the moves run out and no heart is left, the run ends. A puzzle solved in the fewest moves is a Perfect, Perfects in a row earn a bonus, and later puzzles are worth up to four times as much.
 - **Snowball Stack**: drop snowballs to build the tallest tower you can. Land one off center and the tower leans, then topples. Perfects build a streak, golden snowballs give bonus points, and the climb goes up Mount Fuji and out above the clouds.
 - **Blizzard Glide**: hold to climb and let go to dive. Lofi glides under his big blue canopy through an ice cave that gets narrower and is full of icicles.

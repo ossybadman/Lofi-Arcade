@@ -7,10 +7,14 @@ import { createPortal } from 'react-dom';
  */
 export function PrivacyLink() {
 	const [open, setOpen] = useState(false);
+	const [ready, setReady] = useState(false);
 	const dialogRef = useRef<HTMLDialogElement>(null);
 
 	useEffect(() => {
-		const close = () => setOpen(false);
+		const close = () => {
+			setOpen(false);
+			setReady(false);
+		};
 		window.addEventListener('popstate', close);
 		return () => window.removeEventListener('popstate', close);
 	}, []);
@@ -34,8 +38,8 @@ export function PrivacyLink() {
 				Privacy
 			</a>
 			{createPortal(
-				<dialog ref={dialogRef} className="privacy" aria-label="Privacy" onClose={() => open && history.back()}>
-					{open && <iframe src="/privacy.html" title="Privacy" />}
+				<dialog ref={dialogRef} className={ready ? 'privacy ready' : 'privacy'} aria-label="Privacy" onClose={() => open && history.back()}>
+					{open && <iframe src="/privacy.html" title="Privacy" onLoad={() => setReady(true)} />}
 				</dialog>,
 				document.body,
 			)}

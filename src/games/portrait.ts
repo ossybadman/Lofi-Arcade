@@ -1,8 +1,23 @@
-import { clamp, reduceMotion } from './draw';
+import { clamp, ell, reduceMotion } from './draw';
 import { drawLofi } from './lofi';
 import { drawLofiTree } from './lofi-art';
 import { drawMoon, drawNightSky, drawStars, makeStars } from './sky';
 import { drawPatch, fillSnow, SNOW_PATCH } from './snow';
+
+/** His head and shoulders fill the circle at the top of the page: this much of him is in it, and this height on him is in the middle. */
+const [BUST, FACE] = [48, 107];
+/** The stars round his head there: where each is in the circle, and how big. */
+const STARS = [[0.2, 0.27, 0.017], [0.35, 0.09, 0.012], [0.81, 0.2, 0.019], [0.93, 0.47, 0.013], [0.08, 0.53, 0.014]];
+
+/** Lofi in the circle at the top of the page: his head and shoulders in what he wears, and the night sky of the games behind him. */
+export function drawBust(c: CanvasRenderingContext2D, size: number) {
+	const s = size / BUST;
+	drawNightSky(c, size, size);
+	c.fillStyle = '#e8f1fc';
+	for (const [x, y, r] of STARS) ell(c, x * size, y * size, r * size, r * size);
+	// he looks a little to the right, so his head is not over his feet
+	drawLofi(c, size / 2 - 1.2 * s, size / 2 + FACE * s, s, { shadow: false });
+}
 
 /** Lofi hops when he puts something on: up and down again in this many seconds. */
 export const HOP = 0.4;

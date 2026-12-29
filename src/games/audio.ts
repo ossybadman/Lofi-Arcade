@@ -9,6 +9,8 @@ export class Sfx {
 	private master: GainNode | null = null;
 	private music: Music | null = null;
 	private ducked = false;
+	/** the player has tapped, so sounds may play */
+	private open = false;
 	/** Sound effects off. */
 	muted = false;
 	private _musicOn = true;
@@ -18,7 +20,7 @@ export class Sfx {
 		this._musicOn = musicOn;
 		// stop the music while the page is hidden, and pick it up again on return
 		document.addEventListener('visibilitychange', () => {
-			if (!this.ctx) return;
+			if (!this.ctx || !this.open) return;
 			if (document.hidden) void this.ctx.suspend();
 			else void this.ctx.resume();
 		});
@@ -30,33 +32,39 @@ export class Sfx {
 
 	set musicOn(on: boolean) {
 		this._musicOn = on;
-		if (on) this.music?.start();
+		if (on && this.open) this.music?.start();
 		else this.music?.stop();
+	}
+
+	/** Build all that sounds need. That can take a tenth of a second, so it is done while the menu is open and not at the tap on Play. */
+	prepare() {
+		if (this.ctx) return;
+		const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+		if (!Ctor) return;
+		this.ctx = new Ctor();
+		// everything ends in a soft limiter, so effects on top of the music never clip
+		const limiter = this.ctx.createDynamicsCompressor();
+		limiter.threshold.value = -6;
+		limiter.knee.value = 6;
+		limiter.ratio.value = 12;
+		limiter.attack.value = 0.003;
+		limiter.release.value = 0.2;
+		limiter.connect(this.ctx.destination);
+		// effects sit a little under the music
+		this.master = this.ctx.createGain();
+		this.master.gain.value = SFX_LEVEL;
+		this.master.connect(limiter);
+		this.music = new Music(this.ctx, limiter);
+		this.music.duck(this.ducked);
 	}
 
 	/** Must be called from a user gesture before sounds can play. Starts the music on first call. */
 	unlock() {
-		if (!this.ctx) {
-			const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-			if (!Ctor) return;
-			this.ctx = new Ctor();
-			// everything ends in a soft limiter, so effects on top of the music never clip
-			const limiter = this.ctx.createDynamicsCompressor();
-			limiter.threshold.value = -6;
-			limiter.knee.value = 6;
-			limiter.ratio.value = 12;
-			limiter.attack.value = 0.003;
-			limiter.release.value = 0.2;
-			limiter.connect(this.ctx.destination);
-			// effects sit a little under the music
-			this.master = this.ctx.createGain();
-			this.master.gain.value = SFX_LEVEL;
-			this.master.connect(limiter);
-			this.music = new Music(this.ctx, limiter);
-			this.music.duck(this.ducked);
-			if (this._musicOn) this.music.start();
-		}
+		this.prepare();
+		if (!this.ctx) return;
+		this.open = true;
 		if (this.ctx.state === 'suspended') void this.ctx.resume();
+		if (this._musicOn) this.music?.start();
 	}
 
 	/** Muffle the music while paused or on the results screen. */

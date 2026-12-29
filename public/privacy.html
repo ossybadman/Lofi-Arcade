@@ -21,18 +21,14 @@
 				color-scheme: dark;
 			}
 			* { box-sizing: border-box; }
+			/* the page ends at its snow: a phone does not pull it further */
+			html { overscroll-behavior-y: none; }
 			body {
 				position: relative; min-height: 100vh; min-height: 100svh; margin: 0; overflow-x: hidden;
 				display: flex; flex-direction: column;
 				background: linear-gradient(#071330, #22508e); color: var(--ice); font: 16.5px/1.5 var(--body);
 			}
 			:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-
-			/* the still grain over everything, as in the game */
-			body::after {
-				content: ''; position: fixed; z-index: 2; inset: 0; pointer-events: none;
-				background: var(--grain) 0 0 / var(--grain-size); image-rendering: pixelated; mix-blend-mode: overlay;
-			}
 
 			/* the Iceberg Hop sky and snow, drawn by the script below */
 			canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -80,7 +76,7 @@
 				.btn { bottom: 14px; padding-block: 8px; }
 			}
 			@media (max-width: 960px) {
-				main.wrap { padding-top: 84px; }
+				main.wrap { padding-block: 84px clamp(66px, 25px + 6.7vh, 102px); }
 				.notes { grid-template-columns: repeat(2, 1fr); gap: 28px 40px; }
 			}
 			@media (max-width: 600px) {
@@ -166,38 +162,35 @@
 				const whitePines = [[108, 1], [160, 1.1], [163.5, 0.8]];
 				const greenPines = [[44, 0.9], [112, 0.75]];
 				let vw = 0, vh = 0, visible = [];
+				// as many pixels as the games have, so the grain is as big as theirs
+				const sharp = () => Math.min(devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
 
 				const ell = (c, x, y, rx, ry) => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill(); };
 				const outline = (c, w) => { c.lineWidth = w; c.strokeStyle = '#111a2b'; c.lineJoin = 'round'; c.stroke(); };
 
-				// the grain of the game (src/games/snow.ts): one for the sheet over the page, one for the snow
+				// the grain of the game (src/games/snow.ts), on the sky and on the snow
 				const TILE = 128;
 				function makeGrain() {
 					let seed = 5;
 					const roll = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 					return Array.from({ length: TILE * TILE }, () => -Math.log(roll() * roll() * roll() * roll()) / 2 - 2);
 				}
-				const sheetColor = (grain) => (grain < 0 ? [0, 0, 0, -grain * 13.6] : [255, 255, 255, grain * 13.6]);
-				const snowColor = (grain) => [38, 66, 120, Math.max(0, -grain) * 12.5];
+				const grainColor = (grain) => (grain < 0 ? [8, 28, 80, -grain * 10.4] : [232, 241, 252, Math.min(grain, 1.6) * 6]);
+				const tile = document.createElement('canvas');
+				tile.width = tile.height = TILE;
+				const image = new ImageData(TILE, TILE);
+				makeGrain().forEach((grain, i) => image.data.set(grainColor(grain), i * 4));
+				tile.getContext('2d').putImageData(image, 0, 0);
 
-				function makeTile(color) {
-					const tile = document.createElement('canvas');
-					tile.width = tile.height = TILE;
-					const c = tile.getContext('2d');
-					const image = c.createImageData(TILE, TILE);
-					makeGrain().forEach((grain, i) => image.data.set(color(grain), i * 4));
-					c.putImageData(image, 0, 0);
-					return tile;
+				function layGrain(on, shape) {
+					const grain = on.createPattern(tile, 'repeat');
+					const size = Math.max(1, Math.round(Math.min(2, devicePixelRatio || 1))) / sharp();
+					grain.setTransform({ a: size, d: size });
+					on.imageSmoothingEnabled = false;
+					on.fillStyle = grain;
+					on.fill(shape);
+					on.imageSmoothingEnabled = true;
 				}
-				const page = document.documentElement.style;
-				page.setProperty('--grain', 'url(' + makeTile(sheetColor).toDataURL() + ')');
-				const spread = () => {
-					const ratio = devicePixelRatio || 1;
-					page.setProperty('--grain-size', (TILE * Math.max(1, Math.round(ratio))) / ratio + 'px');
-				};
-				spread();
-				addEventListener('resize', spread);
-				const snowTile = makeTile(snowColor);
 
 				function tier(c, y0, w, h) {
 					c.beginPath();
@@ -269,7 +262,7 @@
 				}
 
 				function fit(canvas) {
-					const d = Math.min(devicePixelRatio || 1, 2);
+					const d = sharp();
 					canvas.width = Math.round(vw * d);
 					canvas.height = Math.round(vh * d);
 					const c = canvas.getContext('2d');
@@ -278,8 +271,10 @@
 				}
 
 				function drawScene() {
-					vw = document.body.clientWidth;
-					vh = document.body.offsetHeight;
+					// as big as whole pixels: where it ended within one, the color behind it would shine through as a thin line
+					const d = sharp();
+					vw = Math.round(document.body.clientWidth * d) / d;
+					vh = Math.round(document.body.offsetHeight * d) / d;
 					const c = fit(scene);
 					fit(starCanvas);
 					const ground = document.querySelector('.ground').offsetHeight;
@@ -292,12 +287,15 @@
 					g.addColorStop(0, '#071330');
 					g.addColorStop(1, '#22508e');
 					c.fillStyle = g;
-					c.fillRect(0, 0, vw, vh);
+					const sky = new Path2D();
+					sky.rect(0, 0, vw, vh);
+					c.fill(sky);
+					layGrain(c, sky);
 
 					// full moon with a soft glow
-					const m = { x: vw * (vw > 960 ? 0.78 : 0.84), y: Math.min(120, sea * (vw > 960 ? 0.165 : 0.2)), r: vw > 960 ? 34 : 30 };
-					const glow = c.createRadialGradient(m.x, m.y, m.r * 0.9, m.x, m.y, m.r * 1.9);
-					glow.addColorStop(0, 'rgba(220,234,255,.1)');
+					const m = { x: Math.max(vw * (vw > 960 ? 0.78 : 0.84), 284), y: Math.min(120, sea * (vw > 960 ? 0.165 : 0.2)), r: vw > 960 ? 34 : 30 };
+					const glow = c.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r * 1.9);
+					glow.addColorStop(0.9 / 1.9, 'rgba(220,234,255,.1)');
 					glow.addColorStop(1, 'rgba(220,234,255,0)');
 					c.fillStyle = glow;
 					c.fillRect(m.x - m.r * 1.9, m.y - m.r * 1.9, m.r * 3.8, m.r * 3.8);
@@ -318,13 +316,7 @@
 					snow.closePath();
 					c.fillStyle = '#e8f1fc';
 					c.fill(snow);
-					const grain = c.createPattern(snowTile, 'repeat');
-					const d = Math.min(devicePixelRatio || 1, 2);
-					grain.setTransform({ a: Math.max(1, Math.round(d)) / d, d: Math.max(1, Math.round(d)) / d });
-					c.imageSmoothingEnabled = false;
-					c.fillStyle = grain;
-					c.fill(snow);
-					c.imageSmoothingEnabled = true;
+					layGrain(c, snow);
 					c.save();
 					c.clip(snow);
 					c.fillStyle = 'rgba(140,160,195,.16)';
@@ -372,7 +364,12 @@
 					}
 				}
 
-				const redraw = () => { drawScene(); drawStars(performance.now() / 1000); };
+				// Where a phone still pulls the page past an end, it shows the color of the page: the sky's at the top, the snow's below.
+				const behind = (at, end) => (at * 2 > end ? '#e8f1fc' : '#071330');
+				const color = () => { document.documentElement.style.background = behind(scrollY, document.body.offsetHeight - innerHeight); };
+				addEventListener('scroll', color, { passive: true });
+
+				const redraw = () => { drawScene(); drawStars(performance.now() / 1000); color(); };
 				redraw();
 				new ResizeObserver(redraw).observe(document.body);
 				document.fonts.ready.then(redraw);

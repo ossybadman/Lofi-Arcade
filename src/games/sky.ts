@@ -1,17 +1,14 @@
-import { ell, rand, reduceMotion } from './draw';
-import { laySheet } from './snow';
+import { ell, rand, reduceMotion, roundLight } from './draw';
+import { area, layGrain } from './snow';
 
-/** The clear night over Snowball Stack, the one Iceberg Hop starts in: navy up high, blue down at the horizon. A game that lays the grain itself says how far down the sky has it. */
-export function drawNightSky(c: CanvasRenderingContext2D, vw: number, horizon: number, grain = 0) {
+/** The clear night over Snowball Stack, the one Iceberg Hop starts in: navy up high, blue down at the horizon. `seen` is how far down it has its grain. */
+export function drawNightSky(c: CanvasRenderingContext2D, vw: number, horizon: number, seen = horizon + 40) {
 	const g = c.createLinearGradient(0, 0, 0, horizon);
 	g.addColorStop(0, '#071330');
 	g.addColorStop(1, '#22508e');
 	c.fillStyle = g;
 	c.fillRect(0, 0, vw, horizon + 40);
-	if (grain <= 0) return;
-	const sky = new Path2D();
-	sky.rect(0, 0, vw, grain);
-	laySheet(c, sky);
+	if (seen > 0) layGrain(c, area(0, 0, vw, seen));
 }
 
 /** A star: its place as fractions of the sky, so it fills any window size, its size, and the phase and pace of its twinkle. */
@@ -43,10 +40,7 @@ export function drawStars(c: CanvasRenderingContext2D, stars: Star[], t: number,
 /** A full moon with a soft glow and three faint marks. */
 export function drawMoon(c: CanvasRenderingContext2D, x: number, y: number) {
 	const r = 30;
-	const glow = c.createRadialGradient(x, y, r * 0.9, x, y, r * 1.9);
-	glow.addColorStop(0, 'rgba(220,234,255,.1)');
-	glow.addColorStop(1, 'rgba(220,234,255,0)');
-	c.fillStyle = glow;
+	c.fillStyle = roundLight(c, x, y, r * 0.9, r * 1.9, 'rgba(220,234,255,.1)', 'rgba(220,234,255,0)');
 	c.fillRect(x - r * 1.9, y - r * 1.9, r * 3.8, r * 3.8);
 	c.fillStyle = '#d3deee';
 	ell(c, x, y, r, r);

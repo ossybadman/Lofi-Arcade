@@ -3,9 +3,9 @@ import { ink } from './cloth';
 import { COLORS, ell, reduceMotion } from './draw';
 import { drawDrop } from './sui-coin';
 
-export const FLAG_BLUE = '#2b66e0';
+const FLAG_BLUE = '#2b66e0';
 const FLAG_FOLD = '#1c49b8';
-const WOOD = '#82604c';
+export const FLAG_POLE = '#82604c';
 const WOOD_SHADE = '#5f4334';
 
 /** The flag on its wooden pole, waving, with a little snow heaped round its foot at (x, y). About 110 tall at s = 1. */
@@ -26,7 +26,7 @@ export function drawFlag(c: CanvasRenderingContext2D, x: number, y: number, s: n
 	pole.lineTo(2.3, -106);
 	pole.lineTo(3, 3);
 	pole.closePath();
-	c.fillStyle = WOOD;
+	c.fillStyle = FLAG_POLE;
 	c.fill(pole);
 	c.save();
 	c.clip(pole);
@@ -71,7 +71,7 @@ export function drawFlag(c: CanvasRenderingContext2D, x: number, y: number, s: n
 	c.lineWidth = 1.8;
 	c.stroke(cloth);
 	drawDrop(c, 31, -84, 29);
-	c.fillStyle = WOOD;
+	c.fillStyle = FLAG_POLE;
 	ell(c, 0, -108, 4.6, 4.6);
 	ink(c);
 	c.restore();

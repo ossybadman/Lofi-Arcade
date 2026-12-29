@@ -1,5 +1,5 @@
 import { points } from '../lib/best';
-import { COLORS, clamp, drawTexts, ell, label, mod, rand, showsScore, updateTexts, type FloatText } from './draw';
+import { COLORS, clamp, drawTexts, ell, label, mod, rand, roundLight, showsScore, updateTexts, type FloatText } from './draw';
 import { Aurora } from './aurora';
 import { Clouds } from './clouds';
 import { drawFlag } from './flag';
@@ -126,11 +126,6 @@ export class SnowballStack implements Game {
 	/** The ground is under the footer until the camera climbs: it reaches at least the middle of its words. */
 	get snowy() {
 		return H - G + this.cam >= this.foot * 0.75;
-	}
-
-	/** The mountain sinks past as the tower grows. */
-	get ownGrain() {
-		return this.state === 'play' || this.state === 'ending';
 	}
 
 	/** Shift from world space to screen space: center the tower and keep the ground near the bottom. */
@@ -582,10 +577,7 @@ export class SnowballStack implements Game {
 	// ---------- drawing ----------
 	private snowball(c: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, golden: boolean, sq = 0, glow = 0) {
 		if (glow > 0) {
-			const halo = c.createRadialGradient(x, y, r * 0.9, x, y, r * 1.45);
-			halo.addColorStop(0, `rgba(255,226,140,${(0.4 * glow).toFixed(3)})`);
-			halo.addColorStop(1, 'rgba(255,226,140,0)');
-			c.fillStyle = halo;
+			c.fillStyle = roundLight(c, x, y, r * 0.9, r * 1.45, `rgba(255,226,140,${(0.4 * glow).toFixed(3)})`, 'rgba(255,226,140,0)');
 			c.beginPath();
 			c.arc(x, y, r * 1.45, 0, Math.PI * 2);
 			c.fill();
@@ -690,7 +682,7 @@ export class SnowballStack implements Game {
 		const { ox, oy } = this.offset();
 		// Mount Fuji sinks slower than the stack, so the climb shows more and more of it up to the summit
 		const fujiTop = G + oy + this.fujiSink() - FUJI_HEIGHT;
-		drawNightSky(c, vw, vh, this.ownGrain ? fujiTop + CLOUD_SEA : 0);
+		drawNightSky(c, vw, vh, fujiTop + CLOUD_SEA);
 		// the stars sink slowly as the camera climbs, wrapping around out of sight
 		const span = vh * 1.6;
 		drawStars(c, stars, t, (s) => [s.x * vw, mod(s.y * span - cam * 0.25, span) - vh * 0.3]);
@@ -700,7 +692,7 @@ export class SnowballStack implements Game {
 		drawMoon(c, moonX, 90);
 
 		const cloudBase = FUJI_HEIGHT - G - oy;
-		this.fuji.draw(c, vw, vh, fujiTop, t, this.ownGrain);
+		this.fuji.draw(c, vw, vh, fujiTop, t);
 
 		c.save();
 		c.translate(ox, oy - cam);

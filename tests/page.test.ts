@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { COLORS } from '../src/games/draw.js';
+import { SNOW } from '../src/games/snow.js';
 import { GAME_IDS } from '../src/games/types.js';
 
 const file = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -23,6 +24,25 @@ test('the score has its own color, the same in the games and on the end screen',
  * An iPhone draws a letter as the icon while it asks for the logo. It has nothing to ask for when the page
  * already loaded the logo from the same address and may keep it.
  */
+test('everything in the top bar is as high as the logo, on every screen', () => {
+	const css = file('src/styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+	assert.match(css, /\n\.topbar \{\s*--bar: \d+px;/);
+	const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, names, inside]) => [names.trim().split(/,\s*/), inside] as const);
+	for (const part of ['.brand img', '.ghost-btn', '.wallet-btn', '.avatar-btn']) {
+		const heights = rules.filter(([names]) => names.includes(part)).flatMap(([, inside]) => [...inside.matchAll(/(?<![\w-])(?:min-|max-)?height: ([^;]+);/g)].map((m) => m[1]));
+		assert.deepEqual(heights, ['var(--bar)'], part);
+	}
+});
+
+test('the circle at the top shows Lofi, and no badge', () => {
+	// on a dark sky the circle has the same thin line round it as About
+	const line = 'inset 0 0 0 1px var(--line)';
+	const rule = (name: string) => file('src/styles.css').split(`\n${name} {`)[1]?.split('}')[0] ?? '';
+	for (const name of ['.ghost-btn', '.avatar-btn::after']) assert.ok(rule(name).includes(line), name);
+	const circle = /className="avatar-btn"[^]*?<\/button>/.exec(file('src/components/Wallet.tsx'))?.[0] ?? '';
+	assert.match(circle, />\s*<LofiFace \/>\s*<\/button>/);
+});
+
 test('adding the game to a home screen finds the logo already on the phone', () => {
 	const icon = /<link rel="apple-touch-icon" href="([^"]+)"/.exec(file('index.html'))?.[1];
 	assert.match(icon ?? '', /^\/apple-touch-icon\.png\?v=\d+$/);
@@ -77,4 +97,40 @@ test('Lofi with the flag stands in the snow, without the sea of his picture', ()
 		for (const [x, y] of low) assert.ok(x > 1 && x < 83.5, `${where} shows the sea at ${x}% ${y}%`);
 	}
 	assert.equal(trims['the About card']?.[1], trims['the Privacy page']?.[1]);
+});
+
+/** An iPhone pulls a page past its ends and shows what lies behind it. */
+test('on phones, neither the flag of Lofi nor the moon touches a word of the Privacy page', () => {
+	const page = file('public/privacy.html');
+	// in two columns, the text over him goes down to the end of its part of the page
+	const [, least, more, share, most] = /@media \(max-width: 960px\) \{\s*main\.wrap \{ padding-block: 84px clamp\((\d+)px, (\d+)px \+ ([\d.]+)vh, (\d+)px\); \}/.exec(page)!.map(Number);
+	const between = (low: number, at: number, high: number) => Math.min(high, Math.max(low, at));
+	for (let high = 320; high <= 1400; high += 20) {
+		// how far he stands out over the snow's part of the page (see drawScene)
+		const over = 10 + (9.5 * between(116, high * 0.19, 220)) / 27;
+		const room = between(least, more + (high * share) / 100, most);
+		assert.ok(room >= over + 10, `${high} high: ${Math.round(room)} of room for ${Math.round(over)}`);
+	}
+	// the title ends 243 from the left
+	const moonAt = new Function('vw', `return ${/const m = \{ x: ([^\n]+), y: /.exec(page)?.[1]}`);
+	for (let wide = 320; wide <= 600; wide += 5) assert.ok(moonAt(wide) - 30 >= 250 && moonAt(wide) + 30 <= wide, `${wide} wide`);
+});
+
+test('the Privacy page ends with its snow: pulled further, there is only more sky above and more snow below', () => {
+	const page = file('public/privacy.html');
+	const ends = ['#071330', SNOW];
+	assert.match(page, /\n\s*html \{ overscroll-behavior-y: none; \}/);
+	// its drawing is as big as whole pixels, as those of the games: no thin line of another color at its end
+	for (const [side, size] of [['vw', 'clientWidth'], ['vh', 'offsetHeight']]) assert.ok(page.includes(`${side} = Math.round(document.body.${size} * d) / d;`), side);
+	assert.match(file('src/components/GameStage.tsx'), /const \[cw, ch\] = wholePixels\(canvas, dpr\);/);
+	// over the game: behind it is the window it opens in, blue as its sky until the page is there
+	const css = file('src/styles.css');
+	assert.match(css, /\n\.privacy \{[^}]*linear-gradient\(#071330, #22508e\)/);
+	assert.deepEqual(/\n\.privacy\.ready \{ background: linear-gradient\((#\w+) 50%, (#\w+) 50%\); \}/.exec(css)?.slice(1), ends);
+	const link = file('src/components/Privacy.tsx');
+	assert.match(link, /className=\{ready \? 'privacy ready' : 'privacy'\}/);
+	assert.match(link, /<iframe [^>]*onLoad=\{\(\) => setReady\(true\)\}/);
+	// as a page of its own: behind it is one color, the one of the end that is nearer
+	const behind = new Function(`return ${/const behind = ([^\n]+);\r?\n/.exec(page)?.[1]}`)();
+	assert.deepEqual([behind(-40, 281), behind(0, 281), behind(281, 281), behind(420, 281)], [ends[0], ends[0], ends[1], ends[1]]);
 });

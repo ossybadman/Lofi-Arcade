@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from 'react';
 import { drawItem } from '../games/item-art';
 import { ITEMS, onOutfit, outfit, takeOff, wear, type Item, type ItemId } from '../games/outfit';
-import { Portrait } from '../games/portrait';
+import { drawBust, Portrait } from '../games/portrait';
 import { GAME_IDS, GAME_NAMES } from '../games/types';
 import { TIER_NAMES } from '../lib/badges';
 import { opens, type Collection } from '../lib/collection';
@@ -66,6 +66,12 @@ export function ItemArt({ id }: { id: ItemId }) {
 	);
 	return <canvas ref={paint} width={96} height={96} />;
 }
+
+/** Keeps the circle at the top of the page painted: it stands still, and changes when he puts something on or takes it off. */
+const paintFace = (canvas: HTMLCanvasElement | null) => (canvas ? keepPainted(canvas, drawBust, onOutfit, false) : undefined);
+
+/** Lofi's head and shoulders, in what he wears right now. */
+export const LofiFace = () => <canvas ref={paintFace} />;
 
 /** Lofi in the snow, in what he wears right now. */
 export function LofiPicture() {

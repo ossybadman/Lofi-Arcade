@@ -5,7 +5,7 @@ import { drawCoin, drawDoor } from './slide-blocks';
 import { BX, BY, CELL, GC, GR, GX, GY, type Cell } from './slide-grid';
 import { FOOT, paintBoard, paintButton, sceneAt, type Scene } from './slide-scenes';
 import { CHEER } from './lofi';
-import { Slider } from './slider';
+import { Slide, Slider } from './slider';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 type Dir = 'up' | 'down' | 'left' | 'right';
@@ -58,6 +58,8 @@ const FEET = 20;
 /** How long one scene, and one board, takes to turn into the next. */
 const DAY_TURNS = 1.1;
 const BOARD_TURNS = 0.2;
+/** In the last few puzzles before the next scene, one part of it is made ready whenever he has stood still this long. */
+const [AHEAD, THINKS] = [3, 0.4];
 
 /**
  * Moves a puzzle adds to the budget on top of its par. Generous early, then none, but never short,
@@ -204,7 +206,10 @@ export class SlipperySlope implements Game {
 	/** moves spent on this puzzle since it began or started over (par is judged on these) */
 	private moves = 0;
 	private trail: { from: Pt; to: Pt }[] = [];
-	private anim: { from: Pt; to: Pt; u: number; dur: number; path: [number, number][]; dir: Dir; mask: number; won: boolean } | null = null;
+	/** his slide right now: from where to where, how he goes, how long he has, and how much of the way is behind him */
+	private anim: { from: Pt; to: Pt; way: Slide; t: number; u: number; dir: Dir; mask: number; won: boolean } | null = null;
+	/** where the player sent him while he was still sliding: he goes there as soon as he stands */
+	private then: Dir | null = null;
 	/** Goes from 1 to 0 after a win, while he holds a Sui coin over his head. The next puzzle is already there. */
 	private cheer = 0;
 	/** How far the door is open, 0 to 1. */
@@ -242,6 +247,10 @@ export class SlipperySlope implements Game {
 	/** the scene's background, drawn once per scene and view size since it is costly */
 	private bg: HTMLCanvasElement | null = null;
 	private bgOf: { scene: Scene; key: string } | null = null;
+	/** the next scene: its land, painted ahead, and how many of its parts are ready */
+	private ahead: { bg: HTMLCanvasElement; scene: Scene; key: string; ready: number } | null = null;
+	/** how long he has been standing, with nothing over his head and no finger on the screen */
+	private still = 0;
 	/** the scene before this one, which fades out over it */
 	private past: { bg: HTMLCanvasElement; since: number } | null = null;
 
@@ -329,6 +338,7 @@ export class SlipperySlope implements Game {
 		this.mask = 0;
 		this.trail = [];
 		this.anim = null;
+		this.then = null;
 		this.cheer = 0;
 		this.hint = null;
 		this.history = [];
@@ -425,8 +435,14 @@ export class SlipperySlope implements Game {
 		this.texts = [{ txt, x, y: py + (this.y < 2 ? 82 : -over), col, size, life: 1 }];
 	}
 
-	private move(dir: Dir) {
-		if (this.state !== 'play' || this.anim || this.budget <= 0) return false;
+	/** Send him off. While he still slides it is kept until he stands. True when the player's press was used. */
+	private move(dir: Dir): boolean {
+		if (this.state !== 'play') return false;
+		if (this.anim) {
+			this.then = dir;
+			return true;
+		}
+		if (this.budget <= 0) return false;
 		const [dx, dy] = DIRS[dir];
 		const r = slide(this.p, this.x, this.y, this.mask, dx, dy);
 		if (!r.path.length) {
@@ -443,12 +459,19 @@ export class SlipperySlope implements Game {
 		const from = cellXY(this.x, this.y);
 		const to = cellXY(r.x, r.y);
 		if (dir === 'left' || dir === 'right') this.side = dir === 'left' ? -1 : 1;
-		this.anim = { from, to, u: 0, dur: Math.max(0.08, r.path.length * 0.07), path: r.path, dir, mask: r.mask, won: r.won };
+		this.anim = { from, to, way: new Slide(r.path.length * CELL), t: 0, u: 0, dir, mask: r.mask, won: r.won };
 		this.trail.push({ from, to });
 		this.x = r.x;
 		this.y = r.y;
 		this.host.sfx.whoosh();
 		return true;
+	}
+
+	/** The middle of him right now. */
+	private get here(): Pt {
+		if (!this.anim) return cellXY(this.x, this.y);
+		const { from, to, u } = this.anim;
+		return { px: from.px + (to.px - from.px) * u, py: from.py + (to.py - from.py) * u };
 	}
 
 	private get full() {
@@ -459,9 +482,10 @@ export class SlipperySlope implements Game {
 		if (this.state !== 'play' && this.state !== 'ending') return;
 		this.t += dt;
 		this.texts = updateTexts(this.texts, dt);
-		this.him.step(dt, this.anim ? DIRS[this.anim.dir][0] : 0);
+		this.him.step(dt, this.anim ? DIRS[this.anim.dir] : [0, 0], this.anim ? this.anim.way.pace(this.anim.t) : 0);
 		if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt);
 		if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt * CHEER);
+		this.still = this.anim || this.cheer > 0 || this.down ? 0 : this.still + dt;
 		if (this.state === 'ending') {
 			this.endT -= dt;
 			if (this.endT <= 0) this.finish();
@@ -471,27 +495,29 @@ export class SlipperySlope implements Game {
 		this.pulse = Math.max(0, this.pulse - dt / 0.3);
 		if (this.anim) {
 			const a = this.anim;
-			a.u = Math.min(1, a.u + dt / a.dur);
-			const cx = a.from.px + (a.to.px - a.from.px) * a.u;
-			const cy = a.from.py + (a.to.py - a.from.py) * a.u;
+			a.t += dt;
+			a.u = a.t >= a.way.time ? 1 : a.way.at(a.t) / a.way.at(a.way.time);
+			const { px, py } = this.here;
 			// pick coins up as Lofi actually passes them, so the sound matches the picture
 			this.p.coins.forEach((k, i) => {
 				if (this.mask & (1 << i) || !(a.mask & (1 << i))) return;
 				const c = cellXY(k % GC, Math.floor(k / GC));
-				if (Math.hypot(c.px - cx, c.py - cy) < 22 || a.u >= 1) {
+				if (Math.hypot(c.px - px, c.py - py) < 22 || a.u >= 1) {
 					this.mask |= 1 << i;
 					this.pulse = 1;
 					this.host.sfx.flake();
 				}
 			});
 			if (a.u >= 1) {
-				this.anim = null;
+				const { then } = this;
+				this.anim = this.then = null;
 				if (a.won) this.win();
 				else {
 					this.host.sfx.land();
 					if (this.budget > 0) this.checkLow();
 					else if (this.hearts > 0) this.outOfMovesWithHeart();
 					else this.outOfMoves();
+					if (then) this.move(then);
 				}
 			}
 		}
@@ -645,6 +671,7 @@ export class SlipperySlope implements Game {
 	keyUp() {}
 	releaseInput() {
 		this.down = null;
+		this.then = null;
 	}
 
 	// ---------- drawing ----------
@@ -668,6 +695,16 @@ export class SlipperySlope implements Game {
 		const vw = wide / scale;
 		const vh = high / scale;
 		const key = `${vw} ${vh} ${foot} ${scale}`;
+		const picture = (paint: (land: CanvasRenderingContext2D) => void) => {
+			const cv = document.createElement('canvas');
+			cv.width = wide;
+			cv.height = high;
+			const land = cv.getContext('2d')!;
+			land.scale(scale, scale);
+			paint(land);
+			return cv;
+		};
+		const landOf = (of: Scene) => picture((land) => of.bg(land, vw, vh, foot));
 		if (!this.bg || this.bgOf?.scene !== scene || this.bgOf.key !== key) {
 			const before = this.bgOf?.key === key && this.level > 0 && !reduceMotion ? this.bg : null;
 			if (before) {
@@ -676,14 +713,30 @@ export class SlipperySlope implements Game {
 				if (last) this.bgOf!.scene.live?.(last, vw, vh, t);
 				this.past = { bg: before, since: t };
 			}
-			const cv = document.createElement('canvas');
-			cv.width = wide;
-			cv.height = high;
-			const land = cv.getContext('2d')!;
-			land.scale(scale, scale);
-			scene.bg(land, vw, vh, foot);
-			this.bg = cv;
+			this.bg = this.ahead?.scene === scene && this.ahead.key === key ? this.ahead.bg : landOf(scene);
 			this.bgOf = { scene, key };
+			this.ahead = null;
+		}
+		// A new scene takes a moment, and in some browsers each thing that is new in it a tenth of a second the first time. So the
+		// next one is made ready while he stands and the player thinks: each part is drawn once, under the land that is there now.
+		const next = sceneAt(this.level + AHEAD);
+		if (next !== scene && this.still > THINKS) {
+			if (this.ahead?.scene !== next) this.ahead = { bg: landOf(next), scene: next, key, ready: 0 };
+			const { bg } = this.ahead;
+			const parts = [
+				() => c.drawImage(bg, 0, 0, vw, vh),
+				() => next.live?.(c, vw, vh, t),
+				() => {
+					const board = paintBoard(next, scale, this.p.grid);
+					c.drawImage(board, 0, 0, board.width / scale, board.height / scale);
+				},
+				() => {
+					drawDoor(c, W / 2, H / 2, { open: 0.5, left: 1, t, look: next.door });
+					this.drawHud(c, next);
+				},
+			];
+			parts[this.ahead.ready++]?.();
+			this.still = 0;
 		}
 		c.drawImage(this.bg, 0, 0, vw, vh);
 		scene.live?.(c, vw, vh, t);
@@ -714,8 +767,10 @@ export class SlipperySlope implements Game {
 		const scale = Math.abs(c.getTransform().a) || 1;
 		this.drawLand(c, scale, t);
 		const { ox, oy } = this.offset();
+		// the board's picture goes on whole points of the screen, or its grain would be blurred
+		const whole = (at: number, from: number) => Math.round((at + from) * scale) / scale - from;
 		c.save();
-		c.translate(ox, oy);
+		c.translate(whole(ox, BX), whole(oy, BY));
 
 		if (!this.board || !this.boardOf || this.boardOf[0] !== this.p || this.boardOf[1] !== scene || this.boardOf[2] !== scale) {
 			this.last = this.board && this.boardOf?.[2] === scale && this.level > 0 && !reduceMotion ? { board: this.board, since: t } : null;
@@ -742,30 +797,22 @@ export class SlipperySlope implements Game {
 
 		c.strokeStyle = scene.trail;
 		c.lineWidth = 2;
+		const here = this.here;
 		for (const s of this.trail) {
 			const horizontal = s.from.py === s.to.py;
+			// the last one grows with him
+			const to = this.anim && s === this.trail.at(-1) ? here : s.to;
 			for (const k of [-1, 1]) {
 				const ox2 = horizontal ? 0 : 5 * k;
 				const oy2 = horizontal ? 5 * k : 0;
 				c.beginPath();
 				c.moveTo(s.from.px + ox2, s.from.py + 14 + oy2);
-				c.lineTo(s.to.px + ox2, s.to.py + 14 + oy2);
+				c.lineTo(to.px + ox2, to.py + 14 + oy2);
 				c.stroke();
 			}
 		}
 
-		let lx: number;
-		let ly: number;
-		if (this.anim) {
-			const a = this.anim;
-			lx = a.from.px + (a.to.px - a.from.px) * a.u;
-			ly = a.from.py + (a.to.py - a.from.py) * a.u;
-		} else {
-			const p = cellXY(this.x, this.y);
-			lx = p.px;
-			ly = p.py;
-		}
-		this.drawHim(c, lx, ly, t);
+		this.drawHim(c, here.px, here.py, t);
 		// hint: a pulsing gold arrow beside Lofi pointing the way to slide
 		if (this.hint && !this.anim) {
 			const [dx, dy] = DIRS[this.hint];

@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { GAME_ID, GAME_KEYS } from '../shared/games.js';
-import { bestBadge } from '../src/lib/best-badge.js';
-
-const [BRONZE, SILVER, GOLD] = [0, 1, 2];
+import { GAME_KEYS } from '../shared/games.js';
 
 test('every game has its three badges, a big picture for Sui and a light one for the page', () => {
 	const read = (path: string) => readFileSync(new URL(`../public/badges/${path}`, import.meta.url));
@@ -23,22 +20,4 @@ test('no picture is there for a badge that is not', () => {
 	const kept = (folder: string, kind: string) => readdirSync(new URL(`../public/${folder}`, import.meta.url)).filter((file) => file.endsWith(kind)).map((file) => file.slice(0, -kind.length)).sort();
 	assert.deepEqual(kept('badges', '.png'), names);
 	assert.deepEqual(kept('badges/small', '.webp'), names);
-});
-
-test('the circle shows the highest badge a player has', () => {
-	const badges = [
-		{ game: GAME_ID.runner, tier: BRONZE },
-		{ game: GAME_ID.glide, tier: GOLD },
-		{ game: GAME_ID.glide, tier: BRONZE },
-		{ game: GAME_ID.hop, tier: SILVER },
-	];
-	assert.deepEqual(bestBadge(badges), { game: GAME_ID.glide, tier: GOLD });
-	assert.equal(bestBadge([]), undefined);
-});
-
-test('between two equal badges it picks the first game in the menu, whatever order they arrive in', () => {
-	const hop = { game: GAME_ID.hop, tier: SILVER };
-	const slide = { game: GAME_ID.slide, tier: SILVER };
-	assert.deepEqual(bestBadge([slide, hop]), slide);
-	assert.deepEqual(bestBadge([hop, slide]), slide);
 });

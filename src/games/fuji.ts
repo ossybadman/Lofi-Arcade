@@ -4,7 +4,7 @@
  * The moon lights its right side: a ridge runs down the middle, and long plain planes run from the crater to the foot.
  * Everything is placed by its distance below the summit, so y = 0 is the summit and y = FUJI_HEIGHT the ground.
  */
-import { laySheet } from './snow';
+import { layGrain } from './snow';
 
 type Point = [x: number, y: number];
 
@@ -196,8 +196,8 @@ export class Fuji {
 	private strips = new Map<number, HTMLCanvasElement>();
 	private key = '';
 
-	/** Draw the mountain and its cloud sea across a view vw wide and vh tall, with its summit in the middle at height top. With `ownGrain` they take their grain along. */
-	draw(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, t: number, ownGrain = false) {
+	/** Draw the mountain and its cloud sea across a view vw wide and vh tall, with its summit in the middle at height top. They take their grain along. */
+	draw(c: CanvasRenderingContext2D, vw: number, vh: number, top: number, t: number) {
 		const width = Math.min(vw, 2 * half(DEPTH));
 		const scale = Math.min(3, c.getTransform().a || 1);
 		const key = `${width}x${scale}`;
@@ -211,7 +211,6 @@ export class Fuji {
 			if (strip) c.drawImage(strip, (vw - width) / 2, top - HEADROOM + i * STRIP, width, STRIP + LAP);
 		}
 		this.drawSea(c, vw, vh, top, t);
-		if (!ownGrain) return;
 		// the summit, and all from the cloud sea down, in one go, so the grain lies nowhere twice
 		const past = new Path2D();
 		outline(past, CLOUD_SEA + SEA_LAP);
@@ -219,7 +218,7 @@ export class Fuji {
 		swell(past, SEA[0], vw, 0, 0, t);
 		c.save();
 		c.translate(vw / 2, top);
-		laySheet(c, past);
+		layGrain(c, past);
 		c.restore();
 	}
 

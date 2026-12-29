@@ -23,7 +23,7 @@ function ride(set: object = {}) {
 	const game = new AvalancheRun({ sfx, onOver() {} } as never) as unknown as Open;
 	game.resize(1130, 635, 37);
 	game.start();
-	Object.assign(game, { objs: [], nextSpawn: Infinity, ...set });
+	Object.assign(game, { objs: [], strew() {}, ...set });
 	run(game, 1);
 	return game;
 }

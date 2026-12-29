@@ -69,6 +69,18 @@ export function label(
 	c.fillText(text, x, y);
 }
 
+/**
+ * A round light to fill with: `inner` from its middle out to `from`, and from there into `outer`, which it reaches at `to`.
+ * It starts in its middle and not with a ring: the first gradient of that kind on a page holds up the picture in Chrome.
+ */
+export function roundLight(c: CanvasRenderingContext2D, x: number, y: number, from: number, to: number, inner: string, outer: string) {
+	const g = c.createRadialGradient(x, y, 0, x, y, to);
+	g.addColorStop(0, inner);
+	g.addColorStop(from / to, inner);
+	g.addColorStop(1, outer);
+	return g;
+}
+
 /** Euclidean modulo: always in [0, m). */
 export const mod = (v: number, m: number) => ((v % m) + m) % m;
 

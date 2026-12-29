@@ -3,7 +3,7 @@
  * Everything has its foot at (x, y), is drawn in the ink lines and flat fills of the Lofi art, and stays on its tile.
  * `look` is a number from the tile, so the same thing does not look the same everywhere.
  */
-import { ell, label } from './draw';
+import { ell, label, roundLight } from './draw';
 import { PAINT } from './lofi';
 import { fill, INK, inside, layerPath, lyingPath, outline, poly, soft, type Layer, type XY } from './lofi-art';
 import { drawDrop } from './sui-coin';
@@ -280,10 +280,7 @@ export const drawStump: Block = (c, x, y, look) =>
 export const drawLantern: Block = (c, x, y, look) =>
 	standing(c, x, y, look, () => {
 		// its light on the tile
-		const g = c.createRadialGradient(0, -14, 4, 0, -14, 21);
-		g.addColorStop(0, 'rgba(255,190,96,.75)');
-		g.addColorStop(1, 'rgba(255,190,96,0)');
-		c.fillStyle = g;
+		c.fillStyle = roundLight(c, 0, -14, 4, 21, 'rgba(255,190,96,.75)', 'rgba(255,190,96,0)');
 		ell(c, 0, -14, 21, 21);
 		shade(c, 'rgba(60,30,70,.26)', 14, 3.6);
 		const [iron, edge] = ['#4d3d6b', '#7a659c'];
@@ -423,10 +420,7 @@ export const drawMoonStone: Block = (c, x, y) => {
 /** Aurora night: crystals that glow by themselves. */
 export const drawCrystals: Block = (c, x, y, look) =>
 	standing(c, x, y, look, () => {
-		const g = c.createRadialGradient(0, -14, 3, 0, -14, 21);
-		g.addColorStop(0, 'rgba(120,255,220,.7)');
-		g.addColorStop(1, 'rgba(120,255,220,0)');
-		c.fillStyle = g;
+		c.fillStyle = roundLight(c, 0, -14, 3, 21, 'rgba(120,255,220,.7)', 'rgba(120,255,220,0)');
 		ell(c, 0, -14, 21, 21);
 		shade(c, 'rgba(0,30,40,.32)', 17, 4);
 		const violet = ['#d5c4ff', '#a184f2', '#6d4fc8'];
@@ -501,10 +495,7 @@ export function drawDoor(c: C, x: number, y: number, { open, left, pulse = 0, t,
 	const wide = HALF + ICE;
 	if (open > 0) {
 		const beat = 1 + 0.08 * Math.sin(t * 3.4);
-		const halo = c.createRadialGradient(0, -20, 8, 0, -20, 33 * beat);
-		halo.addColorStop(0, `rgba(255,214,120,${(0.85 * open).toFixed(3)})`);
-		halo.addColorStop(1, 'rgba(255,214,120,0)');
-		c.fillStyle = halo;
+		c.fillStyle = roundLight(c, 0, -20, 8, 33 * beat, `rgba(255,214,120,${(0.85 * open).toFixed(3)})`, 'rgba(255,214,120,0)');
 		c.fillRect(-36, -56, 72, 72);
 	}
 	c.fillStyle = 'rgba(20,40,80,.24)';

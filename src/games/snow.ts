@@ -1,7 +1,7 @@
 /**
- * The texture of the whole arcade, in the look of Lofi's website: one fine, even grain. A still sheet of it lies over the
- * page, over skies, ice and cards alike. On white such a sheet hardly shows, so snow has the same grain once more, in blue.
- * Rock and ice that move past would slide along under it: there the game lays the sheet itself, and they take it along.
+ * The texture of the whole arcade, in the look of Lofi's website: one fine, even grain on snow, ice, rock, water and sky alike,
+ * and the same in the menu, during a run and in a pause. A game lays it on each of its surfaces, so whatever moves past takes
+ * its grain along. Lofi, the clouds, all that has an outline, and the panels of the page are plain.
  * The Privacy page has a copy of it.
  */
 
@@ -20,56 +20,44 @@ export function makeGrain() {
 	return Array.from({ length: TILE * TILE }, () => -Math.log(roll() * roll() * roll() * roll()) / 2 - 2);
 }
 
-/** The sheet is laid on as "overlay", this strong on Lofi's website too. A browser that cannot do so shows next to nothing. */
-export const sheetColor = (grain: number) => (grain < 0 ? [0, 0, 0, -grain * 13.6] : [255, 255, 255, grain * 13.6]);
-/** On snow only the darker grains are laid on, in blue and hardly there. */
-export const snowColor = (grain: number) => [38, 66, 120, Math.max(0, -grain) * 12.5];
+/**
+ * The color of a grain, and how much of it there is. The darker ones are navy and the lighter ones are snow: so the snow gets the
+ * darker ones only, the night sky the lighter ones only, and it is about as strong on both and on all that lies between.
+ */
+export const grainColor = (grain: number) => (grain < 0 ? [8, 28, 80, -grain * 10.4] : [232, 241, 252, Math.min(grain, 1.6) * 6]);
 
-type Color = (grain: number) => number[];
-
-function makeTile(color: Color) {
-	const tile = document.createElement('canvas');
-	tile.width = tile.height = TILE;
-	const c = tile.getContext('2d');
-	if (!c) return tile;
+function makeTile() {
+	const made = document.createElement('canvas');
+	made.width = made.height = TILE;
+	const c = made.getContext('2d');
+	if (!c) return made;
 	const image = c.createImageData(TILE, TILE);
-	makeGrain().forEach((grain, i) => image.data.set(color(grain), i * 4));
+	makeGrain().forEach((grain, i) => image.data.set(grainColor(grain), i * 4));
 	c.putImageData(image, 0, 0);
-	return tile;
+	return made;
 }
 
-/** Lay the still sheet over the page (.app::after in styles.css). Each grain takes whole pixels of the screen, so it is always sharp. */
-export function spreadGrain() {
-	const { style } = document.documentElement;
-	style.setProperty('--grain', `url(${makeTile(sheetColor).toDataURL()})`);
-	const fit = () => {
-		const ratio = window.devicePixelRatio || 1;
-		style.setProperty('--grain-size', `${(TILE * Math.max(1, Math.round(ratio))) / ratio}px`);
-	};
-	fit();
-	// the ratio changes when the page is zoomed or moves to another screen, and its size with it
-	window.addEventListener('resize', fit);
+let tile: HTMLCanvasElement | undefined;
+const patterns = new WeakMap<CanvasRenderingContext2D, CanvasPattern | null>();
+/** The grain, ready to fill with. It is made once, when it is first needed. */
+function grainFor(c: CanvasRenderingContext2D) {
+	if (!patterns.has(c)) patterns.set(c, c.createPattern((tile ??= makeTile()), 'repeat'));
+	return patterns.get(c);
 }
 
-const tiles = new Map<Color, HTMLCanvasElement>();
-const patterns = new WeakMap<CanvasRenderingContext2D, Map<Color, CanvasPattern | null>>();
-
-/** The grain in a color, ready to fill with. It is made once, when it is first needed. */
-function grainFor(c: CanvasRenderingContext2D, color: Color) {
-	const tile = tiles.get(color) ?? makeTile(color);
-	tiles.set(color, tile);
-	const own = patterns.get(c) ?? new Map<Color, CanvasPattern | null>();
-	patterns.set(c, own);
-	if (!own.has(color)) own.set(color, c.createPattern(tile, 'repeat'));
-	return own.get(color);
+/** A plain box, to lay the grain on. */
+export function area(x: number, y: number, w: number, h: number) {
+	const box = new Path2D();
+	box.rect(x, y, w, h);
+	return box;
 }
 
 /**
- * Lay the grain on a shape of snow. It starts where the canvas has its zero point; when the snow slides, x and y say how far,
- * so it goes along. It takes whole pixels at any scale, so it stays sharp and never shimmers.
+ * Lay the grain on a shape. It starts where the canvas has its zero point; when the surface slides, x and y say how far, so it
+ * goes along. It takes whole pixels at any scale, so it stays sharp and never shimmers.
  */
-export function layGrain(c: CanvasRenderingContext2D, shape: Path2D, x = 0, y = 0, color: Color = snowColor) {
-	const grain = grainFor(c, color);
+export function layGrain(c: CanvasRenderingContext2D, shape: Path2D, x = 0, y = 0) {
+	const grain = grainFor(c);
 	if (!grain) return;
 	const size = Math.max(1, Math.round(Math.min(2, globalThis.devicePixelRatio || 1)));
 	const { a, d, e, f } = c.getTransform();
@@ -80,16 +68,6 @@ export function layGrain(c: CanvasRenderingContext2D, shape: Path2D, x = 0, y = 
 	c.fill(shape);
 	c.imageSmoothingEnabled = true;
 }
-
-/** Lay the sheet on a shape in a game, in the same way as the snow's grain. */
-export function laySheet(c: CanvasRenderingContext2D, shape: Path2D, x = 0, y = 0) {
-	c.globalCompositeOperation = 'overlay';
-	layGrain(c, shape, x, y, sheetColor);
-	c.globalCompositeOperation = 'source-over';
-}
-
-/** Take the sheet off the page, for as long as a game lays it itself. */
-export const liftSheet = (off: boolean) => document.documentElement.toggleAttribute('data-own-grain', off);
 
 /** Fill a shape with snow and its grain. */
 export function fillSnow(c: CanvasRenderingContext2D, shape: Path2D, color = SNOW, x = 0, y = 0) {

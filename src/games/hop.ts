@@ -7,7 +7,7 @@ import { drawAdrift, drawBottle } from './litter';
 import { drawLofi } from './lofi';
 import { drawLofiTree, drawWhiteTree } from './lofi-art';
 import { drawMoon, drawStars, makeStars } from './sky';
-import { drawPatch, fillSnow, SNOW_PATCH } from './snow';
+import { area, drawPatch, fillSnow, layGrain, SNOW_PATCH } from './snow';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Floe {
@@ -455,14 +455,15 @@ export class IcebergHop implements Game {
 			const g = c.createLinearGradient(0, 16, 0, 40);
 			g.addColorStop(0, this.light.iceTop);
 			g.addColorStop(1, this.light.iceDeep);
+			const block = new Path2D();
+			block.moveTo(-w / 2 + 4, 16);
+			block.lineTo(w / 2 - 4, 16);
+			block.lineTo(w / 2 - 20, 40);
+			block.lineTo(-w / 2 + 20, 40);
+			block.closePath();
 			c.fillStyle = g;
-			c.beginPath();
-			c.moveTo(-w / 2 + 4, 16);
-			c.lineTo(w / 2 - 4, 16);
-			c.lineTo(w / 2 - 20, 40);
-			c.lineTo(-w / 2 + 20, 40);
-			c.closePath();
-			c.fill();
+			c.fill(block);
+			layGrain(c, block);
 			return;
 		}
 		const body = new Path2D();
@@ -493,6 +494,7 @@ export class IcebergHop implements Game {
 		c.lineTo(w, -20);
 		c.fill();
 		c.restore();
+		layGrain(c, body);
 		c.strokeStyle = COLORS.outline;
 		c.lineWidth = 2;
 		c.lineJoin = 'round';
@@ -681,10 +683,8 @@ export class IcebergHop implements Game {
 	private drawLofi(c: CanvasRenderingContext2D, x: number, t: number, inWater: boolean) {
 		if (inWater) {
 			const oc = (this.under ??= document.createElement('canvas'));
-			if (oc.width !== this.vw * 2 || oc.height !== this.vh * 2) {
-				oc.width = this.vw * 2;
-				oc.height = this.vh * 2;
-			}
+			const [wide, high] = [Math.ceil(this.vw * 2), Math.ceil(this.vh * 2)];
+			if (oc.width !== wide || oc.height !== high) [oc.width, oc.height] = [wide, high];
 			const u = oc.getContext('2d');
 			if (u) {
 				u.setTransform(2, 0, 0, 2, 0, 0);
@@ -698,7 +698,7 @@ export class IcebergHop implements Game {
 				c.beginPath();
 				c.rect(0, this.sea + 4, this.vw, this.vh);
 				c.clip();
-				c.drawImage(oc, 0, 0, this.vw, this.vh);
+				c.drawImage(oc, 0, 0, wide / 2, high / 2);
 				c.restore();
 			}
 			c.save();
@@ -722,7 +722,7 @@ export class IcebergHop implements Game {
 		});
 	}
 
-	/** The sea: clean behind Lofi, murky ahead of him. By morning all of it has cleared. */
+	/** The sea: clean behind Lofi, murky ahead of him. By morning all of it has cleared. Its grain goes by with the ice in it. */
 	private drawWater(c: CanvasRenderingContext2D) {
 		const { vw, vh, sea, light } = this;
 		const deep = c.createLinearGradient(0, sea, 0, vh);
@@ -730,7 +730,12 @@ export class IcebergHop implements Game {
 		deep.addColorStop(1, light.near);
 		c.fillStyle = deep;
 		c.fillRect(0, sea, vw, vh - sea);
-		if (this.morning > 0.99) return;
+		if (this.morning < 0.99) this.drawMurk(c);
+		layGrain(c, area(0, sea, vw, vh - sea), -this.camX);
+	}
+
+	private drawMurk(c: CanvasRenderingContext2D) {
+		const { vw, vh, sea } = this;
 		const at = this.clean - this.camX;
 		const tint = c.createLinearGradient(at - 435, 0, at + 580, 0);
 		tint.addColorStop(0, 'rgba(70,190,232,.5)');

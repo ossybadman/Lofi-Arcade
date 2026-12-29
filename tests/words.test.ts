@@ -43,7 +43,7 @@ function ride() {
 	const game = new AvalancheRun({ sfx, onOver() {} } as never) as unknown as Open;
 	game.resize(1130, 635, 37);
 	game.start();
-	Object.assign(game, { objs: [], nextSpawn: Infinity });
+	Object.assign(game, { objs: [], strew() {} });
 	for (let i = 0; i < 60; i++) game.update(1 / 60);
 	return game;
 }
@@ -59,6 +59,7 @@ const RUN: Record<string, () => Open> = {
 	'a pine at his right': () => meets(ride(), 'tree', 5),
 	'a stone at his left': () => meets(ride(), 'rock', -5),
 	'speed ice': () => meets(ride(), 'ice'),
+	'a jump pad': () => meets(ride(), 'ramp'),
 	'a shield': () => meets(ride(), 'shield'),
 	'a hit on his shield': () => meets(Object.assign(ride(), { shield: true }), 'tree', 3),
 	'a landing': () => {
@@ -72,7 +73,7 @@ const RUN: Record<string, () => Open> = {
 };
 
 test('Avalanche Run: no word touches him, whatever he runs into and whatever he has on', () => {
-	for (const head of HEADS) wearing(head, () => Object.entries(RUN).forEach(([name, make]) => watch(`${name}, with ${head.join(' and ') || 'nothing'} on`, make(), skier, 34)));
+	for (const head of HEADS) wearing(head, () => Object.entries(RUN).forEach(([name, make]) => watch(`${name}, with ${head.join(' and ') || 'nothing'} on`, make(), skier, 50)));
 });
 
 test('Avalanche Run: when he jumps, the words above him are gone', () => {
@@ -81,6 +82,7 @@ test('Avalanche Run: when he jumps, the words above him are gone', () => {
 	game.objs = [{ type: 'ramp', x: game.px, y: game.py + 4, s: 1, vx: 0, rot: 0 }];
 	game.update(1 / 60);
 	assert.ok(game.air > 0, 'he is in the air');
+	assert.deepEqual(game.texts.map(({ txt }: FloatText) => txt), ['Jump!']);
 	watch('a jump right after speed ice', game, skier, 50);
 });
 

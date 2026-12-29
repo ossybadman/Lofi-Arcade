@@ -31,8 +31,10 @@ test('the footer is three names on one line, closer together on a phone', () => 
 	assert.deepEqual(words, ['CLAY Hackathon III', '© Lofi', 'Privacy']);
 	const css = file('src/styles.css');
 	assert.match(css, /\n\.site-foot \{[^}]*white-space: nowrap/);
+	const links = [...foot.matchAll(/<a href="([^"]+)" target="_blank" rel="noreferrer">\s*([^<]*?)\s*<\/a>/g)].map((m) => [m[2], m[1]]);
+	assert.deepEqual(links, [['CLAY Hackathon III', 'https://hackathon.lofitheyeti.com'], ['© Lofi', 'https://lofitheyeti.com']]);
 	const [wide, phone] = [/\n\.site-foot \{[^}]*\bgap: (\d+)px/, /@media \(max-width: 599px\) \{\s*\.site-foot \{[^}]*\bgap: (\d+)px/].map((rule) => Number(rule.exec(css)?.[1]));
-	assert.ok(phone < wide, `${phone} px apart on a phone, ${wide} px on a computer`);
+	assert.ok(phone < wide && wide < 26, `${phone} px apart on a phone, ${wide} px on a computer`);
 });
 
 /** What a length in the stylesheet comes to on a phone that keeps this much free for its home bar. */

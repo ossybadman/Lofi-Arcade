@@ -8,7 +8,7 @@ import { drawLofiTree, drawSnowman, drawWhiteTree } from './lofi-art';
 import { drawMoon, drawNightSky, drawStars } from './sky';
 import * as blocks from './slide-blocks';
 import { BH, BW, BX, BY, CELL, GC, GR, GX, GY, type Box, type Cell } from './slide-grid';
-import { drawPatch, fillSnow, SNOW, SNOW_EDGE, SNOW_PATCH } from './snow';
+import { area, drawPatch, fillSnow, layGrain, SNOW, SNOW_EDGE, SNOW_PATCH } from './snow';
 import { drawCabin, drawPeak } from './valley';
 
 type C = CanvasRenderingContext2D;
@@ -83,6 +83,9 @@ function disc(c: C, x: number, y: number, r: number, color: string) {
 	c.fillStyle = color;
 	ell(c, x, y, r, r);
 }
+
+/** The grain on all that is far away: the sky and what stands in it. The snow in front of it has its own. */
+const far = (c: C, vw: number, vh: number) => layGrain(c, area(0, 0, vw, vh));
 
 /** A snowfield like in the other games: snow with its grain and soft patches, and a band of light along its top. */
 function snowfield(c: C, vw: number, vh: number, top: Ground, color = SNOW, band = SNOW_EDGE, patch = SNOW_PATCH) {
@@ -275,14 +278,15 @@ function sunrise(c: C, vw: number, vh: number) {
 		const a = Math.PI + (i + 0.5) * (Math.PI / 9);
 		c.beginPath();
 		c.moveTo(sx, sy);
-		c.lineTo(sx + Math.cos(a - 0.07) * vw, sy + Math.sin(a - 0.07) * vw);
-		c.lineTo(sx + Math.cos(a + 0.07) * vw, sy + Math.sin(a + 0.07) * vw);
+		// long enough for the far corner of a tall picture too
+		for (const to of [a - 0.07, a + 0.07]) c.lineTo(sx + Math.cos(to) * (vw + vh), sy + Math.sin(to) * (vw + vh));
 		c.fill();
 	}
 	disc(c, sx, sy, 46, '#fffaf0');
 	const foot = vh * 0.75;
 	for (const [at, w, h] of [[0.985, 0.17, 0.3], [0.7, 0.13, 0.19], [0.86, 0.19, 0.37], [0.4, 0.11, 0.12]]) drawPeak(c, vw * at, foot, vh * w * 1.5, vh * h, '#fff0ea', '#d5aed0');
 	const back = EARLY_BACK(vh);
+	far(c, vw, vh);
 	snowfield(c, vw, vh, back, '#f8dfe8', '#fff3e6', 'rgba(190,120,160,.12)');
 	tinted(c, vw, vh, 'rgba(255,150,150,.2)', (g) => pines(g, vw, back, [[0.045, 0.8], [0.075, 0.66, 1], [0.3, 0.6], [0.325, 0.76, 1], [0.655, 0.78], [0.685, 0.64, 1], [0.93, 0.7, 1], [0.96, 0.86]]));
 	snowfield(c, vw, vh, (x) => vh * 0.85 + Math.sin(x * 0.004 + 3) * 18, '#fff3f2', '#ffd9cf', 'rgba(200,130,160,.12)');
@@ -301,6 +305,7 @@ function morning(c: C, vw: number, vh: number) {
 	c.fillStyle = mist;
 	c.fillRect(0, vh * 0.55, vw, vh * 0.3);
 	const ground: Ground = (x) => vh * 0.815 + Math.sin(x * 0.0045 + 1) * 14;
+	far(c, vw, vh);
 	snowfield(c, vw, vh, ground, '#f1faf7', '#cfe8e1', 'rgba(110,170,160,.12)');
 	const big = Math.min(1, vw / 900);
 	pines(c, vw, ground, [[0.215, 1.1], [0.27, 0.8, 1], [0.735, 0.95], [0.795, 1.25, 1], [0.135, 1.75, 1], [0.05, 2.5], [0.87, 1.8], [0.965, 2.7]].map(([at, s, w]) => [at, s * big, w as 1]), 11);
@@ -311,6 +316,7 @@ function morning(c: C, vw: number, vh: number) {
 function winterDay(c: C, vw: number, vh: number) {
 	sky(c, vw, vh, 1, [[0, '#5f9fd8'], [1, '#bfe0f6']]);
 	const back: Ground = (x) => vh * 0.7 + Math.sin(x * 0.004 + 1) * 26;
+	far(c, vw, vh);
 	snowfield(c, vw, vh, back, '#dde9f7');
 	// the pines stand in little groups, green ones behind the white ones
 	for (const white of [false, true])
@@ -386,6 +392,7 @@ function glacier(c: C, vw: number, vh: number) {
 		c.restore();
 	}
 	const ground: Ground = (x) => foot + Math.sin(x * 0.005 + 1) * 8;
+	far(c, vw, vh);
 	snowfield(c, vw, vh, ground, '#e3f5fd', '#9fd3ee', 'rgba(70,150,205,.16)');
 }
 /** Glints that run over the ice, and one thin row of clouds. */
@@ -413,6 +420,7 @@ function afternoon(c: C, vw: number, vh: number) {
 	sky(c, vw, vh, 0.78, [[0, '#6cb3ec'], [0.5, '#bfe2f5'], [1, '#fff1d6']]);
 	const hill = HOME_HILL(vh);
 	for (const [at, w, h] of [[0.93, 0.2, 0.34], [0.74, 0.16, 0.2], [0.42, 0.14, 0.14]]) drawPeak(c, vw * at, vh * 0.78, vh * w * 1.5, vh * h, '#ffffff', '#b4cbe8');
+	far(c, vw, vh);
 	snowfield(c, vw, vh, hill, '#eef1fa', '#ffffff', 'rgba(150,140,190,.12)');
 	const { x, y, s } = home(vw, vh);
 	pines(c, vw, hill, [[0.03, 1.15], [0.075, 0.95, 1], [0.3, 0.95], [0.33, 0.8, 1], [0.66, 0.85, 1], [0.695, 1], [0.95, 1.1, 1]]);
@@ -457,6 +465,7 @@ function goldenHour(c: C, vw: number, vh: number) {
 		// the light comes from the right, so they are drawn the other way round
 		drawPeak(c, vw * at, foot, -vh * w * 1.4, vh * h, light, dark);
 	const back: Ground = (x) => vh * 0.735 + Math.sin(x * 0.0044 + 1.4) * 20;
+	far(c, vw, vh);
 	snowfield(c, vw, vh, back, '#fdeadb', '#fffdf0', 'rgba(150,100,170,.16)');
 	const front: Ground = (x) => vh * 0.845 + Math.sin(x * 0.004 + 2.4) * 18;
 	const wood = [[0.05, 1.1], [0.085, 0.86], [0.24, 0.72], [0.265, 0.9], [0.7, 0.8], [0.93, 0.86], [0.96, 1.1]] as const;
@@ -494,6 +503,7 @@ function dusk(c: C, vw: number, vh: number, foot: number) {
 	for (const [at, w, h] of [[0.97, 0.22, 0.3], [0.8, 0.2, 0.22], [0.64, 0.16, 0.13]]) drawPeak(c, vw * at, vh * 0.78, vh * w * 1.5, vh * h, '#e0a0b4', '#8d5f96');
 	const back = DUSK_BACK(vh);
 	wood(c, vw, back, vh * 0.17, '#6f4a83', 21);
+	far(c, vw, vh);
 	snowfield(c, vw, vh, back, '#c9b0da', '#f3c6c8', 'rgba(90,50,120,.14)');
 	tinted(c, vw, vh, 'rgba(70,32,96,.52)', (p) => pines(p, vw, back, [[0.035, 1.1], [0.07, 0.86], [0.3, 0.8], [0.655, 0.86], [0.69, 1.05], [0.93, 1.15], [0.965, 0.9]]));
 	const front: Ground = (x) => Math.min(vh * 0.86, vh - foot - 24) + Math.sin(x * 0.004 + 3) * 14;
@@ -520,6 +530,7 @@ function blueHour(c: C, vw: number, vh: number) {
 	drawMoon(c, ...moonAt(vw, vh));
 	for (const [at, w, h] of [[0.02, 0.24, 0.26], [0.2, 0.22, 0.34], [0.38, 0.2, 0.2], [0.66, 0.2, 0.24], [0.97, 0.24, 0.36]]) drawPeak(c, vw * at, vh * 0.77, vh * w * 1.5, vh * h, '#a5b9ea', '#667fc2');
 	const back = BLUE_BACK(vh);
+	far(c, vw, vh);
 	snowfield(c, vw, vh, back, '#93a9dc', '#c3d1f4', 'rgba(40,60,130,.14)');
 	const cabins = village(vw, vh);
 	tinted(c, vw, vh, 'rgba(34,52,126,.5)', (g) => {
@@ -539,18 +550,20 @@ function blueHour(c: C, vw: number, vh: number) {
 /** Moonlit pond: Iceberg Hop's night sky, moon and snow. */
 function moonlit(c: C, vw: number, vh: number) {
 	const horizon = vh * 0.72;
-	drawNightSky(c, vw, horizon);
+	drawNightSky(c, vw, horizon, 0);
 	drawMoon(c, ...moonAt(vw, vh));
+	far(c, vw, vh);
 	snowfield(c, vw, vh, (x) => horizon + Math.sin(x * 0.006) * 22 + Math.sin(x * 0.017) * 8);
 }
 
 /** Aurora night: snow and peaks that take the color of the northern lights. */
 function aurora(c: C, vw: number, vh: number) {
-	drawNightSky(c, vw, vh * 0.8);
+	drawNightSky(c, vw, vh * 0.8, 0);
 	drawMoon(c, ...moonAt(vw, vh));
 	const foot = vh * 0.8;
 	for (const [at, w, h] of [[0.33, 0.24, 0.22], [0.66, 0.24, 0.25], [0.06, 0.3, 0.42], [0.21, 0.26, 0.3], [0.94, 0.32, 0.46], [0.8, 0.26, 0.31]]) drawPeak(c, vw * at, foot, vh * w * 1.4, vh * h, '#4fa39c', '#184a58');
 	const back: Ground = (x) => vh * 0.76 + Math.sin(x * 0.0046 + 1.2) * 16;
+	far(c, vw, vh);
 	snowfield(c, vw, vh, back, '#1e5c66', '#5fc0ae', 'rgba(0,20,40,.2)');
 	tinted(c, vw, vh, 'rgba(4,34,52,.66)', (g) => pines(g, vw, back, [[0.03, 1.1], [0.065, 0.9, 1], [0.25, 0.8], [0.3, 1, 1], [0.665, 0.84, 1], [0.7, 1.05], [0.94, 1.15], [0.975, 0.9, 1]]));
 	snowfield(c, vw, vh, (x) => vh * 0.855 + Math.sin(x * 0.004 + 3) * 16, '#174b56', '#3f988f', 'rgba(0,20,40,.24)');
@@ -846,6 +859,7 @@ export function paintBoard({ board, block }: Scene, scale: number, grid: Cell[][
 			drawTile(c, px, py, tile(x, y), lip);
 			more?.(c, px, py, x, y);
 		}
+	layGrain(c, area(GX, GY, GC * CELL, GR * CELL));
 	c.restore();
 	for (let y = 0; y < GR; y++)
 		for (let x = 0; x < GC; x++) if (grid[y][x] === 'rock') block(c, GX + (x + 0.5) * CELL, GY + (y + 0.5) * CELL + FOOT, (x * 7 + y * 5) % 4);

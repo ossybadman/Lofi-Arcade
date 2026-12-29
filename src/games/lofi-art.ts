@@ -550,7 +550,8 @@ function flow(c: CanvasRenderingContext2D, points: readonly XY[]) {
 	}
 }
 
-/** The pillow: its left corner, and the way from there to the far one, the right one, the near one and back. */
+const PILLOW = '#2b66e0';
+/** Its left corner, and the way from there to the far one, the right one, the near one and back. */
 const CORNER: XY = [-36.4, 0.4];
 const SIDES: readonly (readonly XY[])[] = [
 	[[-29.6, -2.6], [-22.6, -15.6], [-8.4, -20], [-0.6, -20.4], [4.6, -23.8]],
@@ -573,8 +574,8 @@ const FOLDS: readonly (readonly [from: XY, past: XY, to: XY])[] = [
 	[[-2.8, 10.8], [-1, 8.2], [-1, 6]],
 ];
 
-/** The jump pad: a pillow with a target on it that lies on the snow, with its middle at (x, y). */
-export function drawJumpPad(c: CanvasRenderingContext2D, x: number, y: number) {
+/** The jump pad: a pillow with a target on it that lies on the snow, with its middle at (x, y), in the blue of his canopy. Once he has hit it, its snow is gone. */
+export function drawJumpPad(c: CanvasRenderingContext2D, x: number, y: number, hit = false) {
 	const path = () => {
 		c.beginPath();
 		c.moveTo(...CORNER);
@@ -590,24 +591,24 @@ export function drawJumpPad(c: CanvasRenderingContext2D, x: number, y: number) {
 	c.translate(x, y);
 	shade(c, 6, 6.4, 33, 10);
 	path();
-	fill(c, '#e8483f');
+	fill(c, PILLOW);
 	inside(c, path, () => {
 		// its lower half, the side away from the light, and the light on it
 		seam();
 		c.lineTo(40, 30);
 		c.lineTo(-40, 30);
 		c.closePath();
-		fill(c, '#b52c34');
+		fill(c, '#1b3f9e');
 		c.beginPath();
 		c.moveTo(13, -30);
 		c.bezierCurveTo(27, -16, 21, -4, 5.6, 9);
 		c.bezierCurveTo(17, 1.6, 27, -4, 36.6, -6.2);
 		c.lineTo(40, -30);
 		c.closePath();
-		fill(c, '#cf3639');
+		fill(c, '#2554c4');
 		soft(c, [[-28, -3.4], [-20.6, -13], [-8, -18.8], [1.6, -18.6], [-8.4, -14.6], [-17.4, -7.6], [-22.6, -1.6]]);
-		fill(c, '#fb7466');
-		for (const [k, color] of [[1, SNOW], [0.76, '#e8483f'], [0.5, SNOW], [0.22, '#e8483f']] as const) {
+		fill(c, '#6f9ffa');
+		for (const [k, color] of [[1, SNOW], [0.76, PILLOW], [0.5, SNOW], [0.22, PILLOW]] as const) {
 			c.beginPath();
 			c.ellipse(0.4, -6.8, 15.6 * k, 6.9 * k, -0.06, 0, Math.PI * 2);
 			fill(c, color);
@@ -617,7 +618,7 @@ export function drawJumpPad(c: CanvasRenderingContext2D, x: number, y: number) {
 	outline(c, 1.5);
 	path();
 	outline(c, 1.9);
-	c.strokeStyle = '#8f1f2a';
+	c.strokeStyle = '#132c73';
 	c.lineWidth = 1.2;
 	for (const [from, past, to] of FOLDS) {
 		c.beginPath();
@@ -625,7 +626,13 @@ export function drawJumpPad(c: CanvasRenderingContext2D, x: number, y: number) {
 		c.quadraticCurveTo(...past, ...to);
 		c.stroke();
 	}
-	// snow has fallen on its far side, and lies against it at the front
+	drifted(c, -32, -12, 10.2);
+	drifted(c, 8, 28, 9.8);
+	if (!hit) snowOn(c);
+	c.restore();
+}
+/** Snow has fallen on its far side. */
+function snowOn(c: CanvasRenderingContext2D) {
 	const snow = () => soft(c, [[6.6, -20.6], [12, -23.4], [21.6, -22], [28.6, -16], [33, -8.6], [29.8, -7.4], [26.6, -11.8], [22.4, -10], [18.6, -15.4], [13.4, -13.6], [11, -18.2]]);
 	snow();
 	fill(c, SNOW);
@@ -635,9 +642,6 @@ export function drawJumpPad(c: CanvasRenderingContext2D, x: number, y: number) {
 	});
 	snow();
 	outline(c, 1.4);
-	drifted(c, -32, -12, 10.2);
-	drifted(c, 8, 28, 9.8);
-	c.restore();
 }
 
 // ---------- speed ice ----------

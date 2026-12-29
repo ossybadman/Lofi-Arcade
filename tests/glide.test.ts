@@ -7,7 +7,6 @@ const host = { sfx: { hit() {} }, onOver() {} } as never;
 interface Inside {
 	t: number;
 	y: number;
-	vy: number;
 	lx: number;
 	dist: number;
 	traveled: number;
@@ -42,7 +41,6 @@ function fly(g: BlizzardGlide, secs: number) {
 	for (let i = 0; i < secs * 60; i++) {
 		const w = s.wallAt(s.dist + s.lx + 20);
 		s.y = (w.top + w.bot) / 2;
-		s.vy = 0;
 		s.items = [];
 		g.update(1 / 60);
 	}
@@ -80,10 +78,10 @@ test('Blizzard Glide: he sets off gently on every screen, and is as fast as ever
 			fly(g, 1 / 60);
 			const now = (place(s) - was) * 60;
 			const said = `${view[0]} wide, ${(i / 60).toFixed(2)} s: ${now.toFixed(0)}`;
-			assert.ok(now - speed < 2.5 && now - speed > -1, `no jump, ${said} after ${speed.toFixed(0)}`);
+			assert.ok(now - speed < 4 && now - speed > -1, `no jump, ${said} after ${speed.toFixed(0)}`);
 			if (i < 6) assert.ok(now < 10, said);
-			if (i < 60 * 5) assert.ok(now < 140, said);
-			if (i === 60 * 2) assert.ok(now > 100, said);
+			if (i < 60 * 5) assert.ok(now < 160, said);
+			if (i === 60) assert.ok(now > 130, `and he is on his way after a second, ${said}`);
 			// the view follows him: on the screen he is never faster than in the cave, and never goes back
 			const across = (s.lx - x) * 60;
 			assert.ok(across >= 0 && across < now + 0.01, `${said}, and ${across.toFixed(0)} on the screen`);
@@ -99,27 +97,93 @@ test('Blizzard Glide: until the player takes hold he only sinks softly', () => {
 		const { g, s } = begin(view);
 		let secs = 0;
 		while (g.state === 'play' && secs < 20) {
+			const y = s.y;
 			g.update(1 / 60);
 			secs += 1 / 60;
-			if (g.state === 'play') assert.ok(s.vy >= 0 && s.vy < 40, `${s.vy} at ${secs} s`);
+			const down = (s.y - y) * 60;
+			if (g.state === 'play') assert.ok(down >= 0 && down < 40, `${down} at ${secs} s`);
 		}
 		assert.ok(secs > 4 && secs < 9, `on the floor after ${secs} s`);
 	}
 });
 
-test('Blizzard Glide: he answers at once when the player takes hold and lets go, also in the first second', () => {
+/** A flight through open air that is `t` seconds old. `go` flies on and gives how fast he goes down in every frame, in pixels a second. */
+function open(t: number) {
 	const { g, s } = begin(COMPUTER);
-	const go = (secs: number) => {
-		for (let i = 0; i < secs * 60; i++) g.update(1 / 60);
-	};
-	go(0.2);
-	g.pointerDown();
-	go(0.25);
-	assert.ok(s.vy < -60, `up at ${s.vy}`);
-	g.pointerUp();
-	go(0.6);
-	assert.ok(s.vy > 40, `down at ${s.vy}`);
-	assert.equal(g.state, 'play');
+	s.t = t;
+	s.wallAt = () => ({ top: -9000, bot: 9000 });
+	const go = (secs: number) =>
+		Array.from({ length: Math.round(secs * 60) }, () => {
+			const y = s.y;
+			s.items = [];
+			g.update(1 / 60);
+			return (s.y - y) * 60;
+		});
+	return { g, s, go };
+}
+/** In the first second of a run, some seconds in, and at full speed. */
+const WHEN = [0.2, 8, 70];
+
+test('Blizzard Glide: he answers at once when the player takes hold and lets go, at every speed', () => {
+	for (const t of WHEN) {
+		const { g, go } = open(t);
+		g.pointerDown();
+		assert.ok(go(0.2).at(-1)! < -40, `up a moment after the press, ${t} s into the run`);
+		go(1);
+		g.pointerUp();
+		assert.ok(go(0.3).at(-1)! > 0, `and down a moment after letting go, ${t} s into the run`);
+	}
+});
+
+test('Blizzard Glide: up and down are smooth: no push comes or goes at once, whatever the player does', () => {
+	for (const t of WHEN) {
+		const { g, go } = open(t);
+		const film = go(0.3);
+		for (const secs of [0.7, 0.1, 0.4, 0.05, 1.2, 0.25]) {
+			g.pointerDown();
+			film.push(...go(secs));
+			g.pointerUp();
+			film.push(...go(secs * 1.3));
+		}
+		const push = film.slice(1).map((v, i) => (v - film[i]) * 60);
+		const jolt = Math.max(...push.slice(1).map((a, i) => Math.abs(a - push[i])));
+		assert.ok(jolt < 700, `the push changes by ${jolt.toFixed(0)} in one frame, ${t} s into the run`);
+	}
+});
+
+test('Blizzard Glide: he goes up as he goes down, and no steeper while it is slow', () => {
+	for (const t of WHEN) {
+		const { g, s, go } = open(t);
+		g.pointerDown();
+		const up = -Math.min(...go(1.5));
+		g.pointerUp();
+		const down = Math.max(...go(1.5));
+		assert.ok(Math.abs(up / down - 1) < 0.05, `${up.toFixed(0)} up and ${down.toFixed(0)} down, ${t} s into the run`);
+		const was = place(s);
+		go(1 / 60);
+		const steep = down / ((place(s) - was) * 60);
+		assert.ok(steep > 0.85 && steep < 1.25, `${steep.toFixed(2)} times as fast down as forward, ${t} s into the run`);
+	}
+});
+
+test('Blizzard Glide: he flies the same way on every screen, however many pictures it shows in a second', () => {
+	const ways = [60, 90, 120].map((hz) => {
+		const { g, s } = open(4);
+		const go = (secs: number) => {
+			for (let i = 0; i < Math.round(secs * hz); i++) {
+				s.items = [];
+				g.update(1 / hz);
+			}
+		};
+		for (const secs of [0.5, 0.3, 0.8]) {
+			g.pointerDown();
+			go(secs);
+			g.pointerUp();
+			go(secs);
+		}
+		return s.y;
+	});
+	for (const y of ways) assert.ok(Math.abs(y - ways[0]) < 3, `${ways.map((w) => w.toFixed(1))}`);
 });
 
 test('Blizzard Glide: the cave is calm for the first seconds, and no icicle is in sight before the run', () => {

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { drawFigure, stance } from '../src/games/lofi-figure.js';
 import { keepOnly, type ItemId } from '../src/games/outfit.js';
 import { AvalancheRun } from '../src/games/runner.js';
+import { SHADE } from '../src/games/skier.js';
 import { Spring } from '../src/games/spring.js';
 import type { Game } from '../src/games/types.js';
 import { Paper, standInBrowser } from './paper.js';
@@ -20,7 +21,7 @@ function ride(hz = 60) {
 	const game = new AvalancheRun({ sfx, onOver() {} } as never) as unknown as Open;
 	game.resize(1130, 635, 37);
 	game.start();
-	Object.assign(game, { objs: [], nextSpawn: Infinity });
+	Object.assign(game, { objs: [], strew() {} });
 	run(game, 1, hz);
 	return game;
 }
@@ -299,6 +300,40 @@ test('his skis lie on the snow: right under each is its shade, and in a jump the
 	run(game, 0.4);
 	const up = him(game);
 	assert.ok(up.shades.every(([, y]) => Math.abs(y) < 8) && up.skis.every(({ at }) => at[1] < -30));
+});
+
+test('he glides on calm snow: at the edges of his skis nothing is thrown up, and nothing flickers', () => {
+	for (const key of [null, 'ArrowLeft', 'ArrowRight']) {
+		const game = ride();
+		if (key) game.keyDown(key);
+		run(game, 1);
+		const { skis } = him(game);
+		const [x0, y0] = [game.px + (game.vw / 2 - game.camX), game.py];
+		for (let moment = 0; moment < 6; moment++) {
+			const paper = new Paper();
+			game.draw(paper.getContext() as CanvasRenderingContext2D, 1 + moment / 12, 0);
+			const lines = paper.stamps.filter(([, by]) => skis.some(({ at: [x, y] }) => Math.hypot(by[4] - x0 - x, by[5] - y0 - y) < 3));
+			// each ski, what is painted on it, and its shade
+			assert.equal(lines.length, 12, `${key ?? 'straight on'}, moment ${moment}: ${lines.map(([from]) => from.slice(0, 12))}`);
+		}
+	}
+});
+
+test('his skis are a pair in the blue of our theme: the stripes on one are the mirror of those on the other', () => {
+	const game = ride();
+	const paper = new Paper();
+	game.draw(paper.getContext() as CanvasRenderingContext2D, 1, 0);
+	const { skis } = him(game);
+	const [x0, y0] = [game.px + (game.vw / 2 - game.camX), game.py];
+	const [left, right] = skis.map(({ at: [x, y] }) => paper.stamps.filter(([from, by]) => from !== SHADE && Math.hypot(by[4] - x0 - x, by[5] - y0 - y) < 1));
+	assert.deepEqual(left.map(([from, , color]) => [from, color]), right.map(([from, , color]) => [from, color]));
+	for (const [, , color] of left) {
+		const [r, g, b] = [1, 3, 5].map((i) => parseInt(String(color).slice(i, i + 2), 16));
+		assert.ok(b >= g && g >= r, `${color} is a blue or white`);
+	}
+	assert.ok(new Set(left.map(([, , color]) => color)).size >= 4, 'light and shade, stripes and a tip of its own');
+	const way = ([, [a, b, c, d]]: (typeof left)[number]) => Math.sign(a * d - b * c);
+	assert.equal(left.filter((part, i) => way(part) !== way(right[i])).length, 1, 'only the stripes');
 });
 
 test('his tracks are as wide as his skis and start right under them', () => {

@@ -1,3 +1,4 @@
+import { useCurrentAccount } from '@mysten/dapp-kit-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { GameKey } from '../../shared/games';
@@ -10,6 +11,7 @@ import { useName } from '../lib/names';
 import { Handle } from './PlayerName';
 
 export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
+	const me = useCurrentAccount()?.address;
 	const [game, setGame] = useState<GameKey>(initialGame);
 	useEffect(() => setGame(initialGame), [initialGame]);
 
@@ -55,7 +57,7 @@ export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
 			{rows.length > 0 && (
 				<ol className="lb-rows">
 					{rows.map((r, i) => (
-						<li key={r.player}>
+						<li key={r.player} className={r.player === me ? 'mine' : undefined}>
 							<span className="rank">{i + 1}</span>
 							<Player address={r.player} />
 							<span className="pts">{points(r.score)}</span>

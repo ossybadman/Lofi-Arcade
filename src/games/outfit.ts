@@ -46,46 +46,74 @@ export type Outfit = Partial<Record<Place, ItemId>>;
 /** What the badge of a game gives him. */
 export const itemsOf = (game: GameId, tier: number) => ITEMS.filter((it) => it.game === game && it.tier === tier);
 
+/**
+ * In this browser every account has its own clothes, kept under its address, so they are still there after signing out and in
+ * again. Under the key alone stands whose Lofi was here last, to dress him from the first picture on. Before accounts had their
+ * own, it was the clothes themselves.
+ */
 const KEY = 'lofi-outfit';
+const place = (player: string) => (player ? `${KEY}-${player}` : KEY);
 
-function read(): Outfit {
+function read(key: string) {
 	try {
-		// when each game gave him one thing, this was the game that gave him what he had on
-		const kept = (localStorage.getItem(KEY) ?? '').split(',').flatMap((id) => ITEMS.find((it) => it.id === id || (it.game === id && !it.tier)) ?? []);
-		return Object.fromEntries(kept.map((it) => [it.place, it.id]));
+		return localStorage.getItem(key) ?? '';
 	} catch {
-		return {};
+		return '';
 	}
 }
-
-let worn = read();
-const listeners = new Set<() => void>();
-
-function change(next: Outfit) {
-	worn = next;
-	const ids = Object.values(next);
+function write(key: string, what: string) {
 	try {
-		if (ids.length) localStorage.setItem(KEY, ids.join());
-		else localStorage.removeItem(KEY);
+		if (what) localStorage.setItem(key, what);
+		else localStorage.removeItem(key);
 	} catch {
 		/* storage unavailable */
 	}
+}
+/** When each game gave him one thing, this was the game that gave him what he had on. */
+const clothes = (kept: string): Outfit => Object.fromEntries(kept.split(',').flatMap((id) => ITEMS.find((it) => it.id === id || (it.game === id && !it.tier)) ?? []).map((it) => [it.place, it.id]));
+
+const last = read(KEY);
+/** whose Lofi this is, or nothing while nobody is signed in */
+let owner = last.startsWith('0x') ? last : '';
+let worn = clothes(owner ? read(place(owner)) : last);
+const listeners = new Set<() => void>();
+
+function put(next: Outfit) {
+	worn = next;
 	for (const listener of listeners) listener();
+}
+/** The player changes his clothes, so that is what he has on next time. */
+function change(next: Outfit) {
+	write(place(owner), Object.values(next).join());
+	put(next);
 }
 
 /** What he has on, by place. The same object until something changes. */
 export const outfit = () => worn;
 
+/** Lofi is with this account now, and has on what it dressed him in last. With nobody signed in he has nothing on. */
+export function dress(player = '') {
+	if (player === owner && player) return;
+	// clothes that are nobody's yet are from before accounts had their own
+	const found = owner || !player ? '' : read(KEY);
+	owner = player;
+	if (found && !read(place(player))) write(place(player), found);
+	write(KEY, player);
+	put(player ? clothes(read(place(player))) : {});
+}
+
 /** Puts it on him, in place of what he had there. */
 export const wear = (id: ItemId) => change({ ...worn, [ITEMS.find((it) => it.id === id)!.place]: id });
 
-/** Takes off everything he may not keep on. */
-export function keepOnly(may: (item: Item) => boolean) {
-	const kept = Object.entries(worn).filter(([, id]) => may(ITEMS.find((it) => it.id === id)!));
-	if (kept.length < Object.keys(worn).length) change(Object.fromEntries(kept));
-}
+const without = (stays: (item: Item) => boolean): Outfit => Object.fromEntries(Object.entries(worn).filter(([, id]) => stays(ITEMS.find((it) => it.id === id)!)));
 
-export const takeOff = (id: ItemId) => keepOnly((it) => it.id !== id);
+export const takeOff = (id: ItemId) => change(without((it) => it.id !== id));
+
+/** Takes off everything he may not keep on. It is not forgotten: once he may wear it again, he does. */
+export function keepOnly(may: (item: Item) => boolean) {
+	const kept = without(may);
+	if (Object.keys(kept).length < Object.keys(worn).length) put(kept);
+}
 
 export function onOutfit(listener: () => void) {
 	listeners.add(listener);

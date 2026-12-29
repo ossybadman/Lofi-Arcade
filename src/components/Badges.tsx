@@ -56,6 +56,6 @@ export function Badges({ badges, failed }: { badges?: EarnedBadge[]; failed: boo
 }
 
 /** The round picture inside a badge, or an empty circle. */
-export function BadgeArt({ game, tier }: { game: number; tier?: number }) {
+function BadgeArt({ game, tier }: { game: number; tier?: number }) {
 	return <span className="badge-art">{tier !== undefined && <img src={badgeArt(game, tier)} alt="" />}</span>;
 }

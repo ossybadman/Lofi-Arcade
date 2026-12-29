@@ -48,17 +48,11 @@ html {
 }
 input, textarea { -webkit-user-select: text; user-select: text; }
 .app { position: fixed; inset: 0; }
-/* the still grain over everything (src/games/snow.ts). The sign in window lies above the page, so it has its own. */
-.app::after, .connect-dialog::after {
-	content: ''; position: absolute; z-index: 30; inset: 0; pointer-events: none;
-	background: var(--grain) 0 0 / var(--grain-size); image-rendering: pixelated; mix-blend-mode: overlay;
-}
-/* a game whose world moves past lays it itself */
-[data-own-grain] .app::after { display: none; }
 .app[data-playing] .chrome { display: none; }
 
 /* ---------- top bar ---------- */
 .topbar {
+	--bar: 40px; /* how high the logo is, and everything beside it */
 	position: absolute; z-index: 5; top: 0; left: 0; right: 0;
 	display: flex; align-items: center; justify-content: space-between; gap: 12px;
 	padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));
@@ -67,27 +61,26 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .topbar > * { pointer-events: auto; }
 .brand { filter: drop-shadow(0 2px 6px rgba(4, 10, 22, 0.55)); }
 .ghost-btn {
-	border: 0; border-radius: 999px; padding: 10px 16px; cursor: pointer; font-weight: 800;
+	height: var(--bar); border: 0; border-radius: 999px; padding: 0 16px; cursor: pointer; font-weight: 800;
 	background: rgba(12, 26, 51, 0.78); color: var(--snow); box-shadow: inset 0 0 0 1px var(--line);
 }
 .ghost-btn:hover, .ghost-btn[aria-expanded='true'] { background: var(--night-2); }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--snow); text-decoration: none; }
-.brand img { border-radius: 22.5%; background: var(--night-2); }
-.brand span { font-family: var(--display); font-weight: 800; font-size: 24px; letter-spacing: 0.01em; }
+.brand img { width: var(--bar); height: var(--bar); border-radius: 22.5%; background: var(--night-2); }
+/* the letters of this font stand high in their line, so it is moved down until they are in the middle of the logo */
+.brand span { position: relative; top: 0.125em; font-family: var(--display); font-weight: 800; font-size: 24px; letter-spacing: 0.01em; }
 .brand em { font-style: normal; color: var(--lofi); }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
 .wallet-btn {
-	border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer;
+	height: var(--bar); border: 0; border-radius: 999px; padding: 0 18px; cursor: pointer;
 	background: var(--sui); color: #04122a; font-weight: 800;
 	display: inline-flex; align-items: center; gap: 8px;
 }
-/* signed in: a circle with the player's best badge, or a person until they have one. It opens the account menu. */
-.avatar-btn {
-	display: block; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; overflow: hidden; cursor: pointer;
-	background: #2b5597; color: var(--snow); box-shadow: 0 0 0 2.5px var(--metal, var(--lofi));
-}
-@media (hover: hover) { .avatar-btn:hover { box-shadow: 0 0 0 2.5px var(--snow); } }
-.avatar-btn svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+/* signed in: a circle with Lofi in what he wears. It opens the account menu. */
+.avatar-btn { position: relative; width: var(--bar); height: var(--bar); padding: 0; border: 0; border-radius: 50%; overflow: hidden; cursor: pointer; background: var(--night); }
+.avatar-btn::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); }
+@media (hover: hover) { .avatar-btn:hover { box-shadow: 0 0 0 2px var(--snow); } }
+.avatar-btn canvas { display: block; width: 100%; height: 100%; }
 /* the metal of each badge: Bronze, Silver, Gold */
 .tier-0 { --metal: #cf8a5a; }
 .tier-1 { --metal: #c9d6e8; }
@@ -353,13 +346,12 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 	content: ''; flex: none; width: 7px; height: 7px; border-radius: 2px; background: var(--lofi);
 	transform: rotate(45deg) translateY(-1px);
 }
-/* in the About card the game tabs sit in a pill, and the top score gets a soft gold highlight */
+/* in the About card the game tabs sit in a pill, and the rows of the leaderboard are filled */
 .about-card .seg { background: var(--night); border-radius: 999px; padding: 3px; }
 .about-card .seg button { padding: 6px 6px; border: 0; border-radius: 999px; font-size: 12px; }
 .about-card .seg button[aria-selected='true'] { background: var(--night-3); }
-.about-card .lb-rows li { border-bottom: 0; padding: 9px 10px; border-radius: 12px; }
-.about-card .lb-rows li:nth-child(1) { background: rgba(255, 207, 92, 0.12); }
-.about-card .lb-rows li:nth-child(1) .pts { color: var(--gold); }
+.about-card .lb-rows { gap: 4px; }
+.about-card .lb-rows li { border-bottom: 0; padding: 8px 10px; border-radius: 12px; }
 .seg { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 2px; }
 .seg button {
 	border: 0; background: none; color: var(--muted); cursor: pointer; white-space: nowrap;
@@ -377,14 +369,21 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 	padding: 8px 4px; border-bottom: 1px solid var(--line);
 }
 .lb-rows li:last-child { border-bottom: 0; }
-.lb-rows li:nth-child(1) .rank { color: var(--gold); }
-.lb-rows li:nth-child(2) .rank { color: #d3dbe8; }
-.lb-rows li:nth-child(3) .rank { color: #d9925a; }
 .lb-rows .rank { font-family: var(--display); font-weight: 800; text-align: center; color: var(--muted); }
 .lb-rows .who { color: var(--snow); text-decoration: none; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
 .lb-rows .who.named { font-family: var(--body); font-weight: 700; font-size: 15px; white-space: nowrap; }
 .lb-rows .named .at { font-size: 13px; }
 .lb-rows .pts { font-weight: 800; font-variant-numeric: tabular-nums; }
+/* the player's own row has a blue name and a blue line around it, also when a medal fills it */
+.lb-rows .mine { background: rgb(98 182 255 / 0.16); box-shadow: inset 0 0 0 1.5px rgb(138 212 255 / 0.6); }
+.lb-rows .mine .who { color: var(--score); }
+.lb-rows .mine .pts { color: var(--score); }
+/* gold, silver and bronze */
+.lb-rows li:nth-child(1) { --medal: 255 207 92; }
+.lb-rows li:nth-child(2) { --medal: 211 219 232; }
+.lb-rows li:nth-child(3) { --medal: 226 148 92; }
+.lb-rows li:nth-child(-n + 3) { background: rgb(var(--medal) / 0.16); }
+.lb-rows li:nth-child(-n + 3) :is(.rank, .pts) { color: rgb(var(--medal)); }
 
 /* ---------- connect dialog ---------- */
 .connect-dialog {
@@ -400,7 +399,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 /* three names on one line, level with the settings button: light on night scenes, dark on snow */
 .site-foot {
 	position: absolute; z-index: 4; left: 64px; right: 64px; bottom: max(16px, env(safe-area-inset-bottom, 0px)); height: 32px;
-	display: flex; justify-content: center; align-items: center; gap: 30px;
+	display: flex; justify-content: center; align-items: center; gap: 22px;
 	color: var(--snow); font-size: 13px; font-weight: 600; line-height: 20px; white-space: nowrap; pointer-events: none;
 	text-shadow: 0 0 4px rgba(12, 18, 40, 0.6), 0 0 10px rgba(12, 18, 40, 0.45);
 }
@@ -409,7 +408,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .site-foot a:hover { text-decoration: underline; }
 /* phones: the names sit close together, still in the middle */
 @media (max-width: 599px) {
-	.site-foot { gap: 18px; font-size: 12.5px; }
+	.site-foot { gap: 16px; font-size: 12.5px; }
 }
 /* phones: down at the edge of the screen, just clear of the home bar */
 @media (max-width: 599px), (max-height: 480px) {
@@ -427,6 +426,8 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 
 /* Privacy fills the window, over the game; its own night sky shows while it loads */
 .privacy { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: linear-gradient(#071330, #22508e); }
+/* an iPhone pulls the page past its ends and shows this behind it: more sky above, more snow below */
+.privacy.ready { background: linear-gradient(#071330 50%, #e8f1fc 50%); }
 .privacy iframe { display: block; width: 100%; height: 100%; border: 0; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -435,12 +436,10 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 
 @media (max-width: 480px) {
 	.brand span { font-size: 19px; }
-	.brand img { width: 32px; height: 32px; }
-	.wallet-btn, .ghost-btn { padding: 8px 12px; font-size: 14px; }
+	.wallet-btn, .ghost-btn { padding: 0 12px; font-size: 14px; }
 	.brand span { display: none; }
 	.overlay { padding-top: 48px; padding-bottom: 48px; }
-	.avatar-btn { width: 38px; height: 38px; }
-	.topbar { flex-wrap: nowrap; }
+	.topbar { --bar: 36px; flex-wrap: nowrap; }
 	.drawer { left: 12px; right: 12px; width: auto; bottom: 12px; }
 }
 /* the smallest phones: the About title and all five game tabs still fit */
@@ -474,11 +473,9 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 /* A short, wide window, such as a phone held sideways: the top bar and menu tighten up to fit,
    and the end screen puts the result on the left and what comes next on the right. */
 @media (max-height: 480px) and (min-width: 540px) {
-	.topbar { padding-top: max(8px, env(safe-area-inset-top, 0px)); }
-	.brand img { width: 32px; height: 32px; }
+	.topbar { --bar: 34px; padding-top: max(8px, env(safe-area-inset-top, 0px)); }
 	.brand span { font-size: 19px; }
-	.wallet-btn, .ghost-btn { padding: 7px 14px; font-size: 14px; }
-	.avatar-btn { width: 36px; height: 36px; }
+	.wallet-btn, .ghost-btn { padding: 0 14px; font-size: 14px; }
 	.wallet-pop { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px); }
 	.player-name { padding: 10px 20px 9px; }
 	.account-body { grid-template-columns: clamp(130px, 26%, 170px) minmax(0, 1fr); }

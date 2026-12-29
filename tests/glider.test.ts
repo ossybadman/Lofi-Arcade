@@ -121,7 +121,7 @@ for (const t of WHEN) test(`he is never stiff: his feet follow his body, and swi
 	// one moment is never far from the next, so nothing jumps
 	for (const [i, now] of film.entries()) if (i) for (const part of [0, 1]) assert.ok(far(now.feet[part], film[i - 1].feet[part]) < 4, `moment ${i}`);
 	const shape = ({ body, head }: ReturnType<typeof him>) => body.map((p) => far(p, head));
-	const change = Math.max(...shape(film[0]).map((d, i) => Math.abs(d - shape(film[20])[i])));
+	const change = Math.max(...film.flatMap((now) => shape(film[0]).map((d, i) => Math.abs(d - shape(now)[i]))));
 	assert.ok(change > 4, `his body itself bends: ${change}`);
 });
 

@@ -139,7 +139,9 @@ export function App() {
 			)}
 
 			<footer className="site-foot chrome" data-snowy={snowy ? '' : undefined}>
-				<span>CLAY Hackathon III</span>
+				<a href="https://hackathon.lofitheyeti.com" target="_blank" rel="noreferrer">
+					CLAY Hackathon III
+				</a>
 				<a href="https://lofitheyeti.com" target="_blank" rel="noreferrer">
 					© Lofi
 				</a>

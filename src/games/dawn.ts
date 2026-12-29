@@ -1,6 +1,6 @@
 /** The light over Iceberg Hop: a clear night that turns into morning the farther Lofi gets. */
-import { clamp } from './draw';
-import { SNOW, SNOW_EDGE } from './snow';
+import { clamp, roundLight } from './draw';
+import { area, layGrain, SNOW, SNOW_EDGE } from './snow';
 
 /** Every color that changes with the light, as '#rrggbb'. */
 export interface Light {
@@ -123,6 +123,7 @@ export function drawSky(c: CanvasRenderingContext2D, light: Light, vw: number, h
 	light.sky.forEach((color, i) => g.addColorStop(SKY_AT[i], color));
 	c.fillStyle = g;
 	c.fillRect(0, 0, vw, horizon + 20);
+	layGrain(c, area(0, 0, vw, horizon));
 }
 
 const SUN = 56;
@@ -130,10 +131,7 @@ const SUN = 56;
 export function drawSun(c: CanvasRenderingContext2D, x: number, horizon: number, risen: number, glow: number) {
 	const y = horizon + SUN + 6 - risen * 158;
 	if (glow > 0) {
-		const g = c.createRadialGradient(x, y, 30, x, y, 260);
-		g.addColorStop(0, glass('#ffeebe', 0.75 * glow));
-		g.addColorStop(1, glass('#ffdcaa', 0));
-		c.fillStyle = g;
+		c.fillStyle = roundLight(c, x, y, 30, 260, glass('#ffeebe', 0.75 * glow), glass('#ffdcaa', 0));
 		c.fillRect(x - 260, y - 260, 520, 520);
 	}
 	if (risen <= 0) return;

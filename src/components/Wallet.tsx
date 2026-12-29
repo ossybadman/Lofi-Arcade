@@ -3,14 +3,13 @@ import { isEnokiWallet, isGoogleWallet } from '@mysten/enoki';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { explorerAccount } from '../config';
 import { dropOldSignIn } from '../dapp-kit';
-import { keepOnly } from '../games/outfit';
+import { dress, keepOnly } from '../games/outfit';
 import { ALL_BADGES, useCollection } from '../lib/badges';
-import { bestBadge } from '../lib/best-badge';
 import { opens } from '../lib/collection';
 import { whenLeft } from '../lib/leave';
 import { useName } from '../lib/names';
-import { BadgeArt, Badges } from './Badges';
-import { Closet, LofiPicture } from './Closet';
+import { Badges } from './Badges';
+import { Closet, LofiFace, LofiPicture } from './Closet';
 import { PlayerName } from './PlayerName';
 
 export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; playing: boolean }) {
@@ -19,14 +18,20 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 	const [menu, setMenu] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
 	const collection = useCollection(connection.account?.address);
-	const best = bestBadge(collection.data?.badges ?? []);
 	const name = useName(connection.account?.address).data;
 	const justSignedIn = useRef(false);
+	// only Google (zkLogin) sign in is supported: drop any browser wallet that reconnects on its own
+	const otherWallet = !!connection.wallet && !isEnokiWallet(connection.wallet);
+	const player = otherWallet ? undefined : connection.account?.address;
 
-	// what Lofi wears comes with a badge, so an account without that badge finds him without it
+	// every account finds Lofi in the clothes it left him in
+	useEffect(() => {
+		if (player) dress(player);
+	}, [player]);
+	// what he wears comes with a badge, so an account without that badge finds him without it
 	useEffect(() => {
 		if (collection.data) keepOnly(opens(collection.data));
-	}, [collection.data]);
+	}, [collection.data, player]);
 
 	// a player who signs in and has no name yet gets to pick one: the menu opens for them, once
 	useEffect(() => {
@@ -46,8 +51,6 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 		return whenLeft((el) => !ref.current || ref.current.contains(el), () => setMenu(false));
 	}, [menu]);
 
-	// only Google (zkLogin) sign in is supported: drop any browser wallet that reconnects on its own
-	const otherWallet = !!connection.wallet && !isEnokiWallet(connection.wallet);
 	useEffect(() => {
 		if (otherWallet) void dAppKit.disconnectWallet();
 	}, [otherWallet, dAppKit]);
@@ -63,7 +66,6 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 			</button>
 		);
 	}
-	const player = connection.wallet && !otherWallet ? connection.account?.address : undefined;
 	const signIn = (
 		<button className="wallet-btn" onClick={onSignIn}>
 			Sign in
@@ -73,13 +75,8 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 	return (
 		<div className="wallet-menu" ref={ref}>
 			{!player && signIn}
-			<button
-				className={best ? `avatar-btn tier-${best.tier}` : 'avatar-btn'}
-				onClick={() => setMenu((m) => !m)}
-				aria-expanded={menu}
-				aria-label="Your account"
-			>
-				{best ? <BadgeArt {...best} /> : <Person />}
+			<button className="avatar-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label="Your account">
+				<LofiFace />
 			</button>
 			{menu && (
 				<div className="wallet-pop" role="dialog" aria-label="Your account">
@@ -105,7 +102,7 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 							<button
 								onClick={() => {
 									setMenu(false);
-									keepOnly(() => false);
+									dress();
 									void dAppKit.disconnectWallet();
 								}}
 							>
@@ -162,15 +159,6 @@ export function SignInDialog({ open, onClose }: { open: boolean; onClose: () => 
 }
 
 /** Head and shoulders, for a player with no badge yet. */
-function Person() {
-	return (
-		<svg viewBox="0 0 44 44" aria-hidden="true">
-			<circle cx="22" cy="17" r="7.5" />
-			<path d="M7 44c0-10 6.500-16 15-16s15 6 15 16z" />
-		</svg>
-	);
-}
-
 function GoogleMark() {
 	return (
 		<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">

@@ -45,6 +45,17 @@ test('the day goes by: light skies first, the night at the end', () => {
 	evening.slice(1).forEach((sky, i) => assert.ok(sky <= evening[i], skies.map(Math.round).join(' ')));
 });
 
+test('the rays of the rising sun never end in the sky, on a tall phone neither', () => {
+	for (const [vw, vh] of [[1130, 635], [956, 440], [768, 1024], [440, 894], [320, 568]]) {
+		const rays = drawn((c) => SCENES[0].bg(c, vw, vh, 30)).shapes.filter(({ color }) => color === 'rgba(255,246,214,.16)');
+		assert.equal(rays.length, 9);
+		for (const { loops: [[[x, y], [ax, ay], [bx, by]]] } of rays) {
+			const [long, far] = [Math.hypot((ax + bx) / 2 - x, (ay + by) / 2 - y), Math.max(Math.hypot(x, y), Math.hypot(vw - x, y))];
+			assert.ok(long > far, `${vw} by ${vh}: a ray is ${Math.round(long)} long, and a corner is ${Math.round(far)} away`);
+		}
+	}
+});
+
 test('the snow of the glacier is whole: its edge is the only line drawn on it', () => {
 	const glacier = SCENES.find(({ name }) => name === 'Glacier')!;
 	assert.deepEqual(drawn((c) => glacier.bg(c, 1130, 635, 30)).pens.map(({ color }) => color), ['#9fd3ee']);

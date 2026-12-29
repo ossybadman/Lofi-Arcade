@@ -25,8 +25,8 @@ export class Paper {
 	stops: string[] = [];
 	/** lines filled on it: what they were made from, their scale (below 0 in a mirror), how far down they are, and how many boxes lie under them */
 	lines: [from: string, scale: number, y: number, under: number][] = [];
-	/** the same lines, each with the whole transform it was filled with */
-	stamps: [from: string, by: number[]][] = [];
+	/** the same lines, each with the whole transform it was filled with, and its color */
+	stamps: [from: string, by: number[], color: unknown][] = [];
 	/** lines drawn on it with a pen: what they were made from, how wide, how many filled lines lie under them, and their color */
 	strokes: [from: string, width: number, under: number, color: unknown][] = [];
 	/** the ovals on it: their middle, and how far they reach to the side and up */
@@ -116,7 +116,7 @@ export class Paper {
 			fill: (path?: { from?: string; corners?: [number, number][] }) => {
 				const grain = style.fillStyle as { how?: string; tile: Paper; at: { e: number; f: number } } | undefined;
 				if (grain?.how === 'repeat') this.laid.push({ tile: grain.tile, x: 2 * (at.x + grain.at.e * at.scale), y: 2 * (at.y + grain.at.f * Math.abs(at.scale)), blend: style.globalCompositeOperation, corners: (path?.corners ?? []).map(([x, y]) => [at.x + x * at.scale, at.y + y * Math.abs(at.scale)]) });
-				if (path?.from) this.lines.push([path.from, at.scale, at.y, this.boxes.length]) && this.stamps.push([path.from, m]);
+				if (path?.from) this.lines.push([path.from, at.scale, at.y, this.boxes.length]) && this.stamps.push([path.from, m, style.fillStyle]);
 				if (path?.corners?.length) this.traced.push(path.corners.map(([x, y]) => [at.x + x * at.scale, at.y + y * Math.abs(at.scale)]));
 				if (!path?.corners && loops.length) this.shapes.push({ color: style.fillStyle, loops: [...loops], under: this.lines.length, room, alpha: Number(style.globalAlpha) });
 			},

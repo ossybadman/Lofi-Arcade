@@ -6,6 +6,9 @@ import { AvalancheRun } from '../src/games/runner.js';
 import type { Game } from '../src/games/types.js';
 import { Paper, standInBrowser } from './paper.js';
 
+/** The shade of the powder that comes off a jump pad. */
+const SHADED = 'rgba(104,146,204,.5)';
+
 standInBrowser();
 const sfx = new Proxy({}, { get: () => () => undefined });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -41,7 +44,7 @@ function ride() {
 	const game = new AvalancheRun({ sfx, onOver() {} } as never) as unknown as Open;
 	game.resize(1130, 635, 37);
 	game.start();
-	Object.assign(game, { objs: [], nextSpawn: Infinity });
+	Object.assign(game, { objs: [], strew() {} });
 	for (let i = 0; i < 60; i++) game.update(1 / 60);
 	return game;
 }
@@ -133,7 +136,9 @@ test('the jump pad and the speed ice lie still, before he goes over them and aft
 		game.update(1 / 60);
 		assert.equal(o.used, true, 'he went over it');
 		Object.assign(o, { x: 0, y: 0 });
-		assert.equal(look(2), first, `${type} once he has used it`);
+		// of the pad only the snow is gone then
+		const after = type === 'ice' ? first : JSON.stringify((({ shapes, pens, ovals }) => [shapes, pens, ovals])(drawn((c) => drawJumpPad(c, 0, 0, true))));
+		for (const t of [2, 2.4]) assert.equal(look(t), after, `${type} once he has used it, at ${t}`);
 	}
 });
 
@@ -147,16 +152,43 @@ test('the jump pad is a pillow: four corners, a target in its middle, and snow o
 		return Math.min(by, Math.PI * 2 - by);
 	});
 	assert.equal(turns.filter((by) => by > 0.9).length, 4, 'corners');
-	// white and red in turn round one middle, all of it on the pillow and where he takes off
+	// white and blue in turn round one middle, all of it on the pillow and where he takes off
 	const [x, y, rx] = pillow.ovals.at(-1)!;
 	const rings = pillow.ovals.filter((o) => o[0] === x && o[1] === y);
-	assert.equal(rings.length, 4, 'white, red, white, red');
+	assert.equal(rings.length, 4, 'white, blue, white, blue');
 	assert.ok(rings.every((ring, i) => !i || ring[2] < rings[i - 1][2]), 'one inside the other');
 	assert.ok(rx < 6 && Math.abs(x) < 3 && Math.abs(y) < 14, `its middle is at ${x}, ${y}`);
 	const [, , out, up] = rings[0];
 	for (let a = 0; a < 6.3; a += 0.3) assert.ok(within(edge, x + Math.cos(a) * out, y + Math.sin(a) * up), 'no ring hangs over its edge');
-	const snow = pillow.pens.map(({ loops }) => loops[0]).filter((loop) => loop.every(([px, py]) => px > 5 && py < -5) && Math.min(...loop.map(([, py]) => py)) < -18);
-	assert.equal(snow.length, 1, 'one patch of snow, on the right behind the target');
+	assert.equal(patches(pillow).length, 1, 'one patch of snow, on the right behind the target');
+	for (const color of pillow.colors.filter((c) => /^#/.test(String(c)))) {
+		const [r, g, b] = [1, 3, 5].map((i) => parseInt(String(color).slice(i, i + 2), 16));
+		assert.ok(b >= g && g >= r, `${color} is a blue or white, as our theme is`);
+	}
+});
+/** The snow that lies on the far side of the pillow. */
+const patches = (pillow: Paper) => pillow.pens.map(({ loops }) => loops[0]).filter((loop) => loop.every(([px, py]) => px > 5 && py < -5) && Math.min(...loop.map(([, py]) => py)) < -18);
+
+test('he touches the jump pad: its snow comes off in a puff, as on the pines, and a word says so', () => {
+	const game = ride();
+	const pad = { type: 'ramp', x: game.px + 8, y: game.py + 6, s: 1, vx: 0, rot: 0 };
+	Object.assign(game, { objs: [pad], parts: [] });
+	const paint = () => drawn((c) => game.drawObjBody(c, { ...pad, x: 0, y: 0 }, 1));
+	assert.equal(patches(paint()).length, 1, 'snow lies on it');
+	game.update(1 / 60);
+	assert.ok(game.air > 0, 'he flies');
+	assert.deepEqual(game.texts.map(({ txt }: { txt: string }) => txt), ['Jump!']);
+	assert.equal(patches(paint()).length, 0, 'and its snow is gone');
+	assert.ok(game.parts.length >= 10, `${game.parts.length} bits of powder`);
+	const [xs, ys] = [() => game.parts.map(({ x }: { x: number }) => x - pad.x), () => game.parts.map(({ y }: { y: number }) => y - pad.y)];
+	assert.ok([...xs(), ...ys()].every((far) => Math.abs(far) < 30), 'from the pad');
+	// it spreads out all round the pad and stays with it while the slope goes by, and one sees it on white snow
+	for (let i = 0; i < 15; i++) game.update(1 / 60);
+	assert.ok(Math.min(...xs()) < -35 && Math.max(...xs()) > 35, `${xs().map(Math.round)}`);
+	assert.ok(Math.abs(ys().reduce((sum: number, y: number) => sum + y, 0) / game.parts.length) < 25, `${ys().map(Math.round)}`);
+	const seen = drawn((c) => game.draw(c, 1, 0));
+	assert.ok(seen.stops.includes(SHADED), 'with a shade of its own');
+	assert.ok(game.parts.every(({ max }: { max: number }) => max < 0.75), 'and is gone soon');
 });
 
 test('the boost is a frozen puddle: bays all round its edge, snow round it, and no crack in the ice', () => {

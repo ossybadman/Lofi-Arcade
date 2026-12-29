@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { FUJI_HEIGHT, Fuji } from '../src/games/fuji.js';
 import { IcebergHop } from '../src/games/hop.js';
 import { AvalancheRun, avalancheSpeed, slopeSpeed } from '../src/games/runner.js';
+import { Paper, standInBrowser } from './paper.js';
 
 const sfx = new Proxy({}, { get: () => () => undefined });
 
@@ -15,9 +16,9 @@ test('Avalanche Run: a crash at full speed costs at most 40% of the lead, and Lo
 	const game = new AvalancheRun({ sfx, onOver() {} } as never);
 	game.resize(1130, 635);
 	game.start();
-	const run = game as unknown as { t: number; speed: number; gap: number; nextSpawn: number; py: number; px: number; objs: object[] };
+	const run = game as unknown as { t: number; speed: number; gap: number; py: number; px: number; objs: object[] };
 	const full = 170;
-	Object.assign(run, { t: 100, speed: 540, gap: full, nextSpawn: Infinity });
+	Object.assign(run, { t: 100, speed: 540, gap: full, strew() {} });
 	run.objs = [{ type: 'tree', x: run.px, y: run.py, s: 1, vx: 0, rot: 0 }];
 	let least = full;
 	for (let i = 0; i < 60 * 12; i++) {
@@ -69,10 +70,12 @@ test('Snowball Stack: Mount Fuji keeps its height and its width', () => {
 		get: (_, name) => (x: number, depth: number) => {
 			if (name === 'clip') cut = true;
 			if (name === 'lineTo' && !cut) outline.push([x, depth]);
-			return name === 'getTransform' ? { a: 1 } : paper;
+			if (name === 'createImageData') return { data: new Uint8ClampedArray(x * depth * 4) };
+			return name === 'getTransform' ? { a: 1, d: 1, e: 0, f: 0 } : paper;
 		},
 		set: () => true,
 	});
+	standInBrowser();
 	Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => paper }) } });
 	new Fuji().draw(paper as never, 6000, 600, 0, 0);
 
@@ -81,4 +84,23 @@ test('Snowball Stack: Mount Fuji keeps its height and its width', () => {
 		const reach = outline.filter(([, d]) => Math.abs(d - depth) <= 6).map(([x]) => Math.abs(x));
 		assert.ok(Math.abs(Math.max(...reach) - half) < half * 0.03, `${depth} below the summit it reaches ${Math.max(...reach)}, not ${half}`);
 	}
+});
+
+test('Iceberg Hop: while Lofi is in the water, his picture is made once, and not again for every frame', () => {
+	standInBrowser();
+	let made = 0;
+	const make = document.createElement.bind(document);
+	document.createElement = ((name: string) => {
+		// a canvas is empty again whenever its width is set, and it cuts the width down to whole pixels
+		let wide = 300;
+		return Object.defineProperty(make(name), 'width', { get: () => wide, set: (w: number) => void (made++, (wide = Math.trunc(w))) });
+	}) as never;
+	const game = new IcebergHop({ sfx, onOver() {} } as never);
+	game.resize(423.4, 916.2);
+	game.start();
+	const lofi = game as unknown as { drawLofi(c: unknown, x: number, t: number, inWater: boolean): void };
+	const c = new Paper().getContext();
+	made = 0;
+	for (let i = 0; i < 5; i++) lofi.drawLofi(c, 100, i / 60, true);
+	assert.equal(made, 1);
 });

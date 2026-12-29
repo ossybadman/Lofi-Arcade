@@ -18,7 +18,7 @@ import { drawFlag } from './flag';
 import { drawDrift, drawJumpPad, drawLofiTree, drawLow, drawSnowball, drawSnowman, drawSpeedIce, drawWhiteTree } from './lofi-art';
 import { BREAK, drawBroken, drawShield } from './shield';
 import { shieldTall, Skier, THROWN, UP_AGAIN } from './skier';
-import { drawPatch, layGrain, SNOW } from './snow';
+import { area, drawPatch, layGrain, SNOW } from './snow';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 type ObjType = 'tree' | 'rock' | 'ice' | 'ramp' | 'roller' | 'shield' | 'flag';
@@ -50,6 +50,8 @@ interface Particle {
 	max: number;
 	color: string;
 	r: number;
+	/** the snow of a jump pad: it lies on the slope and goes by with it */
+	lies?: boolean;
 }
 /** How he went over a spot on the slope: on his skis, on speed ice, through the air, or sitting down. */
 type How = 'ski' | 'fast' | 'air' | 'seat';
@@ -93,6 +95,13 @@ export const slopeSpeed = (t: number) => Math.min(540, 240 + t * 4.3);
 export const avalancheSpeed = (t: number) => Math.min(500, 200 + t * 4);
 /** Width of the spawn band in the original 360 wide game. Spawns scale with view width to keep the same density. */
 const BASE_SPAN = W - 52;
+/** Things come onto the slope this far outside the screen, and go when they are this far out. */
+const OUTSIDE = 40;
+const GONE = 120;
+/** To the sides the slope goes on in strips this wide. */
+const STRIP = 60;
+/** He sees what he skis toward this many seconds before he is there, like what comes up from below at top speed. */
+const SIGHT = 0.7;
 
 /** Soft snow patches on the slope, the same as the Snowball Stack ground: position, and size. They are tiled every W across and scroll with it. */
 const PATCHES = Array.from({ length: 6 }, () => ({ x: rand(0, W), y: rand(0, H + 300), size: rand(16, 28) }));
@@ -111,6 +120,9 @@ export class AvalancheRun implements Game {
 	/** Player x in world space. The slope is endless sideways and the camera follows Lofi. */
 	private px = 0;
 	private camX = 0;
+	/** Goes after him, a little behind. He is steered by this one, however far ahead of it the view looks. */
+	private follow = 0;
+	private ahead = 0;
 	private vw = W;
 	private vh = H;
 	private foot = 0;
@@ -124,8 +136,9 @@ export class AvalancheRun implements Game {
 	private jumps = 0;
 	private gap = 150;
 	private objs: Obj[] = [];
-	/** Trees and rocks stand this far out to both sides already. */
-	private side = 0;
+	/** The stretch of the slope that has its things already, from left to right. */
+	private from = 0;
+	private to = 0;
 	private trail: { x: number; y: number; how: How }[] = [];
 	private parts: Particle[] = [];
 	private texts: FloatText[] = [];
@@ -178,11 +191,6 @@ export class AvalancheRun implements Game {
 		this.addScenery();
 	}
 
-	/** Screen x of a world x. */
-	private sx(x: number) {
-		return x - this.camX + this.vw / 2;
-	}
-
 	/** Lofi's screen y: a fixed distance above the bottom edge. */
 	private get py() {
 		return this.vh - this.look;
@@ -224,19 +232,9 @@ export class AvalancheRun implements Game {
 		return true;
 	}
 
-	/** Pick a random x in the spawn band where `fits` holds, or null after a few tries. */
-	private findX(fits: (x: number) => boolean) {
-		const half = this.vw / 2 + 40;
-		for (let i = 0; i < 12; i++) {
-			const x = this.camX + rand(-half, half);
-			if (fits(x)) return x;
-		}
-		return null;
-	}
-
 	reset() {
 		this.px = 0;
-		this.camX = 0;
+		this.camX = this.follow = this.ahead = 0;
 		this.spawnCarry = 0;
 		this.vx = 0;
 		this.target = null;
@@ -270,25 +268,27 @@ export class AvalancheRun implements Game {
 		this.add('tree', -110, py + 160, 1.1);
 		this.add('tree', 120, py + 240);
 		this.add('rock', 70, py + 110);
-		this.side = 0;
+		this.from = this.to = 0;
 		this.addScenery();
 	}
 
 	/** Trees and rocks for the part of the view that has none yet, clear of his lane and of each other. */
 	private addScenery() {
-		const half = this.vw / 2 + 40;
-		if (half <= this.side) return;
+		const half = this.vw / 2 + OUTSIDE;
+		const [from, to] = [this.camX - half, this.camX + half];
+		if (from >= this.from && to <= this.to) return;
 		const py = this.py;
 		const n = Math.round(((this.vw + 80) * (this.look + 60)) / (BASE_SPAN * 180)) * 2;
 		for (let i = 0; i < n; i++) {
-			const x = rand(-half, half);
+			const x = rand(from, to);
 			const y = rand(py + 60, this.vh + 60);
-			if (Math.abs(x) < this.side || (Math.abs(x) < 150 && y < py + 280)) continue;
+			if ((x > this.from && x < this.to) || (Math.abs(x - this.camX) < 150 && y < py + 280)) continue;
 			const tree = Math.random() < 0.7;
 			const s = tree ? rand(0.9, 1.25) : rand(0.8, 1.2);
-			if (this.free(tree ? 'tree' : 'rock', this.camX + x, y, s)) this.add(tree ? 'tree' : 'rock', this.camX + x, y, s);
+			if (this.free(tree ? 'tree' : 'rock', x, y, s)) this.add(tree ? 'tree' : 'rock', x, y, s);
 		}
-		this.side = half;
+		this.from = Math.min(this.from, from);
+		this.to = Math.max(this.to, to);
 	}
 
 	start() {
@@ -322,6 +322,16 @@ export class AvalancheRun implements Game {
 		}
 	}
 
+	/** The snow that lay on a jump pad: a soft cloud that spreads out all round it. */
+	private puff(x: number, y: number) {
+		const n = reduceMotion ? 6 : 14;
+		for (let i = 0; i < n; i++) {
+			const a = ((i + rand(0.2, 0.8)) / n) * Math.PI * 2;
+			const v = rand(0.65, 1);
+			this.parts.push({ x: x + Math.cos(a) * 17, y: y - 5 + Math.sin(a) * 6, vx: Math.cos(a) * v * 210, vy: Math.sin(a) * v * 95 - 10, life: 0.65, max: 0.65, color: '#ffffff', r: rand(6, 9), lies: true });
+		}
+	}
+
 	/** Stand the flag where the best run ended, once that place is just out of sight below. */
 	private plantFlag() {
 		const below = this.look + FLAG_BELOW;
@@ -334,7 +344,11 @@ export class AvalancheRun implements Game {
 		this.add('flag', x, y);
 	}
 
-	private spawn() {
+	/**
+	 * Something new for the slope, or nothing. It goes to a place that `spot` picks, one where it touches nothing. After a few
+	 * tries it is left out. On a strip to the left (-1) or the right (1) a snowball rolls in from that side.
+	 */
+	private spawn(spot: () => [x: number, y: number], side = 0) {
 		const t = this.t;
 		const table: [ObjType | 'gap', number][] = [
 			['tree', 34],
@@ -356,32 +370,43 @@ export class AvalancheRun implements Game {
 				break;
 			}
 		}
-		// everything is placed only where it fits, so nothing overlaps; if no spot is free this turn, skip it
-		const y = this.vh + 50;
 		if (pick === 'gap') return;
-		if (pick === 'tree' || pick === 'rock') {
-			const s = pick === 'tree' ? rand(0.9, 1.25) : rand(0.8, 1.2);
-			const x = this.findX((x) => this.free(pick, x, y, s));
-			if (x != null) this.add(pick, x, y, s);
-		} else if (pick === 'roller') {
-			const fromLeft = Math.random() < 0.5;
+		const s = pick === 'tree' ? rand(0.9, 1.25) : pick === 'rock' ? rand(0.8, 1.2) : pick === 'roller' ? rand(0.9, 1.2) : 1;
+		let roll = 0;
+		if (pick === 'roller') {
+			const from = side || (Math.random() < 0.5 ? -1 : 1);
+			roll = -from * rand(60, 110);
 			// the original 360 wide game launched rollers just past its edges, 200px from Lofi;
 			// on wider screens they start the same distance away and roll in from below
-			const edge = Math.min(this.vw / 2, 200) + 20;
-			const x = this.camX + (fromLeft ? -edge : edge);
-			const s = rand(0.9, 1.2);
-			const ry = [0, 30, 60, 90].map((d) => y + d).find((yy) => this.free('roller', x, yy, s));
-			if (ry != null) this.add('roller', x, ry, s, (fromLeft ? 1 : -1) * rand(60, 110));
-		} else if (pick === 'ramp') {
-			const x = this.findX((x) => this.free('ramp', x, y));
-			if (x != null) {
-				this.lastRamp = this.dist;
-				this.add('ramp', x, y);
-			}
-		} else {
-			const x = this.findX((x) => this.free(pick, x, y));
-			if (x != null) this.add(pick, x, y);
+			const x = this.camX + from * (Math.min(this.vw / 2, 200) + 20);
+			if (!side) spot = () => [x, this.vh + rand(50, 140)];
 		}
+		for (let i = 0; i < 12; i++) {
+			const [x, y] = spot();
+			if (!this.free(pick, x, y, s)) continue;
+			if (pick === 'ramp') this.lastRamp = this.dist;
+			this.add(pick, x, y, s, roll);
+			return;
+		}
+	}
+
+	/** Things for a part of the slope this big, as many as there are everywhere at this moment of the run. */
+	private strew(size: number, spot: () => [x: number, y: number], side = 0) {
+		for (this.spawnCarry += size / BASE_SPAN; this.spawnCarry >= 1; this.spawnCarry--) this.spawn(spot, side);
+	}
+	/** How far it is down the slope from one row of things to the next: sparse like Edge Surf, open water between small groups, tightening slowly over a run. */
+	private get row() {
+		return 140 * Math.max(0.65, 1 - this.t / 150);
+	}
+
+	/** He goes across the slope too. What comes into view at the sides has its things already, like what comes up from below. */
+	private widen() {
+		const [half, gone] = [this.vw / 2 + OUTSIDE, this.vw / 2 + GONE];
+		this.from = Math.max(this.from, this.camX - gone);
+		this.to = Math.min(this.to, this.camX + gone);
+		const strip = (x: number, side: -1 | 1) => this.strew((STRIP * (this.vh + 100)) / this.row, () => [x + rand(0, STRIP), rand(-50, this.vh + 50)], side);
+		for (; this.to < this.camX + half; this.to += STRIP) strip(this.to, 1);
+		for (; this.from > this.camX - half; this.from -= STRIP) strip(this.from - STRIP, -1);
 	}
 
 	/** How many original width spawn bands fit across the current view. */
@@ -441,14 +466,19 @@ export class AvalancheRun implements Game {
 			this.vx *= 1 - Math.min(1, dt * 3);
 		} else if (this.dying <= 0) {
 			// pointer steering works like a joystick: hold left or right of Lofi to carve that way
-			if (this.target != null) this.vx = clamp((this.target - this.sx(this.px)) * 9, -400, 400);
+			if (this.target != null) this.vx = clamp((this.target - this.vw / 2 - (this.px - this.follow)) * 9, -400, 400);
 			else {
 				const steer = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
 				this.vx += (steer * 340 - this.vx) * Math.min(1, dt * 10);
 			}
 		} else this.vx *= 0.9;
 		this.px += this.vx * dt;
-		this.camX += (this.px - this.camX) * Math.min(1, dt * 5);
+		this.follow += (this.px - this.follow) * Math.min(1, dt * 5);
+		// on a narrow screen, going across fast, that side would come too suddenly: the view looks ahead as far as he needs it
+		const behind = this.px - this.follow;
+		const lacks = Math.max(0, Math.abs(behind) * 5 * SIGHT - (this.vw / 2 - Math.abs(behind)));
+		this.ahead += (Math.sign(behind) * lacks - this.ahead) * Math.min(1, dt * 5);
+		this.camX = this.follow + this.ahead;
 		// knocked aside by a crash, he keeps looking the way he was going
 		if (Math.abs(this.vx) > 60 && !this.stumble) this.way = Math.sign(this.vx);
 
@@ -493,9 +523,8 @@ export class AvalancheRun implements Game {
 		const sits = this.hurt != null && this.hurt > THROWN && this.hurt < UP_AGAIN;
 		this.trail.push({ x: this.px, y: this.py, how: this.air > 0 || (this.hurt ?? 1) < THROWN ? 'air' : sits ? 'seat' : this.boost > 0 ? 'fast' : 'ski' });
 		this.trail = this.trail.filter((p) => p.y > -20).slice(-240);
-		const keep = this.vw / 2 + 120;
-		this.side = Math.min(this.side, keep);
-		this.objs = this.objs.filter((o) => o.y > -80 && !o.gone && Math.abs(o.x - this.camX) < keep);
+		this.objs = this.objs.filter((o) => o.y > -80 && !o.gone && Math.abs(o.x - this.camX) < this.vw / 2 + GONE);
+		this.widen();
 
 		if (Math.abs(this.vx) > 150 && this.air <= 0 && !reduceMotion) {
 			this.parts.push({
@@ -511,7 +540,8 @@ export class AvalancheRun implements Game {
 		}
 		for (const p of this.parts) {
 			p.x += p.vx * dt;
-			p.y += (p.vy - this.speed * 0.2) * dt;
+			p.y += (p.vy - this.speed * (p.lies ? 1 : 0.2)) * dt;
+			if (p.lies) [p.vx, p.vy] = [p.vx, p.vy].map((v) => v * Math.exp(-5 * dt));
 			p.life -= dt;
 		}
 		this.parts = this.parts.filter((p) => p.life > 0);
@@ -524,14 +554,9 @@ export class AvalancheRun implements Game {
 		this.spawnD += dy;
 		if (this.spawnD >= this.nextSpawn) {
 			this.spawnD = 0;
-			// sparse like Edge Surf: open water between small groups, tightening slowly over a run
-			this.nextSpawn = rand(105, 175) * Math.max(0.65, 1 - this.t / 150);
-			// wider views spawn more objects so the density per area matches the original game
-			this.spawnCarry += this.spanScale();
-			while (this.spawnCarry >= 1) {
-				this.spawnCarry -= 1;
-				this.spawn();
-			}
+			this.nextSpawn = rand(0.75, 1.25) * this.row;
+			// wider views get more objects so the density per area matches the original game
+			this.strew(this.to - this.from, () => [rand(this.from, this.to), this.vh + 50]);
 		}
 		this.plantFlag();
 		if (this.inv > 0) this.inv -= dt;
@@ -583,6 +608,9 @@ export class AvalancheRun implements Game {
 						this.air = this.airMax;
 						// he goes up right through where a word may be
 						this.texts = [];
+						this.say('Jump!', COLORS.lofi);
+						// its snow comes off in a puff
+						this.puff(o.x, o.y);
 						sfx.jump();
 					}
 					break;
@@ -723,7 +751,7 @@ export class AvalancheRun implements Game {
 				drawSpeedIce(c, o.x, o.y);
 				break;
 			case 'ramp':
-				drawJumpPad(c, o.x, o.y);
+				drawJumpPad(c, o.x, o.y, o.used);
 				break;
 			case 'flag':
 				drawFlag(c, o.x, o.y, 1.05, t);
@@ -800,7 +828,9 @@ export class AvalancheRun implements Game {
 		const underfoot = (o: Obj) => o.type === 'ramp' || o.type === 'ice';
 		for (const o of sorted) if (underfoot(o) || o.y <= this.py) this.drawObj(c, o, t);
 
+		this.drawPuff(c);
 		for (const p of this.parts) {
+			if (p.lies) continue;
 			const k = p.life / p.max;
 			if (p.color !== '#ffffff') {
 				c.globalAlpha = k;
@@ -851,6 +881,29 @@ export class AvalancheRun implements Game {
 		c.restore();
 
 		this.drawHud(c, t);
+	}
+
+	/** The snow off a jump pad: first the shade of all of it, or nobody would see white powder on white snow, then the powder. */
+	private drawPuff(c: CanvasRenderingContext2D) {
+		const cloud = this.parts.filter((p) => p.lies);
+		for (const [color, down, wide] of [['104,146,204,.5', 0.4, 2.3], ['255,255,255,1', 0, 2]] as const)
+			for (const p of cloud) {
+				const k = p.life / p.max;
+				const r = p.r * wide * (1.5 - 0.5 * k);
+				c.save();
+				c.globalAlpha = Math.min(1, k * 1.8);
+				c.translate(p.x, p.y + p.r * down);
+				c.scale(r, r * 0.8);
+				const mist = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+				mist.addColorStop(0, `rgba(${color})`);
+				mist.addColorStop(0.45, `rgba(${color})`);
+				mist.addColorStop(1, `rgba(${color.slice(0, color.lastIndexOf(','))},0)`);
+				c.fillStyle = mist;
+				c.beginPath();
+				c.arc(0, 0, 1, 0, Math.PI * 2);
+				c.fill();
+				c.restore();
+			}
 	}
 
 	/** Lofi on his skis, with his shield in his hand while it protects him. */
@@ -933,9 +986,7 @@ export class AvalancheRun implements Game {
 
 	/** Snow grain and downhill streaks that stretch with speed. */
 	private drawSlope(c: CanvasRenderingContext2D, shift: number) {
-		const slope = new Path2D();
-		slope.rect(-10, -10, this.vw + 20, this.vh + 20);
-		layGrain(c, slope, this.vw / 2 - this.camX, -this.dist);
+		layGrain(c, area(-10, -10, this.vw + 20, this.vh + 20), this.vw / 2 - this.camX, -this.dist);
 		const fast = clamp((this.speed - 240) / 300, 0, 1);
 		// short, faint streaks that fade out at both ends and stretch only a little with speed
 		const peak = (0.05 + fast * 0.05).toFixed(3);

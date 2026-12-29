@@ -20,8 +20,6 @@ export const PAINT = {
 	jaw: '#bebec0',
 	ear: '#5f7284',
 	pole: '#98a3ab',
-	green: '#00961c',
-	lime: '#18b84a',
 	coin: '#8ddde8',
 	rim: '#98d9e4',
 	dim: '#7ac8d2',

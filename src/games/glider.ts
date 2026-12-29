@@ -4,7 +4,7 @@
  * a dive and swing back under him after it.
  */
 import { drawCanopy } from './canopy';
-import { clamp, reduceMotion } from './draw';
+import { reduceMotion } from './draw';
 import { drawFigure, hanging, HOLD } from './lofi-figure';
 import { Spring } from './spring';
 
@@ -25,10 +25,10 @@ export class Glider {
 	private sink = new Spring(0, 140, 14);
 	private head = new Spring(0, 60, 9);
 
-	/** `vy` is how fast he goes down, and `climbs` is true while the player holds on. */
-	step(dt: number, { vy, climbs, t }: { vy: number; climbs: boolean; t: number }) {
-		this.tilt = clamp(vy / 600, -0.45, 0.45);
-		const [down, up] = [clamp(vy / 300, 0, 1), clamp(-vy / 300, 0, 1)];
+	/** `dives` goes from -1 in a full climb to 1 in a full dive, and `climbs` is true while the player holds on. */
+	step(dt: number, { dives, climbs, t }: { dives: number; climbs: boolean; t: number }) {
+		this.tilt = 0.45 * dives;
+		const [down, up] = [Math.max(0, dives), Math.max(0, -dives)];
 		const sway = reduceMotion ? 0 : Math.sin(t * 2.3) * 0.035;
 		this.body.to(0.08 + 0.3 * down + sway, dt);
 		this.legs.to(this.body.at + 0.06 + 0.4 * down - 0.05 * up, dt);

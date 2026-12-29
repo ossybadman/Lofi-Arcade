@@ -22,6 +22,30 @@ test('the leaderboard says what it could not reach, and keeps the scores it alre
 	assert.match(boardNote(failed, ready, 3), /Sui/);
 });
 
+const read = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
+
+test('on the leaderboard gold, silver and bronze each fill their row, and color its place and score', () => {
+	const css = read('styles.css');
+	const medals = [1, 2, 3].map((place) => css.match(new RegExp(`\\.lb-rows li:nth-child\\(${place}\\) \\{ --medal: (\\d+) (\\d+) (\\d+); \\}`))?.slice(1).map(Number));
+	const [gold, silver, bronze] = medals as number[][];
+	assert.ok(gold[0] > gold[2] + 100 && gold[1] > 190, 'gold');
+	assert.ok(Math.max(...silver) - Math.min(...silver) < 30 && silver[0] > 200, 'silver');
+	assert.ok(bronze[0] > bronze[2] + 100 && bronze[1] < 160, 'bronze');
+	assert.match(css, /\.lb-rows li:nth-child\(-n \+ 3\) \{ background: rgb\(var\(--medal\) \/ 0\.\d+\); \}/);
+	assert.match(css, /\.lb-rows li:nth-child\(-n \+ 3\) :is\(\.rank, \.pts\) \{ color: rgb\(var\(--medal\)\); \}/);
+});
+
+test('on the leaderboard a player finds the own row by its color, also with a medal, and nobody else has that color', () => {
+	const board = read('components/Leaderboard.tsx');
+	assert.match(board, /const me = useCurrentAccount\(\)\?\.address;/);
+	assert.match(board, /<li key=\{r\.player\} className=\{r\.player === me \? 'mine' : undefined\}>/);
+	assert.doesNotMatch(board, />\s*[Yy]ou\b/, 'the color says it, no word is needed');
+	const css = read('styles.css');
+	assert.match(css, /\.lb-rows \.mine \.who \{ color: var\(--score\); \}/);
+	// the row of someone with a medal keeps its fill
+	assert.ok(css.indexOf('.lb-rows .mine {') < css.indexOf('.lb-rows li:nth-child(-n + 3) {'));
+});
+
 test('a click outside or Escape closes what is open, and that Escape does not start a paused run', () => {
 	const page = new EventTarget();
 	Object.assign(globalThis, { window: page });

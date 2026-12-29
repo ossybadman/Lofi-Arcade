@@ -1,7 +1,7 @@
 import { useCurrentAccount, useCurrentWallet, useWalletConnection } from '@mysten/dapp-kit-react';
 import { isEnokiWallet } from '@mysten/enoki';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { GAME_KEYS } from '../../shared/games';
 import { ON_CHAIN } from '../config';
 import { Sfx } from '../games/audio';
@@ -10,15 +10,16 @@ import { IcebergHop } from '../games/hop';
 import { itemsOf } from '../games/outfit';
 import { AvalancheRun } from '../games/runner';
 import { SlipperySlope } from '../games/slide';
-import { liftSheet } from '../games/snow';
 import { SnowballStack } from '../games/stack';
 import { GAME_IDS, GAME_NAMES, H, W, type Game, type GameId, type RunResult } from '../games/types';
 import { startRun, type EarnedBadge } from '../lib/api';
 import { TIER_NAMES, badgeArt, collectionKey } from '../lib/badges';
 import type { Collection } from '../lib/collection';
-import { bestLine, points } from '../lib/best';
+import { bestLine, keepBest, points, readBest } from '../lib/best';
 import { fetchArcade, fetchSnapshot } from '../lib/leaderboard';
 import { whenLeft } from '../lib/leave';
+import { Pace } from '../lib/pace';
+import { wholePixels } from '../lib/picture';
 import { quietly, saveRun } from '../lib/saves';
 import { ItemArt } from './Closet';
 
@@ -37,20 +38,6 @@ const INTRO: Record<GameId, { text: string; controls: string; touch: string }> =
 };
 const TOUCH = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
-function readBest(id: GameId) {
-	try {
-		return Number(localStorage.getItem(`lofi-best-${id}`)) || 0;
-	} catch {
-		return 0;
-	}
-}
-function writeBest(id: GameId, v: number) {
-	try {
-		localStorage.setItem(`lofi-best-${id}`, String(v));
-	} catch {
-		/* storage unavailable */
-	}
-}
 function readMuted() {
 	try {
 		return localStorage.getItem('lofi-muted') === '1';
@@ -122,12 +109,18 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 		const t = setTimeout(() => setOpened(true));
 		return () => clearTimeout(t);
 	}, []);
-	const bestLoading = !opened || signingBackIn || arcade.isLoading || snapshot.isLoading;
+	// until then nobody knows whose best to show, and nobody gets someone else's
+	const unknown = !opened || signingBackIn;
+	const bestLoading = unknown || arcade.isLoading || snapshot.isLoading;
 
 	const [phase, setPhase] = useState<Phase>('menu');
 	const [result, setResult] = useState<RunResult | null>(null);
-	const [deviceBest, setDeviceBest] = useState(() => readBest(gameId));
-	const best = Math.max(deviceBest, savedBest);
+	const who = account?.address;
+	const [deviceBest, setDeviceBest] = useState(0);
+	useLayoutEffect(() => setDeviceBest(readBest(gameId, who)), [gameId, who]);
+	// what is saved on Sui is kept here too, so on the next visit it is there at once
+	useEffect(() => keepBest(gameId, savedBest, who), [gameId, savedBest, who]);
+	const best = unknown ? 0 : Math.max(deviceBest, savedBest);
 	const bestRef = useRef(best);
 	bestRef.current = best;
 	const [isNewBest, setIsNewBest] = useState(false);
@@ -153,12 +146,15 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 		const run = runRef.current;
 		if (!run?.score || run.sent || !player) return;
 		run.sent = true;
+		// a guest who signs in brings the last run along
+		keepBest(run.game, run.score, player);
+		if (run.game === gameId) setDeviceBest((kept) => Math.max(kept, run.score));
 		const earned = await saveRun({ game: run.game, score: run.score, player, at: Date.now(), token: null }, run.token);
 		if (!earned) return;
 		if (runRef.current === run) setBadges(earned);
 		queryClient.setQueryData<Collection>(collectionKey(player), (have) => have && { ...have, badges: [...have.badges, ...earned] });
 		onScoreSaved();
-	}, [player, queryClient, onScoreSaved]);
+	}, [player, gameId, queryClient, onScoreSaved]);
 	useEffect(() => void save(), [save]);
 
 	const onOver = useCallback(
@@ -166,18 +162,15 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 			setResult(r);
 			if (runRef.current) runRef.current.score = r.score;
 			void save();
-			const prev = readBest(r.game);
-			if (r.score > prev) {
-				writeBest(r.game, r.score);
-				setDeviceBest(r.score);
-			}
-			const nb = r.score > Math.max(prev, savedBest);
+			keepBest(r.game, r.score, who);
+			setDeviceBest((kept) => Math.max(kept, r.score));
+			const nb = r.score > best;
 			setIsNewBest(nb);
 			if (nb) sfxRef.current.newBest();
 			else sfxRef.current.over();
 			setPhaseBoth('over');
 		},
-		[savedBest, save],
+		[best, who, save],
 	);
 	const onOverRef = useRef(onOver);
 	onOverRef.current = onOver;
@@ -199,14 +192,11 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 		const canvas = canvasRef.current!;
 		const ctx = canvas.getContext('2d')!;
 		const fit = () => {
-			const cw = Math.max(1, canvas.clientWidth);
-			const ch = Math.max(1, canvas.clientHeight);
-			// ZOOM below 1 draws everything a little smaller and shows more of the world around it
-			const scale = Math.min(cw / W, ch / H) * ZOOM;
 			// phones have dense screens but weak GPUs: 1.5x pixels look just as sharp in motion and cost about half of 2x
 			const dpr = Math.min(TOUCH ? 1.5 : 2, window.devicePixelRatio || 1);
-			canvas.width = Math.round(cw * dpr);
-			canvas.height = Math.round(ch * dpr);
+			const [cw, ch] = wholePixels(canvas, dpr);
+			// ZOOM below 1 draws everything a little smaller and shows more of the world around it
+			const scale = Math.min(cw / W, ch / H) * ZOOM;
 			ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
 			viewRef.current = { w: cw / scale, h: ch / scale };
 			// the footer's words fill the middle 20 pixels of its row; read from its style, as it is not on show during a run
@@ -236,6 +226,11 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 
 	// music: one song for every game, muffled while paused or on the results screen
 	useEffect(() => sfxRef.current.duck(phase === 'paused' || phase === 'over'), [phase]);
+	// building the sound takes a moment, so it is done as soon as the menu has settled and not at the tap on Play
+	useEffect(() => {
+		const soon = window.setTimeout(() => sfxRef.current.prepare(), 1200);
+		return () => window.clearTimeout(soon);
+	}, []);
 	// browsers only allow audio after a tap or key press, so start the music on the first one anywhere
 	useEffect(() => {
 		const go = () => {
@@ -259,7 +254,6 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 		}
 		setPhaseBoth('menu');
 		setResult(null);
-		setDeviceBest(readBest(gameId));
 	}, [gameId]);
 
 	useEffect(() => onPhaseChange(phase, gamesRef.current![gameId].snowy), [phase, gameId, onPhaseChange]);
@@ -308,20 +302,14 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 		const ctx = canvasRef.current!.getContext('2d')!;
 		let raf = 0;
 		let last = performance.now();
-		let avg = 1 / 60;
+		const pace = new Pace();
 		const frame = (now: number) => {
-			// Phone frame times jitter by a millisecond or two, which shows as stutter. Steady frames use a
-			// running average; a genuinely slow frame keeps its real length, so the game keeps real speed.
-			// A long stall (background tab, big hitch) is capped so nothing jumps far.
-			const raw = Math.min(0.05, (now - last) / 1000);
+			const dt = pace.next((now - last) / 1000);
 			last = now;
-			avg += (raw - avg) * 0.1;
-			const dt = Math.abs(raw - avg) < avg * 0.3 ? avg : raw;
 			const g = gamesRef.current![gameId];
 			// split into equal steps of at most about 1/60 s, never a tiny leftover step
 			const n = Math.max(1, Math.round(dt * 60));
 			for (let i = 0; i < n && (g.state === 'play' || g.state === 'ending'); i++) g.update(dt / n);
-			liftSheet(!!g.ownGrain);
 			g.draw(ctx, now / 1000, g.state === 'paused' ? 0 : dt);
 			raf = requestAnimationFrame(frame);
 		};

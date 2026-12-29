@@ -3,7 +3,8 @@ import { COLORS, clamp, ell, label, mod, rand, reduceMotion, showsScore } from '
 import { drawFlag } from './flag';
 import { Glider } from './glider';
 import { drawMoon, drawNightSky, drawStars, makeStars } from './sky';
-import { laySheet } from './snow';
+import { area, layGrain } from './snow';
+import { Spring } from './spring';
 import { H, W, type Game, type GameHost, type GameState } from './types';
 
 interface Spike {
@@ -36,12 +37,14 @@ const METER = 10;
 const FLAG_ROOM = 110;
 const R = 12;
 /** He sets off from a standstill, goes this fast after START_UP seconds, and then a little faster all the time. */
-const SETS_OFF = 120;
-const START_UP = 1.5;
-const FASTER = 3.25;
+const SETS_OFF = 140;
+const START_UP = 1;
+const FASTER = 3;
 const FASTEST = 310;
-/** Below this speed he also climbs and falls more slowly, so the first seconds are the same flight in slow motion. */
-const FULL_FORCE = 170;
+/** How fast he climbs and dives at a speed: his way up is as steep as his way down, and about the same in the whole run. */
+const climbing = (speed: number) => 60 + 0.75 * speed;
+/** How he goes over from one to the other: softly off, and softly into it. */
+const [PULL, DRAG] = [49, 14];
 /** How fast he sinks until the player takes hold for the first time. */
 const SINKS = 26;
 
@@ -83,7 +86,8 @@ export class BlizzardGlide implements Game {
 	 */
 	private calmTo = 0;
 	private y = H / 2;
-	private vy = 0;
+	/** how fast he goes down */
+	private vy = new Spring(0, PULL, DRAG);
 	private holding = false;
 	/** The player has taken hold at least once. */
 	private held = false;
@@ -121,11 +125,6 @@ export class BlizzardGlide implements Game {
 		this.fill();
 	}
 
-	/** The ice flies past. */
-	get ownGrain() {
-		return this.state === 'play' || this.state === 'ending';
-	}
-
 	/** How far Lofi flies from the left start to the center. */
 	private get toCenter() {
 		return Math.max(0, this.vw / 2 - LX);
@@ -146,9 +145,9 @@ export class BlizzardGlide implements Game {
 		this.dist = 0;
 		this.lx = LX;
 		this.opening = 0;
-		this.calmTo = Math.max(LX + 620, this.vw + 40);
+		this.calmTo = Math.max(LX + 700, this.vw + 40);
 		this.y = H / 2;
-		this.vy = 0;
+		this.vy = new Spring(0, PULL, DRAG);
 		this.holding = this.held = false;
 		this.glider = new Glider();
 		this.puffs = [];
@@ -186,9 +185,9 @@ export class BlizzardGlide implements Game {
 		this.state = 'play';
 	}
 
-	/** How tall the cave is where it is being built: 300 at first, narrowing evenly to 200 about 1,100 m in. */
+	/** How tall the cave is where it is being built: 300 at first, narrowing evenly to 180 about 1,300 m in. */
 	private gap() {
-		return Math.max(200, 300 - Math.max(0, this.genX + this.trimmed - this.calmTo) / 110);
+		return Math.max(180, 300 - Math.max(0, this.genX + this.trimmed - this.calmTo) / 110);
 	}
 
 	/** Extend the cave by one segment. */
@@ -263,8 +262,8 @@ export class BlizzardGlide implements Game {
 		this.t += dt;
 		if (this.crash) {
 			this.crash -= dt;
-			this.vy += 900 * dt;
-			this.y += this.vy * dt;
+			this.vy.at += 900 * dt;
+			this.y += this.vy.at * dt;
 			for (const p of this.puffs) {
 				if (p.kind === 'ring') {
 					p.life -= dt;
@@ -282,13 +281,10 @@ export class BlizzardGlide implements Game {
 			return;
 		}
 		const speed = Math.min(FASTEST, SETS_OFF + this.t * FASTER);
-		const slow = Math.min(1, speed / FULL_FORCE);
+		const full = climbing(speed);
 		this.held ||= this.holding;
-		if (this.held) this.vy = clamp(this.vy + (this.holding ? -900 : 560) * slow * slow * dt, -300 * slow, 320 * slow);
-		else this.vy += (SINKS - this.vy) * Math.min(1, dt * 3);
-		this.y += this.vy * dt;
-		// he hangs by the angle of his flight, which is as steep while it is slow
-		this.glider.step(dt, { vy: this.vy / slow, climbs: this.holding, t: this.t });
+		this.y += this.vy.to(!this.held ? SINKS : this.holding ? -full : full, dt) * dt;
+		this.glider.step(dt, { dives: this.vy.at / full, climbs: this.holding, t: this.t });
 		// he flies from the left to the center while the view begins to follow him: the cave moves past by the rest of his way
 		const off = Math.min(1, this.t / START_UP);
 		const flown = speed * off * off * (3 - 2 * off) * dt;
@@ -493,7 +489,7 @@ export class BlizzardGlide implements Game {
 
 	draw(c: CanvasRenderingContext2D, t: number) {
 		const oy = this.oy;
-		drawNightSky(c, this.vw, this.vh, this.ownGrain ? this.vh : 0);
+		drawNightSky(c, this.vw, this.vh);
 		// far away, so they pass slowly
 		const passed = (this.dist + this.traveled) * 0.1;
 		drawStars(c, stars, t, (s) => [mod(s.x * this.vw - passed, this.vw), s.y * this.vh]);
@@ -509,8 +505,7 @@ export class BlizzardGlide implements Game {
 		// the canopy goes before the walls too: close to the roof its top slips behind the ice
 		const flying = !this.crash || this.crash > 0.9;
 		if (flying) this.glider.drawCanopy(c, this.lx, this.y);
-		const view = new Path2D();
-		view.rect(0, -oy - 10, this.vw, this.vh + 20);
+		const view = area(0, -oy - 10, this.vw, this.vh + 20);
 		for (const [arr, isTop] of [
 			[this.top, true],
 			[this.bot, false],
@@ -546,7 +541,8 @@ export class BlizzardGlide implements Game {
 			c.strokeStyle = 'rgba(200,236,255,.28)';
 			c.lineWidth = 20;
 			c.stroke();
-			if (this.ownGrain) laySheet(c, view, -this.dist - this.traveled);
+			// the ice takes its grain along as it flies past
+			layGrain(c, view, -this.dist - this.traveled);
 			c.restore();
 			if (isTop) {
 				// a soft wavy band of meltwater hanging along the ceiling, locked to the world

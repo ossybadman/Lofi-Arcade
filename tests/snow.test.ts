@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { drawAboutScene } from '../src/games/about-scene.js';
+import { MORNING, NIGHT } from '../src/games/dawn.js';
 import { BlizzardGlide } from '../src/games/glide.js';
 import { IcebergHop } from '../src/games/hop.js';
-import { Portrait } from '../src/games/portrait.js';
+import { drawBust, Portrait } from '../src/games/portrait.js';
 import { AvalancheRun } from '../src/games/runner.js';
-import { SCENES } from '../src/games/slide-scenes.js';
+import { GC, GR } from '../src/games/slide-grid.js';
+import { paintBoard, SCENES } from '../src/games/slide-scenes.js';
 import { SlipperySlope } from '../src/games/slide.js';
-import { layGrain, liftSheet, makeGrain, sheetColor, snowColor, SNOW, TILE } from '../src/games/snow.js';
+import { grainColor, layGrain, makeGrain, SNOW, TILE } from '../src/games/snow.js';
 import { SnowballStack } from '../src/games/stack.js';
 import { Paper, standInBrowser } from './paper.js';
 
@@ -38,39 +40,40 @@ test('the grain is fine and even: no pixel has to do with the ones beside it, an
 	assert.deepEqual(makeGrain(), grain, 'the same on every visit');
 });
 
-/** How far a pixel is from the ones around it, measured on Lofi's website: on blue, on bright sky, and where the sky is brightest. */
-const THERE = [[137, 6.3], [202, 3.4], [215, 2.6]];
-test("the sheet over the page is as strong as the one on Lofi's website, and dims nothing", () => {
-	/** What a browser makes of a color under a sheet laid on as "overlay". */
-	const overlay = (under: number, [sheet, , , alpha]: number[]) => under + (((under < 127.5 ? (2 * under * sheet) / 255 : 255 - (2 * (255 - under) * (255 - sheet)) / 255) - under) * alpha) / 255;
-	for (const [under, there] of THERE) {
-		const here = makeGrain().map((grain) => overlay(under, sheetColor(grain).map(Math.round)));
-		assert.ok(Math.abs(spread(here) - there) < 0.7, `on ${under}: ${spread(here).toFixed(1)}, there ${there}`);
-		assert.ok(Math.abs(average(here) - under) < 0.5, `on ${under} it comes out as ${average(here).toFixed(1)}`);
-	}
-	// a browser that does not blend shows it as it is, so it has to be nearly clear
-	const alphas = makeGrain().map((grain) => sheetColor(grain)[3] / 255);
-	assert.ok(average(alphas) < 0.05 && Math.max(...alphas) < 0.4, `${average(alphas).toFixed(3)}, at most ${Math.max(...alphas).toFixed(2)}`);
+/** How bright a color is under each of the grains. */
+const under = (color: string) => {
+	const from = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+	const here = makeGrain().map((grain) => {
+		const [r, g, b, alpha] = grainColor(grain).map(Math.round);
+		return bright([r, g, b].map((one, i) => from[i] + ((one - from[i]) * alpha) / 255));
+	});
+	return { here, plain: bright(from) };
+};
+
+test('on snow it shows softly, and the snow stays bright', () => {
+	const { here, plain } = under(SNOW);
+	assert.ok(spread(here) > 2.2 && spread(here) < 4.5, `spread ${spread(here).toFixed(1)}`);
+	assert.ok(plain - average(here) < 5, `${(plain - average(here)).toFixed(1)} darker`);
+	assert.ok(plain - Math.min(...here) < 24, 'no dirt');
+	assert.ok(Math.max(...here) - plain < 0.5, 'no glitter');
 });
 
-test('on snow the same grain shows softly, and the snow stays bright', () => {
-	const snow = [1, 3, 5].map((i) => parseInt(SNOW.slice(i, i + 2), 16));
-	const here = makeGrain().map((grain) => {
-		const [r, g, b, alpha] = snowColor(grain);
-		return bright([r, g, b].map((one, i) => snow[i] + ((one - snow[i]) * alpha) / 255));
-	});
-	assert.ok(spread(here) > 2.2 && spread(here) < 4.5, `spread ${spread(here).toFixed(1)}`);
-	assert.ok(bright(snow) - average(here) < 5, `${(bright(snow) - average(here)).toFixed(1)} darker`);
-	assert.ok(bright(snow) - Math.min(...here) < 24, 'no dirt');
-	// the sheet shows on dark snow by itself; white grains on top of it would glitter
-	for (const grain of [0.5, 2, 5]) assert.equal(snowColor(grain)[3], 0);
+const SURFACES = {
+	'snow in the morning': MORNING.snow, 'a sky by day': '#bfe0f6', 'the same high up': '#5f9fd8', 'a sky in the morning': MORNING.sky[2], 'a floe': '#a9d3f2', 'the ice of the cave': '#5ca0c4', 'the same far in': '#1e4270',
+	'the mountain': '#4373b8', 'the sea': NIGHT.far, 'the sea close by': NIGHT.near, 'the night sky': NIGHT.sky[0], 'the same low down': NIGHT.sky[4], 'snow under the northern lights': '#1e5c66',
+};
+test('it is nearly as strong on a sky, on ice, on rock and on water as on snow, and never stronger', () => {
+	const snow = spread(under(SNOW).here);
+	for (const [what, color] of Object.entries(SURFACES)) {
+		const { here, plain } = under(color);
+		const much = spread(here) / snow;
+		assert.ok(much > 0.6 && much < 1.02, `${what}: ${much.toFixed(2)} of that on snow`);
+		assert.ok(Math.abs(average(here) - plain) < 4, `${what} comes out ${(average(here) - plain).toFixed(1)} brighter`);
+		assert.ok(Math.max(...here) - plain < 10, `${what}: no stars in it, ${(Math.max(...here) - plain).toFixed(1)}`);
+	}
 });
 
 type Grain = { tile: unknown; how: string; at: Record<'a' | 'd' | 'e' | 'f', number> };
-const grains = (paper: Paper) => paper.colors.filter((color): color is Grain => (color as Grain)?.how === 'repeat');
-/** The first row of a tile, to tell the grain of the snow from the one of the sheet. */
-const row = (color: (grain: number) => number[]) => String([...Uint8ClampedArray.from(makeGrain().slice(0, TILE).flatMap(color))]);
-const isSheet = (tile: Paper) => String([...tile.image!.data.slice(0, 4 * TILE)]) === row(sheetColor);
 /** A game the moment its run starts. */
 const game = (Kind: new (host: never) => object, more: object = {}) => {
 	const one = new Kind({ sfx: new Proxy({}, { get: () => () => undefined }), onOver() {} } as never) as { resize(w: number, h: number, foot: number): void; start(): void; update(dt: number): void; draw(c: C, t: number, dt: number): void };
@@ -87,18 +90,26 @@ const SNOWS: Record<string, (c: C) => void> = {
 	'the About card': (c) => drawAboutScene(c, 400, 150, 0),
 	'the picture in the menu': (c) => new Portrait().draw(c, 208, 410, 0, 9),
 };
+const free = () => Array.from({ length: GR }, () => Array.from({ length: GC }, () => 'ice' as const));
+/** Everything else with the grain on it. */
+const OTHERS: Record<string, () => Paper> = {
+	'Blizzard Glide': () => drawn((c) => game(BlizzardGlide).draw(c, 0, 0)),
+	'Slippery Slope': () => drawn((c) => game(SlipperySlope).draw(c, 0, 0)).pictures.map(([what]) => what as Paper).find(({ laid }) => laid.length)!,
+	'the circle at the top': () => drawn((c) => drawBust(c, 40)),
+	...Object.fromEntries(SCENES.map((scene) => [`the board, ${scene.name}`, () => paintBoard(scene, 2, free()) as unknown as Paper])),
+};
 
-test('all snow in the arcade has one and the same grain', () => {
-	const tiles = new Set<unknown>();
-	for (const [where, paint] of Object.entries(SNOWS)) {
-		const all = drawn(paint).laid.filter(({ tile }) => !isSheet(tile));
-		assert.ok(all.length, `${where} has it`);
-		for (const { tile } of all) tiles.add(tile);
+test('there is one grain on everything in the arcade, laid on plainly', () => {
+	const tiles = new Set<Paper>();
+	for (const [where, paint] of [...Object.entries(SNOWS).map(([name, snow]) => [name, () => drawn(snow)] as const), ...Object.entries(OTHERS)]) {
+		const { laid } = paint();
+		assert.ok(laid.length, `${where} has it`);
+		for (const { tile, blend } of laid) assert.ok(tiles.add(tile) && [undefined, 'source-over'].includes(blend as string), where);
 	}
 	assert.equal(tiles.size, 1);
-	const [tile] = tiles as Set<Paper>;
+	const [tile] = tiles;
 	assert.deepEqual([tile.width, tile.height], [TILE, TILE]);
-	assert.equal(String([...tile.image!.data.slice(0, 4 * TILE)]), row(snowColor));
+	assert.deepEqual([...tile.image!.data.slice(0, 4 * TILE)], [...Uint8ClampedArray.from(makeGrain().slice(0, TILE).flatMap(grainColor))]);
 });
 
 test('its soft patches have one shape everywhere', () => {
@@ -151,37 +162,40 @@ test('a browser does not blur the grain where it makes it bigger', () => {
 	assert.deepEqual([...seen, c.imageSmoothingEnabled], [false, true]);
 });
 
-test('the slope takes its grain along', () => {
-	const run = game(AvalancheRun) as unknown as { dist: number; draw(c: C, t: number, dt: number): void };
-	const at = (dist: number) => {
-		run.dist = dist;
-		return grains(drawn((c) => run.draw(c, 0, 0)))[0].at.f * 2;
-	};
-	assert.equal(at(1000) - at(1010), 20);
-});
-
-/** The two games in which whole walls of rock and ice move past: takes theirs a step on, and tells where it is then. */
-const MOVING: Record<string, { Kind: unknown; at(one: Moving, step: number): [x: number, y: number] }> = {
-	'Snowball Stack': { Kind: SnowballStack, at: (one, step) => ((one.cam = -6000 - 150 * step), [0, one.fujiSink()]) },
-	'Blizzard Glide': { Kind: BlizzardGlide, at: (one, step) => ((one.dist = 300 + 33 * step), [-one.dist, 0]) },
+type Moving = { state: string; cam: number; camX: number; dist: number; fujiSink(): number; draw(c: C, t: number, dt: number): void };
+type Way = [x: number, y: number];
+/** What moves in each game: takes its world a step on, and tells where each surface is then, the one farthest away first. All that come after the last one go with it. */
+const MOVING: Record<string, { Kind: unknown; at(one: Moving, step: number): Way[] }> = {
+	'Avalanche Run': { Kind: AvalancheRun, at: (one, step) => (Object.assign(one, { dist: 1000 + 10 * step, camX: 40 + 25 * step }), [[-one.camX, -one.dist]]) },
+	'Snowball Stack': { Kind: SnowballStack, at: (one, step) => ((one.cam = -6000 - 150 * step), [[0, 0], [0, one.fujiSink()], [0, -one.cam]]) },
+	'Blizzard Glide': { Kind: BlizzardGlide, at: (one, step) => ((one.dist = 300 + 33 * step), [[0, 0], [-one.dist, 0]]) },
+	'Iceberg Hop': { Kind: IcebergHop, at: (one, step) => ((one.camX = 100 + 55 * step), [[0, 0], [-one.camX * 0.2, 0], [-one.camX, 0]]) },
 };
-type Moving = { state: string; cam: number; dist: number; ownGrain?: boolean; fujiSink(): number; draw(c: C, t: number, dt: number): void };
-const sheets = (one: Moving) => drawn((c) => one.draw(c, 0, 0)).laid.filter(({ tile }) => isSheet(tile));
+const laid = (one: Moving) => drawn((c) => one.draw(c, 0, 0)).laid;
 
-test('the mountain and the ice take their grain along as they pass, and the sky behind them keeps its own', () => {
+test('whatever moves takes its grain along, and the sky behind it keeps its own', () => {
 	for (const [where, { Kind, at }] of Object.entries(MOVING)) {
 		const one = game(Kind as never) as unknown as Moving;
-		const [a, b] = [0, 1].map((step) => ({ place: at(one, step), laid: sheets(one) }));
-		assert.ok(a.laid.length >= 2 && a.laid.length === b.laid.length, `${where}: the sky and what is in front of it`);
-		assert.deepEqual([b.laid[0].x - a.laid[0].x, b.laid[0].y - a.laid[0].y], [0, 0], `${where}: the sky`);
-		const [x, y] = b.place.map((v, i) => 2 * (v - a.place[i]));
-		assert.ok(Math.abs(x) + Math.abs(y) > 20, `${where}: it did move`);
+		const [a, b] = [0, 1].map((step) => ({ place: at(one, step), laid: laid(one) }));
+		assert.ok(a.laid.length >= a.place.length && a.laid.length === b.laid.length, `${where}: ${a.laid.length} surfaces`);
 		// a tile starts over after all of its pixels
 		const off = (v: number) => Math.abs(v - TILE * Math.round(v / TILE));
-		for (const [i, one] of b.laid.entries()) if (i) assert.ok(off(one.x - a.laid[i].x - x) <= 1 && off(one.y - a.laid[i].y - y) <= 1, `${where}: ${one.x - a.laid[i].x}, ${one.y - a.laid[i].y} instead of ${x}, ${y}`);
-		// blended in just like the sheet of the page
-		for (const { blend } of a.laid) assert.equal(blend, 'overlay');
+		for (const [i, now] of b.laid.entries()) {
+			const last = Math.min(i, a.place.length - 1);
+			const [x, y] = b.place[last].map((v, k) => 2 * (v - a.place[last][k]));
+			const been = a.laid[i];
+			assert.ok(off(now.x - been.x - x) <= 1 && off(now.y - been.y - y) <= 1, `${where}, surface ${i}: ${now.x - been.x}, ${now.y - been.y} instead of ${x}, ${y}`);
+		}
 	}
+});
+
+test('every floe in Iceberg Hop has it, the ice under the water too, and the water between them', () => {
+	const one = game(IcebergHop) as unknown as Moving & { floes: { x: number }[]; sea: number; vw: number; vh: number };
+	const all = laid(one);
+	const [, , water, ...ice] = all;
+	const ends = (corners: number[][], i: number) => [Math.min, Math.max].map((most) => Math.round(most(...corners.map((p) => p[i]))));
+	assert.deepEqual([0, 1].flatMap((i) => ends(water.corners, i)), [0, one.vw, Math.round(one.sea), one.vh].map(Math.round));
+	assert.equal(ice.length, 2 * one.floes.length);
 });
 
 test('on the way up there is grain on all of the picture, and nowhere twice: still on the sky, moving from the cloud sea down', () => {
@@ -189,7 +203,8 @@ test('on the way up there is grain on all of the picture, and nowhere twice: sti
 	const [wide, tall] = [1130, 635];
 	for (let cam = 0; cam > -12000; cam -= 250) {
 		one.cam = cam;
-		const all = sheets(one);
+		// the last one is that of the ground, which covers what is under it
+		const all = laid(one).slice(0, -1);
 		const past = all.at(-1)!.corners;
 		// the box that is as wide as the view
 		const top = Math.min(...past.filter(([x]) => x <= 0).map(([, y]) => y));
@@ -201,55 +216,52 @@ test('on the way up there is grain on all of the picture, and nowhere twice: sti
 	}
 });
 
-test('a game does so only while its world moves; before, after and in a pause the still sheet of the page is on', () => {
-	for (const [where, { Kind }] of Object.entries(MOVING)) {
+test('each land of Slippery Slope has it from side to side and from top to bottom', () => {
+	for (const { name, bg } of SCENES) {
+		const [far, ...fields] = drawn((c) => bg(c, 1130, 635, 30)).laid;
+		assert.deepEqual([0, 1].flatMap((i) => [Math.min, Math.max].map((most) => most(...far.corners.map((p) => p[i])))), [0, 1130, 0, 635], `${name}: what is far away`);
+		assert.ok(fields.length >= 1 && fields.length <= 2, `${name}: ${fields.length} fields of snow`);
+		for (const { corners } of fields) assert.ok(Math.max(...corners.map(([, y]) => y)) >= 635 && Math.max(...corners.map(([x]) => x)) >= 1130, name);
+	}
+});
+
+test('the board of Slippery Slope stands on whole pixels of the screen, or its grain would be blurred', () => {
+	for (const [wide, tall] of [[1130, 635], [1133.3, 640.7], [871.4, 635.2], [400, 867.1]]) {
+		const one = game(SlipperySlope) as unknown as Moving & { resize(w: number, h: number, foot: number): void };
+		one.resize(wide, tall, 37);
+		const { pictures, placed } = drawn((c) => one.draw(c, 0, 0));
+		const at = pictures.map(([what], i) => [what as Paper, placed[i]] as const).filter(([what, [, , w]]) => what.laid?.length && w < wide - 50);
+		assert.equal(at.length, 1, 'the board');
+		const [x, y] = at[0][1].map((v) => 2 * v);
+		assert.ok([x, y].every((v) => Math.abs(v - Math.round(v)) < 1e-6), `${wide} by ${tall}: at ${x}, ${y}`);
+	}
+});
+
+test('in the menu, during a run, in a pause and at the end it is the very same picture', () => {
+	for (const [where, Kind] of Object.entries({ 'Avalanche Run': AvalancheRun, 'Slippery Slope': SlipperySlope, 'Snowball Stack': SnowballStack, 'Blizzard Glide': BlizzardGlide, 'Iceberg Hop': IcebergHop })) {
 		const one = game(Kind as never) as unknown as Moving;
-		for (const [state, own] of [['idle', false], ['play', true], ['paused', false], ['ending', true], ['over', false]] as const) {
+		const seen = (state: string) => {
 			one.state = state;
-			assert.equal(!!one.ownGrain, own, `${where}, ${state}`);
-			assert.equal(sheets(one).length > 0, own, `${where}, ${state}: never twice, never missing`);
-		}
-	}
-	for (const Kind of [AvalancheRun, IcebergHop, SlipperySlope]) {
-		const one = game(Kind as never) as unknown as Moving;
-		assert.ok(!one.ownGrain && !sheets(one).length, Kind.name);
+			return laid(one).map(({ x, y, corners }) => [x, y, corners]);
+		};
+		const run = seen('play');
+		for (const state of ['idle', 'paused', 'ending', 'over']) assert.deepEqual(seen(state), run, `${where}, ${state}`);
 	}
 });
 
-test('the page takes its sheet off for just as long, in the very same picture', () => {
-	const root = new Set<string>();
-	const { document } = globalThis;
-	Object.assign(globalThis, { document: { documentElement: { toggleAttribute: (name: string, on: boolean) => (on ? root.add(name) : root.delete(name)) } } });
-	try {
-		liftSheet(true);
-		const [name, ...more] = root;
-		assert.ok(name && !more.length);
-		assert.match(file('src/styles.css'), new RegExp(`\\[${name}\\] \\.app::after \\{ display: none; \\}`));
-		liftSheet(false);
-		assert.equal(root.size, 0);
-	} finally {
-		Object.assign(globalThis, { document });
-	}
-	assert.match(file('src/components/GameStage.tsx'), /liftSheet\(!!g\.ownGrain\);\s*g\.draw\(/);
+test('nothing is laid over the page: panels, buttons and words are plain', () => {
+	for (const path of ['src/styles.css', 'src/main.tsx', 'src/App.tsx', 'src/components/GameStage.tsx', 'public/privacy.html']) assert.doesNotMatch(file(path), /mix-blend-mode|--grain|spreadGrain|liftSheet|own-?grain/i, path);
 });
 
-test('one still sheet of it lies over the whole page, and lets every touch through', () => {
-	const css = file('src/styles.css');
-	const rule = /\.app::after[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-	for (const part of ['position: absolute', 'inset: 0', 'pointer-events: none', 'mix-blend-mode: overlay', 'background: var(--grain)']) assert.ok(rule.includes(part), part);
-	const height = Number(/z-index: (\d+)/.exec(rule)?.[1]);
-	for (const [, other] of css.replace(rule, '').matchAll(/z-index: (\d+)/g)) assert.ok(Number(other) < height, `over ${other}`);
-	assert.match(file('src/main.tsx'), /spreadGrain\(\)/);
-});
-
-test('the Privacy page has the same grain', () => {
+test('the Privacy page has the same grain, on its sky and on its snow', () => {
 	const page = file('public/privacy.html');
-	const code = /const TILE = [\s\S]*?const snowColor = [^\n]*/.exec(page)?.[0];
+	const code = /const TILE = [\s\S]*?const grainColor = [^\n]*/.exec(page)?.[0];
 	assert.ok(code, 'its own copy');
-	const copy = new Function(`${code} return { TILE, grain: makeGrain(), sheetColor, snowColor };`)();
+	const copy = new Function(`${code} return { TILE, grain: makeGrain(), grainColor };`)();
 	assert.equal(copy.TILE, TILE);
 	assert.deepEqual(copy.grain, makeGrain());
-	for (const grain of [-1.7, -0.2, 0, 0.6, 3]) assert.deepEqual([copy.sheetColor(grain), copy.snowColor(grain)], [sheetColor(grain), snowColor(grain)]);
-	const sheet = /body::after \{([^}]*)\}/.exec(page)?.[1] ?? '';
-	for (const part of ['position: fixed', 'inset: 0', 'pointer-events: none', 'mix-blend-mode: overlay', 'background: var(--grain)']) assert.ok(sheet.includes(part), part);
+	for (const grain of [-1.7, -0.2, 0, 0.6, 3]) assert.deepEqual(copy.grainColor(grain), grainColor(grain));
+	assert.equal(page.match(/\blayGrain\(c, /g)?.length, 2);
+	// and as big: its canvas has as many pixels as the one of the games
+	for (const path of ['public/privacy.html', 'src/components/GameStage.tsx']) assert.match(file(path), /Math\.min\([^\n]*1\.5 : 2[^\n]*devicePixelRatio|Math\.min\(devicePixelRatio[^\n]*1\.5 : 2\)/, path);
 });

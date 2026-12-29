@@ -141,7 +141,7 @@ export class Skier {
 		const joints = down ? between(stand, seated({ lean: lean.at }), down) : stand;
 		const arm = (i: 0 | 1) => ({ lift: Math.max(0, this.lifts[i].at), bend: this.bends[i].at });
 		const skis = joints.legs.map(({ toe }, i) => ({ at: [toe[0], toe[1] - 1] as XY, turn: this.heading.at - (i * 2 - 1) * (apart.at - 0.02) }));
-		const drawSkis = (g: CanvasRenderingContext2D) => skis.forEach(({ at, turn }) => drawSki(g, at, turn, this.tips));
+		const drawSkis = (g: CanvasRenderingContext2D) => skis.forEach(({ at, turn }, i) => drawSki(g, at, i * 2 - 1, turn, this.tips));
 		drawShade(c, x, y, s, up, down, skis);
 		let guard: XY = [x, y];
 		const { head } = drawFigure(c, x, y - up, s, {
@@ -154,7 +154,6 @@ export class Skier {
 			t,
 			under: (g) => {
 				if (down < 0.5) drawSkis(g);
-				if (down < 0.1 && up < 1) skis.forEach(({ at, turn }) => drawLips(g, at, turn, t));
 			},
 			held: (g, at) => SIDES.forEach((i) => (i && shield) || drawPole(g, at(i, FIST), (i * 2 - 1) * this.poles[i].at)),
 			worn: (g, at) => {
@@ -188,62 +187,53 @@ function fall(hit: number, thrown: number, wave: (speed: number, off?: number) =
 	return { crouch: 0.7, lean: 0, torso: 0, lift: both(1.1), bend: both(0), pole: both(0.6) };
 }
 
-/** A ski seen from above, its tip down. Where his foot stands on it is (0, 0). */
-export const SKI = 'M-3.6-17Q0-19.4 3.6-17L4.1 5 4.9 20C5.1 27.5 2.8 32 0 32.4-2.8 32-5.1 27.5-4.9 20L-4.1 5Z';
+/** A ski seen from above, its tip down: wide where it bends up, narrow under his foot, and a little wider again behind him. His foot stands on it at (0, 0). */
+export const SKI = 'M-3.7-16.6Q0-18.8 3.7-16.6L3.5 0C3.6 8 5.2 13 5.6 20.4C5.9 27.4 3.2 33.4 0 34.8C-3.2 33.4-5.9 27.4-5.6 20.4C-5.2 13-3.6 8-3.5 0Z';
 /** The snow right under it, pressed down and in its shade. */
-export const SHADE = 'M-5.2-18.6Q0-21.8 5.2-18.6L5.8 5 6.7 20.4C7 29.6 3.7 35 0 35.6-3.7 35-7 29.6-6.7 20.4L-5.8 5Z';
-/** The snow its edges push up, one jagged line on each side, and the same a moment later. */
-const LIPS = [
-	['M4.3-4L2.9-1.2 4.5 1 2.7 4.4 4.8 6.6 3.2 10.4 5.3 13 3.7 16.6 5.7 20.4', 'M-4.3-1L-3-3.4-4.4 3-2.8 5.8-4.8 9-3.3 12.2-5.2 15-3.9 18.4-5.6 22'],
-	['M4.2-2L3 1.2 4.6 3.4 2.9 6.6 5 9.4 3.4 12.6 5.4 15.6 4 18.8 5.6 22', 'M-4.2-4L-2.9-.8-4.5 1.2-2.7 4.6-4.8 7-3.2 10.4-5.2 13-3.8 16.4-5.7 20'],
-];
-let drawn: { ski: Path2D; light: Path2D; shade: Path2D; lips: { line: Path2D; snow: Path2D }[][] } | undefined;
+export const SHADE = 'M-5.3-18.2Q0-21.2 5.3-18.2L5.2 0C5.4 8 7 13 7.4 20.6C7.7 29 4.3 36.4 0 38C-4.3 36.4-7.7 29-7.4 20.6C-7 13-5.4 8-5.2 0Z';
+let drawn: Record<'ski' | 'light' | 'stripes' | 'tip' | 'glint' | 'shade', Path2D> | undefined;
 const made = () =>
 	(drawn ??= {
 		ski: new Path2D(SKI),
-		light: new Path2D('M-6-22H-2L-2.5 20C-2.5 26-1 28 .6 28.4L0 36H-6Z'),
+		light: new Path2D('M-9-22H.4C-.4-8-.2 4 .2 12C.6 18 .8 24 .4 40H-9Z'),
+		stripes: new Path2D('M-9 7.4L9 11.4V15.2L-9 11.2ZM-9 13.4L9 17.4V18.9L-9 14.9Z'),
+		tip: new Path2D('M-9 23.2Q0 27.6 9 23.2V40H-9Z'),
+		glint: new Path2D('M-9 23.2Q-4 25.6-1 25.8C-2 30-1.6 33-.4 37H-9Z'),
 		shade: new Path2D(SHADE),
-		lips: LIPS.map((lines) => lines.map((d, i) => ({ line: new Path2D(d), snow: new Path2D(`${d}L${i ? '-8.6 20-8.4-2' : '8.6 20 8.4-3'}Z`) }))),
 	});
 
-/** A green ski under one foot, in the colors of the official skiing picture. Its tip points at us, and `up` takes it off the snow. */
-function drawSki(c: CanvasRenderingContext2D, [x, y]: XY, turn: number, up: number) {
-	const { ski, light } = made();
+/** The ski under one foot, in the blue of Sui with two white stripes and a navy tip. `side` is -1 for the left one: the pair is mirrored. `up` takes its tip off the snow. */
+function drawSki(c: CanvasRenderingContext2D, [x, y]: XY, side: number, turn: number, up: number) {
+	const { ski, light, stripes, tip, glint } = made();
+	const paint = (color: string, part: Path2D) => {
+		c.fillStyle = color;
+		c.fill(part);
+	};
 	c.save();
 	c.translate(x, y);
 	c.rotate(turn);
 	c.scale(1, 1 - up);
-	c.fillStyle = PAINT.green;
-	c.fill(ski);
+	paint('#2f7fe6', ski);
 	c.save();
 	c.clip(ski);
-	c.fillStyle = PAINT.lime;
-	c.fill(light);
+	paint('#4da2ff', light);
+	c.save();
+	c.scale(side, 1);
+	paint('#ffffff', stripes);
+	c.restore();
+	paint('#17356f', tip);
+	paint('#2a55a8', glint);
 	c.restore();
 	c.strokeStyle = PAINT.ink;
+	c.lineJoin = 'round';
 	c.lineWidth = 1.7;
 	c.stroke(ski);
 	// where its tip bends up
 	c.lineWidth = 1.1;
 	c.beginPath();
-	c.moveTo(-4.2, 23.6);
-	c.quadraticCurveTo(0, 26.2, 4.2, 23.6);
+	c.moveTo(-5.4, 23.2);
+	c.quadraticCurveTo(0, 27.4, 5.4, 23.2);
 	c.stroke();
-	c.restore();
-}
-
-/** The snow a ski cuts through, over its edges, as in the official skiing picture. */
-function drawLips(c: CanvasRenderingContext2D, [x, y]: XY, turn: number, t: number) {
-	c.save();
-	c.translate(x, y);
-	c.rotate(turn);
-	c.strokeStyle = PAINT.ink;
-	c.lineWidth = 0.9;
-	for (const { line, snow } of made().lips[reduceMotion ? 0 : Math.floor(t * 12) % 2]) {
-		c.fillStyle = '#ffffff';
-		c.fill(snow);
-		c.stroke(line);
-	}
 	c.restore();
 }
 

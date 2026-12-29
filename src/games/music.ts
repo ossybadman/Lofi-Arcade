@@ -126,6 +126,8 @@ export class Music {
 	private bus: GainNode;
 	private wow: GainNode;
 	private noise: AudioBuffer;
+	/** four seconds of a record's crackle, played in a loop */
+	private worn: AudioBuffer;
 	private crackle: AudioBufferSourceNode | null = null;
 	private timer = 0;
 	private track = Math.floor(Math.random() * TRACKS.length);
@@ -164,6 +166,7 @@ export class Music {
 		this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
 		const d = this.noise.getChannelData(0);
 		for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+		this.worn = this.makeCrackle();
 	}
 
 	/** Choose which track plays first (used for previews). Ignored while playing. */
@@ -530,7 +533,7 @@ export class Music {
 	}
 
 	/** A looping bed of soft hiss and random pops, like a record. */
-	private startCrackle() {
+	private makeCrackle() {
 		const sr = this.ctx.sampleRate;
 		const len = sr * 4;
 		const buf = this.ctx.createBuffer(1, len, sr);
@@ -542,8 +545,12 @@ export class Music {
 				for (let k = 0; k < 24 && i + k < len; k++) d[i + k] += (Math.random() * 2 - 1) * amp * (1 - k / 24);
 			}
 		}
+		return buf;
+	}
+
+	private startCrackle() {
 		const src = this.ctx.createBufferSource();
-		src.buffer = buf;
+		src.buffer = this.worn;
 		src.loop = true;
 		const f = this.ctx.createBiquadFilter();
 		f.type = 'bandpass';

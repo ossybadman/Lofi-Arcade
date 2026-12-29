@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BlizzardGlide } from '../src/games/glide.js';
 import { IcebergHop } from '../src/games/hop.js';
-import { ITEMS, itemsOf, keepOnly, outfit, takeOff, wear, type ItemId } from '../src/games/outfit.js';
+import { dress, ITEMS, itemsOf, keepOnly, outfit, takeOff, wear, type ItemId } from '../src/games/outfit.js';
 import { AvalancheRun } from '../src/games/runner.js';
 import { SlipperySlope } from '../src/games/slide.js';
 import { SnowballStack } from '../src/games/stack.js';
@@ -118,8 +119,75 @@ test('Lofi still has it all on when the page is opened again, until the player t
 	assert.deepEqual(Object.keys(kept), ['lofi-outfit']);
 	const again = await import(`../src/games/outfit.js?${Math.random()}`);
 	assert.deepEqual(again.outfit(), { back: 'cape', feet: 'boots' });
-	undress();
+	takeOff('cape');
+	takeOff('boots');
 	assert.deepEqual(kept, {});
+});
+
+test('every account has its own clothes, and they are still there after signing out and in again', () => {
+	storage();
+	dress('0xa');
+	for (const id of ['cape', 'boots'] as const) wear(id);
+	dress();
+	assert.deepEqual(outfit(), {}, 'signed out');
+	dress('0xb');
+	assert.deepEqual(outfit(), {}, 'another account starts with nothing on');
+	wear('cap');
+	dress();
+	dress('0xa');
+	assert.deepEqual(outfit(), { back: 'cape', feet: 'boots' });
+	takeOff('cape');
+	dress('0xb');
+	assert.deepEqual(outfit(), { head: 'cap' }, 'also from one account straight to the other');
+	dress('0xa');
+	assert.deepEqual(outfit(), { feet: 'boots' });
+	dress();
+});
+
+test('a signed in player finds him dressed from the first picture on when the page is opened again', async () => {
+	storage();
+	dress('0xa');
+	wear('cape');
+	const again = await import(`../src/games/outfit.js?${Math.random()}`);
+	assert.deepEqual(again.outfit(), { back: 'cape' });
+	again.dress('0xa');
+	assert.deepEqual(again.outfit(), { back: 'cape' });
+	again.dress();
+	const out = await import(`../src/games/outfit.js?${Math.random()}`);
+	assert.deepEqual(out.outfit(), {}, 'and nobody else does');
+	dress();
+});
+
+test('what he may not wear right now is off, but not forgotten', () => {
+	storage();
+	dress('0xa');
+	for (const id of ['cape', 'cap'] as const) wear(id);
+	keepOnly((item) => item.id === 'cap');
+	assert.deepEqual(outfit(), { head: 'cap' });
+	dress();
+	dress('0xa');
+	assert.deepEqual(outfit(), { back: 'cape', head: 'cap' });
+	dress();
+});
+
+test('clothes from the time before accounts had their own go to whoever is signed in then', async () => {
+	storage({ 'lofi-outfit': 'cape,boots' });
+	const again = await import(`../src/games/outfit.js?${Math.random()}`);
+	assert.deepEqual(again.outfit(), { back: 'cape', feet: 'boots' });
+	again.dress('0xa');
+	assert.deepEqual(again.outfit(), { back: 'cape', feet: 'boots' });
+	again.dress('0xb');
+	assert.deepEqual(again.outfit(), {});
+	again.dress('0xa');
+	assert.deepEqual(again.outfit(), { back: 'cape', feet: 'boots' });
+});
+
+test('the page dresses him for the account that is signed in, and signing out forgets nothing', () => {
+	const wallet = readFileSync(new URL('../src/components/Wallet.tsx', import.meta.url), 'utf8');
+	assert.match(wallet, /if \(player\) dress\(player\);/);
+	assert.match(wallet, /dress\(\);\s+void dAppKit\.disconnectWallet\(\);/);
+	assert.ok(wallet.indexOf('dress(player)') < wallet.indexOf('keepOnly(opens('), 'first his clothes, then what he may keep on');
+	assert.doesNotMatch(wallet, /keepOnly\(\(\) => false\)/);
 });
 
 test('what he had on when each game gave him one thing is still on him', async () => {

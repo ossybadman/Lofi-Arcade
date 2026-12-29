@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLAG_BLUE } from '../src/games/flag.js';
+import { FLAG_POLE } from '../src/games/flag.js';
 import { BlizzardGlide } from '../src/games/glide.js';
 import { IcebergHop } from '../src/games/hop.js';
 import { AvalancheRun } from '../src/games/runner.js';
@@ -23,7 +23,8 @@ const PLAY: Record<GameId, (g: Inside, frame: number) => void> = {
 	runner: (g) => (g.inv = 9),
 	glide: (g) => {
 		const { top, bot } = g.wallAt(g.dist + g.lx);
-		Object.assign(g, { y: (top + bot) / 2, vy: 0, hitsSpike: () => false });
+		Object.assign(g, { y: (top + bot) / 2, hitsSpike: () => false });
+		g.vy.at = 0;
 	},
 	hop: (g, frame) => {
 		if (frame % 40) return;
@@ -60,7 +61,7 @@ function play(id: GameId, best: number, view: readonly [number, number, number] 
 		if (i % 5 || game.state !== 'play') continue;
 		const paper = new Paper();
 		game.draw(paper.getContext() as never, i / 60, 1 / 60);
-		if (paper.colors.includes(FLAG_BLUE)) seen.push(scoreOf(game));
+		if (paper.colors.includes(FLAG_POLE)) seen.push(scoreOf(game));
 		else if (seen.length) gone ||= scoreOf(game);
 	}
 	return { seen, gone, game: game as Inside };
