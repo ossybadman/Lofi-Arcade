@@ -1,4 +1,4 @@
-/// Lofi Snow Arcade: on-chain high scores, play counts and badges for the
+/// Play Lofi: Snow Arcade: on-chain high scores, play counts and badges for the
 /// Lofi the Yeti games (Avalanche Run, Snowball Stack, Iceberg Hop,
 /// Slippery Slope and Blizzard Glide).
 ///

@@ -74,12 +74,27 @@ test('a shared link has a picture, its own address, and a line about all five ga
 	const html = file('index.html');
 	const tag = (name: string) => new RegExp(`<meta (?:property|name)="${name}" content="([^"]+)"`).exec(html)?.[1] ?? '';
 	assert.equal(tag('og:type'), 'website');
+	assert.equal(tag('og:title'), 'Play Lofi: Snow Arcade');
 	assert.equal(tag('og:url'), 'https://playlofi.xyz/');
 	assert.ok(tag('og:image').startsWith(tag('og:url')));
 	assert.equal(tag('twitter:card'), 'summary');
+	assert.equal(tag('twitter:title'), 'Play Lofi: Snow Arcade');
 	assert.equal(tag('twitter:url'), 'https://playlofi.xyz/');
+	assert.equal(/<title>([^<]+)<\/title>/.exec(html)?.[1], 'Play Lofi: Snow Arcade');
 	assert.equal(/<link rel="canonical" href="([^"]+)"/.exec(html)?.[1], 'https://playlofi.xyz/');
 	for (const name of ['description', 'og:description']) assert.match(tag(name), /five/i, name);
+	assert.doesNotMatch(html, /Lofi Snow Arcade/);
+});
+
+test('the home screen and the top bar use the Play Lofi name', () => {
+	const manifest = JSON.parse(file('public/manifest.webmanifest')) as { name: string; short_name: string };
+	assert.equal(manifest.name, 'Play Lofi: Snow Arcade');
+	assert.equal(manifest.short_name, 'Play Lofi');
+	assert.match(file('index.html'), /rel="manifest" href="\/manifest\.webmanifest"/);
+	assert.match(file('src/App.tsx'), /Play <em>Lofi<\/em>/);
+	assert.match(file('public/privacy.html'), /Play <b>Lofi<\/b>/);
+	assert.match(file('public/privacy.html'), /<title>Privacy \| Play Lofi: Snow Arcade<\/title>/);
+	assert.doesNotMatch(file('src/App.tsx') + file('public/privacy.html') + file('README.md'), /Lofi Snow Arcade/);
 });
 
 test('Google sign-in returns to the page origin and path', () => {
