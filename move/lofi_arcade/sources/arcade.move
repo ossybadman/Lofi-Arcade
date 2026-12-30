@@ -29,6 +29,7 @@ const ETicketUsed: u64 = 5;
 const ENotOperator: u64 = 6;
 const EBadPublicKey: u64 = 7;
 const EBadTiers: u64 = 8;
+const ENoSite: u64 = 9;
 
 // === Constants ===
 
@@ -343,6 +344,19 @@ public fun set_badge_tiers(_: &AdminCap, arcade: &mut Arcade, game: u8, tiers: v
 
 public fun set_asset_base_url(_: &AdminCap, arcade: &mut Arcade, url: String) {
     arcade.asset_base_url = url;
+}
+
+/// Point a badge or a thing to wear at the site the arcade uses now. The holder signs, because the NFT is theirs.
+public fun refresh_image(badge: &mut Badge, arcade: &Arcade) {
+    assert!(!arcade.asset_base_url.is_empty(), ENoSite);
+    let badges = b"/badges/".to_string();
+    let items = b"/items/".to_string();
+    let mut at = badge.image_url.index_of(&badges);
+    if (at == badge.image_url.length()) at = badge.image_url.index_of(&items);
+    if (at == badge.image_url.length()) return;
+    let mut url = arcade.asset_base_url;
+    url.append(badge.image_url.substring(at, badge.image_url.length()));
+    badge.image_url = url;
 }
 
 public fun migrate(_: &AdminCap, arcade: &mut Arcade) {

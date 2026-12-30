@@ -5,7 +5,7 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { fromBase64, isValidSuiNSName, normalizeSuiNSName, toBase58 } from '@mysten/sui/utils';
 import { verifyTransactionSignature } from '@mysten/sui/verify';
-import { ARCADE_NAME, domainOf, isName, nameIn, tidyName } from '../shared/names.js';
+import { ARCADE_NAME, domainOf, isName, nameIn, onOldHome, tidyName } from '../shared/names.js';
 
 test('a name is 3 to 15 small letters, numbers or hyphens', () => {
 	for (const good of ['ossy', 'yeti99', 'abc', 'snow-yeti', 'a1b2c3d4e5f6g7h']) assert.ok(isName(good), good);
@@ -28,6 +28,8 @@ test('only names the arcade gave out are shown', () => {
 	// a name from before the arcade was called Play Lofi is still the player's
 	assert.equal(nameIn('ossy.lofiarcade.sui'), 'ossy');
 	for (const other of [null, 'ossy.sui', 'playlofi.sui', 'lofiarcade.sui', 'x.ossy.playlofi.sui', 'ossy.notplaylofi.sui']) assert.equal(nameIn(other), null);
+	assert.equal(onOldHome('ossy.lofiarcade.sui'), true);
+	assert.equal(onOldHome('ossy.playlofi.sui'), false);
 });
 
 const SUINS_NFT = '0x' + 'ee'.repeat(32);

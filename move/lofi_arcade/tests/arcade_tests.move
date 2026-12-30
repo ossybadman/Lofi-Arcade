@@ -142,6 +142,50 @@ fun each_badge_brings_its_things_to_wear_once() {
 }
 
 #[test]
+fun old_pictures_move_to_the_site_the_arcade_uses_now() {
+    let mut sc = setup();
+    sc.next_tx(ADMIN);
+    {
+        let cap = sc.take_from_sender<AdminCap>();
+        let mut a = sc.take_shared<Arcade>();
+        arcade::set_asset_base_url(&cap, &mut a, b"https://lofi-snow-arcade.vercel.app".to_string());
+        ts::return_shared(a);
+        sc.return_to_sender(cap);
+    };
+    sc.next_tx(ALICE);
+    {
+        let mut a = sc.take_shared<Arcade>();
+        arcade::record_for_testing(&mut a, ALICE, 0, 16000, sc.ctx());
+        ts::return_shared(a);
+    };
+    sc.next_tx(ADMIN);
+    {
+        let cap = sc.take_from_sender<AdminCap>();
+        let mut a = sc.take_shared<Arcade>();
+        arcade::set_asset_base_url(&cap, &mut a, b"https://playlofi.xyz".to_string());
+        ts::return_shared(a);
+        sc.return_to_sender(cap);
+    };
+    sc.next_tx(ALICE);
+    {
+        let a = sc.take_shared<Arcade>();
+        let mut all = take_all(&sc);
+        let mut i = 0;
+        while (i < all.length()) {
+            arcade::refresh_image(all.borrow_mut(i), &a);
+            i = i + 1;
+        };
+        let badge = all.named(b"Avalanche Run Silver Badge");
+        assert!(badge.badge_image() == b"https://playlofi.xyz/badges/runner-silver.png".to_string());
+        let pants = all.named(b"Snow Pants");
+        assert!(pants.badge_image() == b"https://playlofi.xyz/items/snow-pants.png".to_string());
+        give_back(&sc, all);
+        ts::return_shared(a);
+    };
+    sc.end();
+}
+
+#[test]
 fun there_is_something_to_wear_for_every_badge() {
     let mut sc = setup();
     sc.next_tx(ALICE);

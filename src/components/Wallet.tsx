@@ -7,7 +7,8 @@ import { dress, keepOnly } from '../games/outfit';
 import { ALL_BADGES, useCollection } from '../lib/badges';
 import { opens } from '../lib/collection';
 import { whenLeft } from '../lib/leave';
-import { useName } from '../lib/names';
+import { keepPlaylofiName, useName } from '../lib/names';
+import { refreshPictures } from '../lib/pictures';
 import { Badges } from './Badges';
 import { Closet, LofiFace, LofiPicture } from './Closet';
 import { PlayerName } from './PlayerName';
@@ -27,6 +28,22 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 	// every account finds Lofi in the clothes it left him in
 	useEffect(() => {
 		if (player) dress(player);
+	}, [player]);
+	// names and pictures from before playlofi.xyz move over the next time that player signs in
+	useEffect(() => {
+		if (!player) return;
+		void (async () => {
+			try {
+				await keepPlaylofiName(player);
+			} catch (err) {
+				console.error('Could not move the name', err);
+			}
+			try {
+				await refreshPictures(player);
+			} catch (err) {
+				console.error('Could not move the pictures', err);
+			}
+		})();
 	}, [player]);
 	// what he wears comes with a badge, so an account without that badge finds him without it
 	useEffect(() => {

@@ -220,7 +220,7 @@ A browser game can't fully stop cheating, but this setup makes it hard to post f
 2. The player's Google sign in signs that transaction in the background. This proves that the address is theirs.
 3. The server makes the name under `playlofi.sui` and sends the signed transaction. The arcade pays for both.
 
-Names from before the arcade was called Play Lofi ended in `@lofiarcade`. Their players keep them, and the game shows them as `@playlofi`.
+Names from before the arcade was called Play Lofi ended in `@lofiarcade`. The next time that player signs in, the game saves the same name under `playlofi.sui`, so other Sui apps read `@playlofi` too.
 
 A new name replaces the old one, which is then free for someone else. The arcade keeps no list of names: the page reads them from SuiNS.
 
@@ -238,6 +238,7 @@ A new name replaces the old one, which is then free for someone else. The arcade
 | `submit_score_for(arcade, player, game, score, nonce, expires_ms, signature, clock)` | anyone | The same for any game, by its id. |
 | `submit_score(arcade, game, score, nonce, expires_ms, signature, clock)` | player | The same, for the sender. |
 | `set_leaderboard(arcade, blob_id, clock)` | operator | Points the arcade at a new Walrus snapshot. |
+| `refresh_image(badge, arcade)` | holder | Points a badge or a thing to wear at the site the arcade uses now. |
 | `set_signer`, `set_operator`, `set_badge_tiers`, `set_asset_base_url`, `migrate` | `AdminCap` | Configuration. |
 | `best_of`, `plays`, `players`, `top_score`, `top_player`, `has_badge`, `has_item`, `leaderboard_blob_id` | anyone | Getters. They only read. |
 
@@ -272,6 +273,8 @@ To point the badges at a new site (the Website link of all, the pictures of new 
 ```bash
 npx tsx scripts/set-site.ts https://playlofi.xyz
 ```
+
+Pictures already minted keep the site they were given. After the contract that can move them is live, the next time a player signs in the game points their badges and clothes at the current site.
 
 To change the scores for the badges, edit `scripts/badge-scores.ts` and run:
 

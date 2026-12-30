@@ -2,7 +2,7 @@
 export const ARCADE_NAME = 'playlofi';
 export const ARCADE_DOMAIN = `${ARCADE_NAME}.sui`;
 /** Where the names were before the arcade was called Play Lofi. Players who picked one then still go by it. */
-const FIRST_DOMAIN = 'lofiarcade.sui';
+export const FIRST_DOMAIN = 'lofiarcade.sui';
 
 /** What a player typed, written the way SuiNS keeps names. */
 export const tidyName = (typed: string) => typed.trim().toLowerCase();
@@ -19,3 +19,6 @@ export function nameIn(domain: string | null | undefined): string | null {
 	const name = home ? domain!.slice(0, -home.length - 1) : '';
 	return isName(name) ? name : null;
 }
+
+/** A name from before Play Lofi, which other Sui apps still read as the player's default. */
+export const onOldHome = (domain: string | null | undefined) => !!nameIn(domain) && !!domain?.endsWith(`.${FIRST_DOMAIN}`);
