@@ -2,11 +2,11 @@
   <a href="https://playlofi.xyz"><img src="public/art/share.jpg" width="280" alt="Lofi the Yeti with a blue Sui flag on a block of ice, at night under the moon"></a>
 </p>
 
-# Lofi Snow Arcade
+# Play Lofi: Snow Arcade
 
 Many crypto games ask for a wallet before you can play. That keeps out everyone who has none.
 
-Here you open the link and play: five snow games starring **Lofi the Yeti**, built on Sui for **CLAY Hackathon III**. Your scores, badges, name and clothes are saved on Sui, and you never see a transaction.
+Here you open the link and play **Play Lofi: Snow Arcade**: five snow games starring **Lofi the Yeti**, built on Sui for **CLAY Hackathon III**. Your scores, badges, name and clothes are saved on Sui, and you never see a transaction.
 
 **Play it here: [playlofi.xyz](https://playlofi.xyz)**
 

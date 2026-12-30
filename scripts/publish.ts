@@ -94,7 +94,7 @@ if (publisherId) {
 	const badge = `${packageId}::arcade::Badge`;
 	const fields: [string, string][] = [
 		['name', '{name}'],
-		['description', 'Earned with a score of {score} in the Lofi Snow Arcade.'],
+		['description', 'Earned with a score of {score} in Play Lofi: Snow Arcade.'],
 		['image_url', '{image_url}'],
 	];
 	if (site) fields.push(['project_url', site]);

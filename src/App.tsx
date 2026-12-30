@@ -103,7 +103,7 @@ export function App() {
 				<a className="brand" href="#runner" onClick={() => pick('runner')}>
 					<img src="/apple-touch-icon.png?v=3" alt="" width={40} height={40} />
 					<span>
-						Lofi <em>Snow</em> Arcade
+						Play <em>Lofi</em>
 					</span>
 				</a>
 				<div className="topbar-right">
