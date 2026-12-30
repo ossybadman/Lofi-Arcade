@@ -86,6 +86,13 @@ test('Google sign-in returns to the page origin and path', () => {
 	assert.match(file('src/dapp-kit.ts'), /redirectUrl: `\$\{window\.location\.origin\}\$\{window\.location\.pathname\}`/);
 });
 
+test('search engines find the public site and the Privacy page', () => {
+	assert.equal(/<link rel="canonical" href="([^"]+)"/.exec(file('public/privacy.html'))?.[1], 'https://playlofi.xyz/privacy.html');
+	assert.match(file('public/robots.txt'), /Sitemap: https:\/\/playlofi\.xyz\/sitemap\.xml/);
+	assert.match(file('public/sitemap.xml'), /https:\/\/playlofi\.xyz\//);
+	assert.match(file('public/sitemap.xml'), /https:\/\/playlofi\.xyz\/privacy\.html/);
+});
+
 /** The picture is big. Loaded only when the card opens, it would come after the card. */
 test('the picture in the About card is loaded ahead', () => {
 	const app = file('src/App.tsx');
