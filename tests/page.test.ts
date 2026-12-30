@@ -74,10 +74,16 @@ test('a shared link has a picture, its own address, and a line about all five ga
 	const html = file('index.html');
 	const tag = (name: string) => new RegExp(`<meta (?:property|name)="${name}" content="([^"]+)"`).exec(html)?.[1] ?? '';
 	assert.equal(tag('og:type'), 'website');
-	assert.equal(tag('og:url'), 'https://lofi-snow-arcade.vercel.app/');
+	assert.equal(tag('og:url'), 'https://playlofi.xyz/');
 	assert.ok(tag('og:image').startsWith(tag('og:url')));
 	assert.equal(tag('twitter:card'), 'summary');
+	assert.equal(tag('twitter:url'), 'https://playlofi.xyz/');
+	assert.equal(/<link rel="canonical" href="([^"]+)"/.exec(html)?.[1], 'https://playlofi.xyz/');
 	for (const name of ['description', 'og:description']) assert.match(tag(name), /five/i, name);
+});
+
+test('Google sign-in returns to the page origin and path', () => {
+	assert.match(file('src/dapp-kit.ts'), /redirectUrl: `\$\{window\.location\.origin\}\$\{window\.location\.pathname\}`/);
 });
 
 /** The picture is big. Loaded only when the card opens, it would come after the card. */

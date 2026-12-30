@@ -6,7 +6,7 @@
  * to .env.local. Later versions go out with scripts/upgrade.ts.
  *
  * Needs the Sui CLI on PATH (for `sui move build`) and testnet SUI on the signer address.
- *   npx tsx scripts/publish.ts --site https://your-site.vercel.app
+ *   npx tsx scripts/publish.ts --site https://playlofi.xyz
  */
 import { execFileSync } from 'node:child_process';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';

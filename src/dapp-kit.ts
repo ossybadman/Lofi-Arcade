@@ -11,7 +11,13 @@ export const dAppKit = createDAppKit({
 		? [
 				enokiWalletsInitializer({
 					apiKey: ENOKI_API_KEY,
-					providers: { google: { clientId: GOOGLE_CLIENT_ID } },
+					providers: {
+						google: {
+							clientId: GOOGLE_CLIENT_ID,
+							// Google matches this URI exactly: origin and path of the page that opened sign-in.
+							redirectUrl: `${window.location.origin}${window.location.pathname}`,
+						},
+					},
 					// how long a sign in lasts, in Sui epochs of about a day: 30 is the most Enoki allows
 					additionalEpochs: 30,
 				}),
