@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { BADGE_SCORES } from '../scripts/badge-scores.js';
 import { BADGE_DESCRIPTION } from '../scripts/badge-text.js';
 import { COLORS } from '../src/games/draw.js';
 import { SNOW } from '../src/games/snow.js';
@@ -179,4 +180,16 @@ test('the project and the text of the badges on Sui carry the new name', () => {
 	assert.equal(BADGE_DESCRIPTION, 'Earned with a score of {score} in Play Lofi: Snow Arcade.');
 	// new badges get it when the contract is published, and set-site.ts gives it to those already on chain
 	for (const f of ['scripts/publish.ts', 'scripts/set-site.ts']) assert.match(file(f), /'description'[^\n]*BADGE_DESCRIPTION/, f);
+});
+
+test('the README shows the badge scores that go to Sui, and every badge and thing to wear', () => {
+	const readme = file('README.md');
+	const names = { runner: 'Avalanche Run', slide: 'Slippery Slope', stack: 'Snowball Stack', glide: 'Blizzard Glide', hop: 'Iceberg Hop' };
+	for (const id of GAME_IDS) {
+		const row = readme.split(/\r?\n/).find((line) => line.startsWith(`| ${names[id]} | **`)) ?? '';
+		assert.deepEqual([...row.matchAll(/\*\*([\d,]+)\*\*/g)].map((m) => Number(m[1].replace(',', ''))), BADGE_SCORES[id], id);
+	}
+	const pictures = [...readme.matchAll(/src="([^"]+)"/g)].map((m) => m[1]);
+	assert.equal(new Set(pictures.filter((p) => p.startsWith('docs/nfts/'))).size, 45);
+	for (const p of pictures) assert.ok(existsSync(new URL(`../${p}`, import.meta.url)), p);
 });

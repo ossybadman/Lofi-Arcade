@@ -13,19 +13,36 @@ Here you open the link and play **Play Lofi: Snow Arcade**: five snow games star
 It is free and runs in the browser, on computers and on phones.
 
 <p align="center">
-  <img src="docs/avalanche-run.jpg" width="49%" alt="Avalanche Run: Lofi skis down a slope with the shield in his hand">
-  <img src="docs/slippery-slope.jpg" width="49%" alt="Slippery Slope: a sliding puzzle on ice in front of a snowy village">
-  <img src="docs/snowball-stack.jpg" width="49%" alt="Snowball Stack: a tower of snowballs high up on Mount Fuji">
-  <img src="docs/blizzard-glide.jpg" width="49%" alt="Blizzard Glide: Lofi glides through an ice cave under his blue canopy">
-  <img src="docs/iceberg-hop.jpg" width="49%" alt="Iceberg Hop: Lofi jumps from one ice floe to the next">
-  <img src="docs/badges.jpg" width="49%" alt="The badges of a player, and Lofi in a beanie, sunglasses, a hoodie and a cape">
+  <img src="docs/avalanche-run.jpg" width="32%" alt="Avalanche Run: Lofi skis down a slope with the shield in his hand, next to a blue pillow">
+  <img src="docs/blizzard-glide.jpg" width="32%" alt="Blizzard Glide: Lofi glides through an ice cave under his blue canopy">
+  <img src="docs/badges.jpg" width="32%" alt="The badges of a player, and Lofi in a beanie, sunglasses, a hoodie and a cape">
+  <img src="docs/slippery-slope-01.jpg" width="32%" alt="Slippery Slope: Sunrise">
+  <img src="docs/slippery-slope-02.jpg" width="32%" alt="Slippery Slope: Morning">
+  <img src="docs/slippery-slope-03.jpg" width="32%" alt="Slippery Slope: Winter day">
+  <img src="docs/slippery-slope-04.jpg" width="32%" alt="Slippery Slope: Glacier">
+  <img src="docs/slippery-slope-05.jpg" width="32%" alt="Slippery Slope: Afternoon">
+  <img src="docs/slippery-slope-06.jpg" width="32%" alt="Slippery Slope: Golden hour">
+  <img src="docs/slippery-slope-07.jpg" width="32%" alt="Slippery Slope: Cozy dusk">
+  <img src="docs/slippery-slope-08.jpg" width="32%" alt="Slippery Slope: Blue hour">
+  <img src="docs/slippery-slope-09.jpg" width="32%" alt="Slippery Slope: Moonlit pond">
+  <img src="docs/slippery-slope-10.jpg" width="32%" alt="Slippery Slope: Aurora night">
+  <img src="docs/snowball-stack-1.jpg" width="32%" alt="Snowball Stack: at the foot of Mount Fuji">
+  <img src="docs/snowball-stack-2.jpg" width="32%" alt="Snowball Stack: halfway up, between the clouds">
+  <img src="docs/snowball-stack-3.jpg" width="32%" alt="Snowball Stack: at the snow line">
+  <img src="docs/snowball-stack-4.jpg" width="32%" alt="Snowball Stack: above the clouds, under the northern lights">
+  <img src="docs/iceberg-hop-1.jpg" width="32%" alt="Iceberg Hop: at night">
+  <img src="docs/iceberg-hop-2.jpg" width="32%" alt="Iceberg Hop: at first light">
+  <img src="docs/iceberg-hop-3.jpg" width="32%" alt="Iceberg Hop: at dawn">
+  <img src="docs/iceberg-hop-4.jpg" width="32%" alt="Iceberg Hop: in the morning sun">
 </p>
+
+These are all the places you can see: the ten of Slippery Slope from sunrise to the northern lights, the climb up Mount Fuji in Snowball Stack, and the night that turns into morning in Iceberg Hop.
 
 ## Try it in two minutes
 
 1. Press **Play**. No account needed.
 2. Press **Sign in** and continue with Google. Now you have a Sui address, with no wallet and no seed phrase.
-3. Open **Snowball Stack** and reach 30 points. That is your first badge.
+3. Open **Snowball Stack** and reach 20 points. That is your first badge.
 4. When the tower falls, close the page at once. The run saves anyway.
 5. Open the page again and press your circle at the top right. The badge is there, with a beanie and mittens for Lofi.
 6. Press **View on Suiscan** to see all three in your own account.
@@ -62,41 +79,93 @@ There are 45 to earn: 15 badges and 30 things to wear. Nobody can buy one from t
 ### Badges
 
 <p align="center">
-  <img src="public/badges/runner-gold.png" width="110" alt="Avalanche Run Gold Badge">
-  <img src="public/badges/slide-gold.png" width="110" alt="Slippery Slope Gold Badge">
-  <img src="public/badges/stack-gold.png" width="110" alt="Snowball Stack Gold Badge">
-  <img src="public/badges/glide-gold.png" width="110" alt="Blizzard Glide Gold Badge">
-  <img src="public/badges/hop-gold.png" width="110" alt="Iceberg Hop Gold Badge">
+  <img src="docs/nfts/runner-bronze.webp" width="110" alt="Avalanche Run Bronze Badge">
+  <img src="docs/nfts/slide-bronze.webp" width="110" alt="Slippery Slope Bronze Badge">
+  <img src="docs/nfts/stack-bronze.webp" width="110" alt="Snowball Stack Bronze Badge">
+  <img src="docs/nfts/glide-bronze.webp" width="110" alt="Blizzard Glide Bronze Badge">
+  <img src="docs/nfts/hop-bronze.webp" width="110" alt="Iceberg Hop Bronze Badge">
+</p>
+
+<p align="center">
+  <img src="docs/nfts/runner-silver.webp" width="110" alt="Avalanche Run Silver Badge">
+  <img src="docs/nfts/slide-silver.webp" width="110" alt="Slippery Slope Silver Badge">
+  <img src="docs/nfts/stack-silver.webp" width="110" alt="Snowball Stack Silver Badge">
+  <img src="docs/nfts/glide-silver.webp" width="110" alt="Blizzard Glide Silver Badge">
+  <img src="docs/nfts/hop-silver.webp" width="110" alt="Iceberg Hop Silver Badge">
+</p>
+
+<p align="center">
+  <img src="docs/nfts/runner-gold.webp" width="110" alt="Avalanche Run Gold Badge">
+  <img src="docs/nfts/slide-gold.webp" width="110" alt="Slippery Slope Gold Badge">
+  <img src="docs/nfts/stack-gold.webp" width="110" alt="Snowball Stack Gold Badge">
+  <img src="docs/nfts/glide-gold.webp" width="110" alt="Blizzard Glide Gold Badge">
+  <img src="docs/nfts/hop-gold.webp" width="110" alt="Iceberg Hop Gold Badge">
 </p>
 
 Every game has a **Bronze, Silver and Gold** badge. Reach the score, and the contract sends the badge to your account when it saves the run. A very good first run can bring all three at once. Each account gets each badge once.
 
 ### Clothes
 
+**With a Bronze badge**
+
 <p align="center">
-  <img src="public/items/beanie.png" width="80" alt="Beanie">
-  <img src="public/items/ski-goggles.png" width="80" alt="Ski Goggles">
-  <img src="public/items/hoodie.png" width="80" alt="Hoodie">
-  <img src="public/items/cape.png" width="80" alt="Cape">
-  <img src="public/items/track-pants.png" width="80" alt="Track Pants">
-  <img src="public/items/sneakers.png" width="80" alt="Sneakers">
-  <img src="public/items/swim-ring.png" width="80" alt="Swim Ring">
-  <img src="public/items/crown.png" width="80" alt="Crown">
+  <img src="docs/nfts/ski-goggles.webp" width="74" alt="Ski Goggles">
+  <img src="docs/nfts/scarf.webp" width="74" alt="Scarf">
+  <img src="docs/nfts/cap.webp" width="74" alt="Cap">
+  <img src="docs/nfts/slides.webp" width="74" alt="Slides">
+  <img src="docs/nfts/beanie.webp" width="74" alt="Beanie">
+  <img src="docs/nfts/mittens.webp" width="74" alt="Mittens">
+  <img src="docs/nfts/cape.webp" width="74" alt="Cape">
+  <img src="docs/nfts/belt-bag.webp" width="74" alt="Belt Bag">
+  <img src="docs/nfts/swim-ring.webp" width="74" alt="Swim Ring">
+  <img src="docs/nfts/soccer-jersey.webp" width="74" alt="Soccer Jersey">
+</p>
+
+**With a Silver badge**
+
+<p align="center">
+  <img src="docs/nfts/snow-pants.webp" width="74" alt="Snow Pants">
+  <img src="docs/nfts/boots.webp" width="74" alt="Boots">
+  <img src="docs/nfts/t-shirt.webp" width="74" alt="T-Shirt">
+  <img src="docs/nfts/track-pants.webp" width="74" alt="Track Pants">
+  <img src="docs/nfts/gloves.webp" width="74" alt="Gloves">
+  <img src="docs/nfts/hoodie.webp" width="74" alt="Hoodie">
+  <img src="docs/nfts/overalls.webp" width="74" alt="Overalls">
+  <img src="docs/nfts/fleece-jacket.webp" width="74" alt="Fleece Jacket">
+  <img src="docs/nfts/swim-shorts.webp" width="74" alt="Swim Shorts">
+  <img src="docs/nfts/sneakers.webp" width="74" alt="Sneakers">
+</p>
+
+**With a Gold badge**
+
+<p align="center">
+  <img src="docs/nfts/parka.webp" width="74" alt="Parka">
+  <img src="docs/nfts/fur-hat.webp" width="74" alt="Fur Hat">
+  <img src="docs/nfts/crown.webp" width="74" alt="Crown">
+  <img src="docs/nfts/gold-medal.webp" width="74" alt="Gold Medal">
+  <img src="docs/nfts/sweater.webp" width="74" alt="Sweater">
+  <img src="docs/nfts/headphones.webp" width="74" alt="Headphones">
+  <img src="docs/nfts/backpack.webp" width="74" alt="Backpack">
+  <img src="docs/nfts/helmet.webp" width="74" alt="Helmet">
+  <img src="docs/nfts/sunglasses.webp" width="74" alt="Sunglasses">
+  <img src="docs/nfts/basketball-jersey.webp" width="74" alt="Basketball Jersey">
 </p>
 
 Every badge comes with two things for Lofi to wear, and each of them is an NFT of its own. Press your circle at the top right to dress him. He can wear many at once, and he wears them in all five games.
 
 ### What you earn, and when
 
-The scores are for Bronze / Silver / Gold, and so are the clothes.
+Reach the score in one run, and you get the badge and both things to wear.
 
-| Game | Id | Thresholds | To wear |
+| Game | Bronze | Silver | Gold |
 | --- | --- | --- | --- |
-| Avalanche Run | 0 | 5,000 / 15,000 / 40,000 | Ski Goggles, Scarf / Snow Pants, Boots / Parka, Fur Hat |
-| Snowball Stack | 1 | 30 / 75 / 150 | Beanie, Mittens / Gloves, Hoodie / Sweater, Headphones |
-| Iceberg Hop | 2 | 100 / 250 / 500 | Swim Ring, Soccer Jersey / Swim Shorts, Sneakers / Sunglasses, Basketball Jersey |
-| Slippery Slope | 3 | 100 / 250 / 500 | Cap, Slides / T-Shirt, Track Pants / Crown, Gold Medal |
-| Blizzard Glide | 4 | 1,000 / 2,500 / 5,000 | Cape, Belt Bag / Overalls, Fleece Jacket / Backpack, Helmet |
+| Avalanche Run | **1,000**<br>Ski Goggles, Scarf | **2,500**<br>Snow Pants, Boots | **5,000**<br>Parka, Fur Hat |
+| Slippery Slope | **100**<br>Cap, Slides | **250**<br>T-Shirt, Track Pants | **500**<br>Crown, Gold Medal |
+| Snowball Stack | **20**<br>Beanie, Mittens | **60**<br>Gloves, Hoodie | **120**<br>Sweater, Headphones |
+| Blizzard Glide | **500**<br>Cape, Belt Bag | **1,250**<br>Overalls, Fleece Jacket | **2,500**<br>Backpack, Helmet |
+| Iceberg Hop | **25**<br>Swim Ring, Soccer Jersey | **60**<br>Swim Shorts, Sneakers | **100**<br>Sunglasses, Basketball Jersey |
+
+Bronze is there for a good first try. Gold takes a very good run.
 
 ### On Sui
 
@@ -194,12 +263,18 @@ sui move test --path move/lofi_arcade
 npx tsx scripts/publish.ts --site https://playlofi.xyz
 ```
 
-`publish.ts` writes `PACKAGE_ID`, `ORIGINAL_PACKAGE_ID`, `UPGRADE_CAP_ID`, `ARCADE_ID` and `ADMIN_CAP_ID` to `.env.local`, sets the ticket signer key on chain, sets the badge image URL, and creates the badge Display.
+`publish.ts` writes `PACKAGE_ID`, `ORIGINAL_PACKAGE_ID`, `UPGRADE_CAP_ID`, `ARCADE_ID` and `ADMIN_CAP_ID` to `.env.local`, sets the ticket signer key and the badge scores on chain, sets the badge image URL, and creates the badge Display.
 
 To point the badges at a new site (the Website link of all, the pictures of new ones) and set the line under them:
 
 ```bash
 npx tsx scripts/set-site.ts https://playlofi.xyz
+```
+
+To change the scores for the badges, edit `scripts/badge-scores.ts` and run:
+
+```bash
+npx tsx scripts/set-badges.ts
 ```
 
 ### Upgrading the contract

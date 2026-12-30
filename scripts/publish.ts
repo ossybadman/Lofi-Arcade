@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Transaction } from '@mysten/sui/transactions';
+import { setBadgeScores } from './badge-scores.js';
 import { BADGE_DESCRIPTION } from './badge-text.js';
 import { config, updateEnvFile } from './env-file.js';
 
@@ -78,6 +79,7 @@ setup.moveCall({
 	target: `${packageId}::arcade::set_signer`,
 	arguments: [setup.object(adminCapId), setup.object(arcadeId), setup.pure.vector('u8', Array.from(signer.getPublicKey().toRawBytes()))],
 });
+setBadgeScores(setup, { packageId, adminCapId, arcadeId });
 if (site) {
 	setup.moveCall({
 		target: `${packageId}::arcade::set_asset_base_url`,
