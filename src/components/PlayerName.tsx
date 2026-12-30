@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { ARCADE_NAME, NAME_RULE, isName } from '../../shared/names';
 import { nameKey, pickName, useName } from '../lib/names';
 
-/** A name the way the arcade always writes it: ossy@lofiarcade, with the arcade's part quieter. */
+/** A name the way the arcade always writes it: ossy@playlofi, with the arcade's part quieter. */
 export function Handle({ name }: { name: string }) {
 	return (
 		<>

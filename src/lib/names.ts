@@ -5,7 +5,7 @@ import { offerName, takeName } from './api';
 
 export const nameKey = (player: string | undefined) => ['name', player];
 
-/** The name a player picked, such as ossy for ossy@lofiarcade, or null while they have none. */
+/** The name a player picked, such as ossy for ossy@playlofi, or null while they have none. */
 export function useName(player: string | undefined) {
 	return useQuery({
 		queryKey: nameKey(player),

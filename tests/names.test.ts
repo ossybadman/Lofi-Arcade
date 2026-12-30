@@ -17,15 +17,17 @@ test('what a player types is tidied first', () => {
 });
 
 test('names are written the SuiNS way', () => {
-	assert.equal(domainOf('ossy'), 'ossy.lofiarcade.sui');
+	assert.equal(domainOf('ossy'), 'ossy.playlofi.sui');
 	assert.ok(isValidSuiNSName(domainOf('snow-yeti')));
 	assert.equal(normalizeSuiNSName(domainOf('ossy'), 'at'), `ossy@${ARCADE_NAME}`);
-	assert.equal(ARCADE_NAME, 'lofiarcade');
+	assert.equal(ARCADE_NAME, 'playlofi');
 });
 
 test('only names the arcade gave out are shown', () => {
+	assert.equal(nameIn('ossy.playlofi.sui'), 'ossy');
+	// a name from before the arcade was called Play Lofi is still the player's
 	assert.equal(nameIn('ossy.lofiarcade.sui'), 'ossy');
-	for (const other of [null, 'ossy.sui', 'lofiarcade.sui', 'x.ossy.lofiarcade.sui', 'ossy.notlofiarcade.sui']) assert.equal(nameIn(other), null);
+	for (const other of [null, 'ossy.sui', 'playlofi.sui', 'lofiarcade.sui', 'x.ossy.playlofi.sui', 'ossy.notplaylofi.sui']) assert.equal(nameIn(other), null);
 });
 
 const SUINS_NFT = '0x' + 'ee'.repeat(32);
@@ -95,21 +97,42 @@ test('a player gets a name with one signature, and the arcade pays', async () =>
 	assert.deepEqual(calls, [], 'nothing is made before the player has signed');
 
 	assert.equal(await giveName(offer.token, await sign(offer.bytes)), 'ossy');
-	assert.deepEqual(calls, [`new_leaf ossy.lofiarcade.sui ${PLAYER}`]);
+	assert.deepEqual(calls, [`new_leaf ossy.playlofi.sui ${PLAYER}`]);
 	assert.deepEqual(executed, [
-		{ sender: PLAYER, payer: arcade.toSuiAddress(), calls: ['set_reverse_lookup ossy.lofiarcade.sui'], signers: [PLAYER, arcade.toSuiAddress()] },
+		{ sender: PLAYER, payer: arcade.toSuiAddress(), calls: ['set_reverse_lookup ossy.playlofi.sui'], signers: [PLAYER, arcade.toSuiAddress()] },
 	]);
 });
 
 test('a new name replaces the old one', async () => {
+	const { offerName, giveName, calls } = await names({ held: { 'ossy.playlofi.sui': PLAYER }, known: 'ossy.playlofi.sui' });
+	const offer = await offerName(PLAYER, 'yeti99');
+	await giveName(offer.token, await sign(offer.bytes));
+	assert.deepEqual(calls, ['remove_leaf ossy.playlofi.sui', `new_leaf yeti99.playlofi.sui ${PLAYER}`]);
+});
+
+test('a player with a name from before the new brand can keep it or change it', async () => {
+	const before = { held: { 'ossy.lofiarcade.sui': PLAYER, 'ossy.playlofi.sui': PLAYER }, known: 'ossy.lofiarcade.sui' };
+	const same = await names(before);
+	const kept = await same.offerName(PLAYER, 'ossy');
+	assert.equal(await same.giveName(kept.token, await sign(kept.bytes)), 'ossy');
+	assert.deepEqual(same.calls, []);
+	assert.deepEqual(same.executed[0].calls, ['set_reverse_lookup ossy.playlofi.sui']);
+
+	const other = await names(before);
+	const offer = await other.offerName(PLAYER, 'yeti99');
+	await other.giveName(offer.token, await sign(offer.bytes));
+	assert.deepEqual(other.calls, ['remove_leaf ossy.playlofi.sui', `new_leaf yeti99.playlofi.sui ${PLAYER}`]);
+});
+
+test('an old name that was never made under the new one is not removed there', async () => {
 	const { offerName, giveName, calls } = await names({ held: { 'ossy.lofiarcade.sui': PLAYER }, known: 'ossy.lofiarcade.sui' });
 	const offer = await offerName(PLAYER, 'yeti99');
 	await giveName(offer.token, await sign(offer.bytes));
-	assert.deepEqual(calls, ['remove_leaf ossy.lofiarcade.sui', `new_leaf yeti99.lofiarcade.sui ${PLAYER}`]);
+	assert.deepEqual(calls, [`new_leaf yeti99.playlofi.sui ${PLAYER}`]);
 });
 
 test('a name that was made but never finished goes to the same player', async () => {
-	const { offerName, giveName, calls, executed } = await names({ held: { 'ossy.lofiarcade.sui': PLAYER } });
+	const { offerName, giveName, calls, executed } = await names({ held: { 'ossy.playlofi.sui': PLAYER } });
 	const offer = await offerName(PLAYER, 'ossy');
 	assert.equal(await giveName(offer.token, await sign(offer.bytes)), 'ossy');
 	assert.deepEqual(calls, []);
@@ -120,16 +143,16 @@ test('two players saving a name at the same moment both get one', async () => {
 	const { offerName, giveName, calls } = await names({ busy: 1 });
 	const offer = await offerName(PLAYER, 'ossy');
 	assert.equal(await giveName(offer.token, await sign(offer.bytes)), 'ossy');
-	assert.deepEqual(calls, [`new_leaf ossy.lofiarcade.sui ${PLAYER}`]);
+	assert.deepEqual(calls, [`new_leaf ossy.playlofi.sui ${PLAYER}`]);
 });
 
 test('names that are taken, wrong, rude or pass as the arcade are refused', async () => {
-	const { offerName, NameError } = await names({ held: { 'taken.lofiarcade.sui': OTHER } });
+	const { offerName, NameError } = await names({ held: { 'taken.playlofi.sui': OTHER } });
 	const refused = (name: string, status: number, message: RegExp) =>
 		assert.rejects(offerName(PLAYER, name), (e: Error & { status?: number }) => e instanceof NameError && e.status === status && message.test(e.message), name);
 	await refused('taken', 409, /taken/);
 	await refused('no', 400, /3 to 15/);
-	for (const name of ['fuck', 'f-u-c-k', 'sh1t', 'nazi', 'lofi', 'lofi-arcade', 'admin1', 'official-lofi']) await refused(name, 400, /another/);
+	for (const name of ['fuck', 'f-u-c-k', 'sh1t', 'nazi', 'lofi', 'lofi-arcade', 'play-lofi', 'admin1', 'official-lofi']) await refused(name, 400, /another/);
 	for (const name of ['class', 'lofi99', 'suits', 'modest']) await offerName(PLAYER, name);
 });
 
@@ -147,7 +170,7 @@ test('only the player can take the name they were offered', async () => {
 
 test('API: names are only for players who signed in with Google', async (t) => {
 	t.mock.method(console, 'error', () => undefined);
-	const { calls } = await names({ held: { 'taken.lofiarcade.sui': OTHER } });
+	const { calls } = await names({ held: { 'taken.playlofi.sui': OTHER } });
 	const { POST } = await import('../api/name.js');
 	const post = async (body: unknown) => {
 		const r = await POST(new Request('http://x', { method: 'POST', body: JSON.stringify(body) }));

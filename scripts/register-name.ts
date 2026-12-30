@@ -1,6 +1,6 @@
 /**
  * Registers the arcade's own SuiNS name for a year, or adds a year when the arcade already has it.
- * Every player's name sits under it: ossy@lofiarcade is short for ossy.lofiarcade.sui.
+ * Every player's name sits under it: ossy@playlofi is short for ossy.playlofi.sui.
  *
  *   npx tsx scripts/register-name.ts            show the price only
  *   npx tsx scripts/register-name.ts --confirm  pay for it

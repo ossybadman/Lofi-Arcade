@@ -106,10 +106,12 @@ async function makeName(player: string, name: string) {
 	if (!record?.nftId) throw new Error(`The arcade does not have ${ARCADE_DOMAIN}.`);
 	const parentNft = record.nftId;
 	const old = nameIn((await client.defaultNameServiceName({ address: player })).data.name);
+	// a name from before the arcade's new one may not be there under the new one
+	const replaces = old && (await client.resolveNameServiceAddress({ name: domainOf(old) })).address === player;
 	for (let attempt = 1; ; attempt++) {
 		const tx = new Transaction();
 		const names = new SuinsTransaction(kit, tx);
-		if (old) names.removeLeafSubName({ parentNft, name: domainOf(old) });
+		if (replaces) names.removeLeafSubName({ parentNft, name: domainOf(old) });
 		names.createLeafSubName({ parentNft, name: domainOf(name), targetAddress: player });
 		try {
 			const sent = await client.signAndExecuteTransaction({ transaction: tx, signer: arcadeSigner() });
@@ -128,7 +130,7 @@ async function makeName(player: string, name: string) {
 const rude = new RegExpMatcher({ ...englishDataset.build(), ...englishRecommendedTransformers });
 const NEVER = /admin|moderator|official|support|nazi|hitler|kkk/;
 /** Names that would pass as the arcade, the Lofi team or Sui. */
-const RESERVED = ['arcade', 'enoki', 'help', 'lofi', 'lofiarcade', 'lofisnowarcade', 'lofiteam', 'lofitheyeti', 'mod', 'mysten', 'staff', 'sui', 'suins', 'team', 'walrus'];
+const RESERVED = ['arcade', 'enoki', 'help', 'lofi', 'lofiarcade', 'lofisnowarcade', 'lofiteam', 'lofitheyeti', 'mod', 'mysten', 'playlofi', 'staff', 'sui', 'suins', 'team', 'walrus'];
 
 function isWelcome(name: string) {
 	const plain = name.replaceAll('-', '');

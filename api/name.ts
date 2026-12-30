@@ -5,7 +5,7 @@ import { fail, isSuiAddress, json, readJson } from './_lib/http.js';
 import { NameError, giveName, offerName } from './_lib/names.js';
 
 /**
- * Gives a signed in player a name such as ossy@lofiarcade, in two steps that the page takes by itself:
+ * Gives a signed in player a name such as ossy@playlofi, in two steps that the page takes by itself:
  * POST { player, name } -> { bytes, token }: the name is free, and `bytes` is what the player's account signs.
  * POST { token, signature } -> { name }: the name is theirs.
  */

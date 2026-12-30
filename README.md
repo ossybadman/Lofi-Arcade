@@ -68,7 +68,7 @@ In every game a blue Sui flag stands where your best run ended.
 
 Anyone can play as a guest. **Sign in with Google (zkLogin)** and every run is saved on Sui the moment it ends. Then you can:
 
-- pick a name such as `snowy@lofiarcade`
+- pick a name such as `snowy@playlofi`
 - climb a leaderboard stored on **Walrus**
 - earn NFTs: badges, and clothes for Lofi
 
@@ -183,7 +183,7 @@ Bronze is there for a good first try. Gold takes a very good run.
 | **Signed score tickets** | The game server checks each run, then signs an ed25519 ticket that names the player. The contract verifies it with `sui::ed25519` before it records the score. Each ticket can be used once and expires after 10 minutes. |
 | **zkLogin via Enoki** | "Continue with Google" gives players a Sui address with no wallet install and no seed phrase. A sign in lasts about 30 days. |
 | **Sponsored transactions** | The server sends each save itself and Enoki pays the gas, so players never sign anything and never need SUI. If Enoki is down, the arcade's own account pays. |
-| **SuiNS** | Players pick a name such as `snowy@lofiarcade`, and the leaderboard shows it in place of their address. Every name is a subname of the arcade's own `lofiarcade.sui`, so any Sui app can read it. |
+| **SuiNS** | Players pick a name such as `snowy@playlofi`, and the leaderboard shows it in place of their address. Every name is a subname of the arcade's own `playlofi.sui`, so any Sui app can read it. |
 | **Walrus** | The leaderboard and play counts (top 100 per game, every player's best, runs per day) are stored as JSON blobs on Walrus. The `Arcade` object stores the current blob id, so anyone can check the leaderboard against the chain. |
 
 ```mermaid
@@ -214,11 +214,13 @@ A browser game can't fully stop cheating, but this setup makes it hard to post f
 
 ### Player names on SuiNS
 
-`snowy@lofiarcade` is short for `snowy.lofiarcade.sui`. The player types it and the rest happens by itself:
+`snowy@playlofi` is short for `snowy.playlofi.sui`. The player types it and the rest happens by itself:
 
 1. The page sends the name to `/api/name`. The server checks that it is free and polite, then returns a small transaction that sets it as the player's name.
 2. The player's Google sign in signs that transaction in the background. This proves that the address is theirs.
-3. The server makes the name under `lofiarcade.sui` and sends the signed transaction. The arcade pays for both.
+3. The server makes the name under `playlofi.sui` and sends the signed transaction. The arcade pays for both.
+
+Names from before the arcade was called Play Lofi ended in `@lofiarcade`. Their players keep them, and the game shows them as `@playlofi`.
 
 A new name replaces the old one, which is then free for someone else. The arcade keeps no list of names: the page reads them from SuiNS.
 
