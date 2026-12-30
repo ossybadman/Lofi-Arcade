@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Transaction } from '@mysten/sui/transactions';
+import { BADGE_DESCRIPTION } from './badge-text.js';
 import { config, updateEnvFile } from './env-file.js';
 
 const cfg = config();
@@ -94,7 +95,7 @@ if (publisherId) {
 	const badge = `${packageId}::arcade::Badge`;
 	const fields: [string, string][] = [
 		['name', '{name}'],
-		['description', 'Earned with a score of {score} in Play Lofi: Snow Arcade.'],
+		['description', BADGE_DESCRIPTION],
 		['image_url', '{image_url}'],
 	];
 	if (site) fields.push(['project_url', site]);

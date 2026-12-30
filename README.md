@@ -47,15 +47,64 @@ It is free and runs in the browser, on computers and on phones.
 
 In every game a blue Sui flag stands where your best run ended.
 
-## Scores, names and badges
+## Scores and names
 
 Anyone can play as a guest. **Sign in with Google (zkLogin)** and every run is saved on Sui the moment it ends. Then you can:
 
 - pick a name such as `snowy@lofiarcade`
 - climb a leaderboard stored on **Walrus**
-- earn **Bronze, Silver and Gold badge NFTs**, which you find in the account menu
+- earn NFTs: badges, and clothes for Lofi
 
-Every badge brings two things for Lofi to wear in all the games, from ski goggles to a crown. There are 30 in all, each an NFT in the same collection as the badges, and he can wear many at once.
+## The NFTs: badges and clothes
+
+There are 45 to earn: 15 badges and 30 things to wear. Nobody can buy one from the arcade. You get them by playing, and the arcade pays the gas.
+
+### Badges
+
+<p align="center">
+  <img src="public/badges/runner-gold.png" width="110" alt="Avalanche Run Gold Badge">
+  <img src="public/badges/slide-gold.png" width="110" alt="Slippery Slope Gold Badge">
+  <img src="public/badges/stack-gold.png" width="110" alt="Snowball Stack Gold Badge">
+  <img src="public/badges/glide-gold.png" width="110" alt="Blizzard Glide Gold Badge">
+  <img src="public/badges/hop-gold.png" width="110" alt="Iceberg Hop Gold Badge">
+</p>
+
+Every game has a **Bronze, Silver and Gold** badge. Reach the score, and the contract sends the badge to your account when it saves the run. A very good first run can bring all three at once. Each account gets each badge once.
+
+### Clothes
+
+<p align="center">
+  <img src="public/items/beanie.png" width="80" alt="Beanie">
+  <img src="public/items/ski-goggles.png" width="80" alt="Ski Goggles">
+  <img src="public/items/hoodie.png" width="80" alt="Hoodie">
+  <img src="public/items/cape.png" width="80" alt="Cape">
+  <img src="public/items/track-pants.png" width="80" alt="Track Pants">
+  <img src="public/items/sneakers.png" width="80" alt="Sneakers">
+  <img src="public/items/swim-ring.png" width="80" alt="Swim Ring">
+  <img src="public/items/crown.png" width="80" alt="Crown">
+</p>
+
+Every badge comes with two things for Lofi to wear, and each of them is an NFT of its own. Press your circle at the top right to dress him. He can wear many at once, and he wears them in all five games.
+
+### What you earn, and when
+
+The scores are for Bronze / Silver / Gold, and so are the clothes.
+
+| Game | Id | Thresholds | To wear |
+| --- | --- | --- | --- |
+| Avalanche Run | 0 | 5,000 / 15,000 / 40,000 | Ski Goggles, Scarf / Snow Pants, Boots / Parka, Fur Hat |
+| Snowball Stack | 1 | 30 / 75 / 150 | Beanie, Mittens / Gloves, Hoodie / Sweater, Headphones |
+| Iceberg Hop | 2 | 100 / 250 / 500 | Swim Ring, Soccer Jersey / Swim Shorts, Sneakers / Sunglasses, Basketball Jersey |
+| Slippery Slope | 3 | 100 / 250 / 500 | Cap, Slides / T-Shirt, Track Pants / Crown, Gold Medal |
+| Blizzard Glide | 4 | 1,000 / 2,500 / 5,000 | Cape, Belt Bag / Overalls, Fleece Jacket / Backpack, Helmet |
+
+### On Sui
+
+- Badges and clothes are one Move type, `arcade::Badge`, so they make [one collection](https://suiscan.xyz/testnet/collection/0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380::arcade::Badge).
+- Each one holds its name, its game, its level, the score that earned it and its picture. Sui Display shows them in wallets and explorers.
+- They are yours. The type has `key` and `store`, so you can send them to anyone.
+- The game looks at what your account holds. If someone sends you a cape, your Lofi can wear it.
+- They are on Sui testnet, so they are not worth money.
 
 ## How it uses the Sui stack
 
@@ -121,16 +170,7 @@ A new name replaces the old one, which is then free for someone else. The arcade
 | `set_signer`, `set_operator`, `set_badge_tiers`, `set_asset_base_url`, `migrate` | `AdminCap` | Configuration. |
 | `best_of`, `plays`, `players`, `top_score`, `top_player`, `has_badge`, `has_item`, `leaderboard_blob_id` | anyone | Getters. They only read. |
 
-Badge thresholds (bronze / silver / gold), and what each badge brings for Lofi to wear:
-
-| Game | Id | Thresholds | To wear |
-| --- | --- | --- | --- |
-| Avalanche Run | 0 | 5,000 / 15,000 / 40,000 | Ski Goggles, Scarf / Snow Pants, Boots / Parka, Fur Hat |
-| Snowball Stack | 1 | 30 / 75 / 150 | Beanie, Mittens / Gloves, Hoodie / Sweater, Headphones |
-| Iceberg Hop | 2 | 100 / 250 / 500 | Swim Ring, Soccer Jersey / Swim Shorts, Sneakers / Sunglasses, Basketball Jersey |
-| Slippery Slope | 3 | 100 / 250 / 500 | Cap, Slides / T-Shirt, Track Pants / Crown, Gold Medal |
-| Blizzard Glide | 4 | 1,000 / 2,500 / 5,000 | Cape, Belt Bag / Overalls, Fleece Jacket / Backpack, Helmet |
-
+The scores for each badge, and what comes with it, are under [What you earn, and when](#what-you-earn-and-when).
 **Deployed on Sui testnet:**
 
 - Package, first version: [`0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380`](https://suiscan.xyz/testnet/object/0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380)
@@ -156,7 +196,7 @@ npx tsx scripts/publish.ts --site https://playlofi.xyz
 
 `publish.ts` writes `PACKAGE_ID`, `ORIGINAL_PACKAGE_ID`, `UPGRADE_CAP_ID`, `ARCADE_ID` and `ADMIN_CAP_ID` to `.env.local`, sets the ticket signer key on chain, sets the badge image URL, and creates the badge Display.
 
-To point badges that are already on chain at a new site:
+To point the badges at a new site (the Website link of all, the pictures of new ones) and set the line under them:
 
 ```bash
 npx tsx scripts/set-site.ts https://playlofi.xyz
@@ -175,7 +215,7 @@ npx tsx scripts/upgrade.ts             # add --migrate if you bumped VERSION
 ### zkLogin and gas sponsorship
 
 1. Create an app in the [Enoki portal](https://portal.enoki.mystenlabs.com). Add a **public** key (browser) and a **private** key (server).
-2. Create a Google OAuth **Web client** ID. Add each site origin you use (`https://playlofi.xyz`, and `https://lofi-snow-arcade.vercel.app` if that host should still sign in) as an authorized JavaScript origin, and add the matching redirect URI with a trailing slash (`https://playlofi.xyz/`). Register the client ID in Enoki, and add the same origins to the Enoki app.
+2. Create a Google OAuth **Web client** ID. Add each site origin you use (`https://playlofi.xyz`, and `https://lofi-snow-arcade.vercel.app` if that host should still sign in) as an authorized JavaScript origin, and add the matching redirect URI with a trailing slash (`https://playlofi.xyz/`). Register the client ID in Enoki. If the Enoki app has a list of allowed origins, add the same ones there.
 3. Set `VITE_ENOKI_API_KEY`, `VITE_GOOGLE_CLIENT_ID` and `ENOKI_PRIVATE_KEY`.
 
 The server names the one Move call it wants sponsored in each request, so there is no call to allow in the portal. Without the private key, the arcade's own account pays the (tiny) gas. Without the public key and the client ID nobody can sign in, and the games are for guests only.

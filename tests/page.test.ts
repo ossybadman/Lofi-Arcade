@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { BADGE_DESCRIPTION } from '../scripts/badge-text.js';
 import { COLORS } from '../src/games/draw.js';
 import { SNOW } from '../src/games/snow.js';
 import { GAME_IDS } from '../src/games/types.js';
@@ -171,4 +172,11 @@ test('the Privacy page ends with its snow: pulled further, there is only more sk
 	// as a page of its own: behind it is one color, the one of the end that is nearer
 	const behind = new Function(`return ${/const behind = ([^\n]+);\r?\n/.exec(page)?.[1]}`)();
 	assert.deepEqual([behind(-40, 281), behind(0, 281), behind(281, 281), behind(420, 281)], [ends[0], ends[0], ends[1], ends[1]]);
+});
+
+test('the project and the text of the badges on Sui carry the new name', () => {
+	for (const f of ['package.json', 'package-lock.json']) assert.equal((JSON.parse(file(f)) as { name: string }).name, 'play-lofi', f);
+	assert.equal(BADGE_DESCRIPTION, 'Earned with a score of {score} in Play Lofi: Snow Arcade.');
+	// new badges get it when the contract is published, and set-site.ts gives it to those already on chain
+	for (const f of ['scripts/publish.ts', 'scripts/set-site.ts']) assert.match(file(f), /'description'[^\n]*BADGE_DESCRIPTION/, f);
 });
