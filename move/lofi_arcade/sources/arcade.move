@@ -70,7 +70,7 @@ public struct Arcade has key {
     /// Walrus blob id of the latest leaderboard snapshot.
     leaderboard_blob_id: String,
     leaderboard_updated_ms: u64,
-    /// Base URL for badge images, e.g. "https://lofi-arcade.vercel.app".
+    /// Base URL for badge images, e.g. "https://playlofi.xyz".
     asset_base_url: String,
 }
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://lofi-snow-arcade.vercel.app"><img src="public/art/share.jpg" width="280" alt="Lofi the Yeti with a blue Sui flag on a block of ice, at night under the moon"></a>
+  <a href="https://playlofi.xyz"><img src="public/art/share.jpg" width="280" alt="Lofi the Yeti with a blue Sui flag on a block of ice, at night under the moon"></a>
 </p>
 
 # Lofi Snow Arcade
@@ -8,7 +8,7 @@ Many crypto games ask for a wallet before you can play. That keeps out everyone 
 
 Here you open the link and play: five snow games starring **Lofi the Yeti**, built on Sui for **CLAY Hackathon III**. Your scores, badges, name and clothes are saved on Sui, and you never see a transaction.
 
-**Play it here: [lofi-snow-arcade.vercel.app](https://lofi-snow-arcade.vercel.app)**
+**Play it here: [playlofi.xyz](https://playlofi.xyz)**
 
 It is free and runs in the browser, on computers and on phones.
 
@@ -151,10 +151,16 @@ Publish the contract (needs the [Sui CLI](https://docs.sui.io/guides/developer/g
 
 ```bash
 sui move test --path move/lofi_arcade
-npx tsx scripts/publish.ts --site https://your-site.vercel.app
+npx tsx scripts/publish.ts --site https://playlofi.xyz
 ```
 
 `publish.ts` writes `PACKAGE_ID`, `ORIGINAL_PACKAGE_ID`, `UPGRADE_CAP_ID`, `ARCADE_ID` and `ADMIN_CAP_ID` to `.env.local`, sets the ticket signer key on chain, sets the badge image URL, and creates the badge Display.
+
+To point badges that are already on chain at a new site:
+
+```bash
+npx tsx scripts/set-site.ts https://playlofi.xyz
+```
 
 ### Upgrading the contract
 
@@ -169,7 +175,7 @@ npx tsx scripts/upgrade.ts             # add --migrate if you bumped VERSION
 ### zkLogin and gas sponsorship
 
 1. Create an app in the [Enoki portal](https://portal.enoki.mystenlabs.com). Add a **public** key (browser) and a **private** key (server).
-2. Create a Google OAuth **Web client** ID. Add your site's URL as an authorized JavaScript origin and redirect URI, and register the client ID in Enoki.
+2. Create a Google OAuth **Web client** ID. Add each site origin you use (`https://playlofi.xyz`, and `https://lofi-snow-arcade.vercel.app` if that host should still sign in) as an authorized JavaScript origin, and add the matching redirect URI with a trailing slash (`https://playlofi.xyz/`). Register the client ID in Enoki, and add the same origins to the Enoki app.
 3. Set `VITE_ENOKI_API_KEY`, `VITE_GOOGLE_CLIENT_ID` and `ENOKI_PRIVATE_KEY`.
 
 The server names the one Move call it wants sponsored in each request, so there is no call to allow in the portal. Without the private key, the arcade's own account pays the (tiny) gas. Without the public key and the client ID nobody can sign in, and the games are for guests only.
@@ -186,7 +192,7 @@ Run it again before the year ends to add another one.
 
 ### Environment variables
 
-See [`.env.example`](.env.example). `VITE_*` values are public and built into the page. Everything else stays on the server. Set them in the Vercel project settings.
+See [`.env.example`](.env.example). `VITE_*` values are public and built into the page. Everything else stays on the server. Set them in the Vercel project settings. `SITE_URL` is the public site (`https://playlofi.xyz`) used when publishing or updating badge links.
 
 ## Tests
 
