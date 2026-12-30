@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "competition": {
+      "commit": "1a13d448acb0de2e63b3f0997939088297409408",
+      "computedHash": "44f9d3ed7bc3e4ff0a3940f51b919207574bde0bee6fe16a36af76b252db27e5",
+      "skillPath": "skills/competition/SKILL.md",
+      "source": "shaibuafeez/hackathon-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
