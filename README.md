@@ -246,7 +246,7 @@ The scores for each badge, and what comes with it, are under [What you earn, and
 **Deployed on Sui testnet:**
 
 - Package, first version: [`0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380`](https://suiscan.xyz/testnet/object/0x0b19d8b6ccbb1c8dad4c152250d3b0ecec16dd451c9b3f267af36aab08cb5380)
-- Package, newest version: [`0xb84b2a84c57e1d4ec98e4b2116f5be0e2a95439881deca56a2566d477e1fb8a6`](https://suiscan.xyz/testnet/object/0xb84b2a84c57e1d4ec98e4b2116f5be0e2a95439881deca56a2566d477e1fb8a6)
+- Package, newest version: [`0x900bef6fb6a641730da0d6a669b0bf31ca6e00a3a6121fddc4ecc5d2ffd784fe`](https://suiscan.xyz/testnet/object/0x900bef6fb6a641730da0d6a669b0bf31ca6e00a3a6121fddc4ecc5d2ffd784fe)
 - Shared `Arcade` object: [`0x099e88db847ac323b8871666691b4233676e9a599b7de2a87e7e006066d592f9`](https://suiscan.xyz/testnet/object/0x099e88db847ac323b8871666691b4233676e9a599b7de2a87e7e006066d592f9)
 
 ## Run it locally
