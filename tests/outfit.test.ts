@@ -185,7 +185,7 @@ test('clothes from the time before accounts had their own go to whoever is signe
 test('the page dresses him for the account that is signed in, and signing out forgets nothing', () => {
 	const wallet = readFileSync(new URL('../src/components/Wallet.tsx', import.meta.url), 'utf8');
 	assert.match(wallet, /if \(player\) dress\(player\);/);
-	assert.match(wallet, /dress\(\);\s+void dAppKit\.disconnectWallet\(\);/);
+	assert.match(wallet, /dress\(\);\s+if \(demo\) closeDemo\(\);\s+else void dAppKit\.disconnectWallet\(\);/);
 	assert.ok(wallet.indexOf('dress(player)') < wallet.indexOf('keepOnly(opens('), 'first his clothes, then what he may keep on');
 	assert.doesNotMatch(wallet, /keepOnly\(\(\) => false\)/);
 });

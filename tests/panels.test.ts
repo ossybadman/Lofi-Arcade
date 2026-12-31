@@ -37,7 +37,7 @@ test('on the leaderboard gold, silver and bronze each fill their row, and color 
 
 test('on the leaderboard a player finds the own row by its color, also with a medal, and nobody else has that color', () => {
 	const board = read('components/Leaderboard.tsx');
-	assert.match(board, /const me = useCurrentAccount\(\)\?\.address;/);
+	assert.match(board, /const me = useDemoAddress\(\) \?\? useCurrentAccount\(\)\?\.address;/);
 	assert.match(board, /<li key=\{r\.player\} className=\{r\.player === me \? 'mine' : undefined\}>/);
 	assert.doesNotMatch(board, />\s*[Yy]ou\b/, 'the color says it, no word is needed');
 	const css = read('styles.css');

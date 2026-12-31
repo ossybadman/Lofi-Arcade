@@ -6,6 +6,7 @@ import { dropOldSignIn } from '../dapp-kit';
 import { dress, keepOnly } from '../games/outfit';
 import { ALL_BADGES, useCollection } from '../lib/badges';
 import { opens } from '../lib/collection';
+import { closeDemo, useDemoAddress } from '../lib/demo';
 import { whenLeft } from '../lib/leave';
 import { keepPlaylofiName, useName } from '../lib/names';
 import { refreshPictures } from '../lib/pictures';
@@ -18,12 +19,13 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 	const dAppKit = useDAppKit();
 	const [menu, setMenu] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
-	const collection = useCollection(connection.account?.address);
-	const name = useName(connection.account?.address).data;
+	const demo = useDemoAddress();
+	const collection = useCollection(demo ?? connection.account?.address);
+	const name = useName(demo ?? connection.account?.address).data;
 	const justSignedIn = useRef(false);
 	// only Google (zkLogin) sign in is supported: drop any browser wallet that reconnects on its own
 	const otherWallet = !!connection.wallet && !isEnokiWallet(connection.wallet);
-	const player = otherWallet ? undefined : connection.account?.address;
+	const player = demo ?? (otherWallet ? undefined : connection.account?.address);
 
 	// every account finds Lofi in the clothes it left him in
 	useEffect(() => {
@@ -31,7 +33,7 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 	}, [player]);
 	// names and pictures from before playlofi.xyz move over the next time that player signs in
 	useEffect(() => {
-		if (!player) return;
+		if (!player || demo) return;
 		void (async () => {
 			try {
 				await keepPlaylofiName(player);
@@ -44,7 +46,7 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 				console.error('Could not move the pictures', err);
 			}
 		})();
-	}, [player]);
+	}, [player, demo]);
 	// what he wears comes with a badge, so an account without that badge finds him without it
 	useEffect(() => {
 		if (collection.data) keepOnly(opens(collection.data));
@@ -120,7 +122,8 @@ export function WalletButton({ onSignIn, playing }: { onSignIn: () => void; play
 								onClick={() => {
 									setMenu(false);
 									dress();
-									void dAppKit.disconnectWallet();
+									if (demo) closeDemo();
+									else void dAppKit.disconnectWallet();
 								}}
 							>
 								Sign out

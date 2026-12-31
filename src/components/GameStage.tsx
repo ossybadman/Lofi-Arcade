@@ -20,6 +20,7 @@ import { fetchArcade, fetchSnapshot } from '../lib/leaderboard';
 import { whenLeft } from '../lib/leave';
 import { Pace } from '../lib/pace';
 import { wholePixels } from '../lib/picture';
+import { useDemoAddress } from '../lib/demo';
 import { quietly, saveRun } from '../lib/saves';
 import { ItemArt } from './Closet';
 
@@ -87,12 +88,13 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 	const viewRef = useRef({ w: W, h: H });
 	const account = useCurrentAccount();
 	const wallet = useCurrentWallet();
-	const player = wallet && isEnokiWallet(wallet) ? account?.address : undefined;
+	const demo = useDemoAddress();
+	const player = demo ?? (wallet && isEnokiWallet(wallet) ? account?.address : undefined);
 	const queryClient = useQueryClient();
 
 	// The device only knows runs played in this browser, and a home screen app keeps its own storage.
 	// Signed in players also get the best saved on Sui, so it follows them. Shares the leaderboard's cache.
-	const signedIn = ON_CHAIN && !!account;
+	const signedIn = ON_CHAIN && !!player;
 	const arcade = useQuery({ queryKey: ['arcade'], queryFn: fetchArcade, enabled: signedIn });
 	const blobId = arcade.data?.blobId ?? '';
 	const snapshot = useQuery({
@@ -101,7 +103,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 		enabled: signedIn && !!blobId,
 		staleTime: Infinity,
 	});
-	const savedBest = (account && snapshot.data?.games[gameId]?.bests[account.address]?.score) || 0;
+	const savedBest = (player && snapshot.data?.games[gameId]?.bests[player]?.score) || 0;
 	const signingBackIn = useWalletConnection().status === 'reconnecting';
 	// the page finds out that someone is still signed in just after it opens
 	const [opened, setOpened] = useState(false);
@@ -115,7 +117,7 @@ export function GameStage({ gameId, onPick, onPhaseChange, onScoreSaved }: Props
 
 	const [phase, setPhase] = useState<Phase>('menu');
 	const [result, setResult] = useState<RunResult | null>(null);
-	const who = account?.address;
+	const who = player;
 	const [deviceBest, setDeviceBest] = useState(0);
 	useLayoutEffect(() => setDeviceBest(readBest(gameId, who)), [gameId, who]);
 	// what is saved on Sui is kept here too, so on the next visit it is there at once

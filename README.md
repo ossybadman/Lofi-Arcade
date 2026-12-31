@@ -72,6 +72,8 @@ Anyone can play as a guest. **Sign in with Google (zkLogin)** and every run is s
 - climb a leaderboard stored on **Walrus**
 - earn NFTs: badges, and clothes for Lofi
 
+A private judge demo link can open a prepared account that already holds every badge and outfit, with the name `demo@playlofi`. The link is not published here. Everyone else still plays as a guest or signs in with Google.
+
 ## The NFTs: badges and clothes
 
 There are 45 to earn: 15 badges and 30 things to wear. Nobody can buy one from the arcade. You get them by playing, and the arcade pays the gas.

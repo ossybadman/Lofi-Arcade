@@ -5,13 +5,14 @@ import type { GameKey } from '../../shared/games';
 import { ON_CHAIN, explorerAccount } from '../config';
 import { GAME_IDS, GAME_NAMES } from '../games/types';
 import { points } from '../lib/best';
+import { useDemoAddress } from '../lib/demo';
 import { boardNote } from '../lib/board-note';
 import { fetchArcade, fetchSnapshot, shortAddress } from '../lib/leaderboard';
 import { useName } from '../lib/names';
 import { Handle } from './PlayerName';
 
 export function Leaderboard({ initialGame }: { initialGame: GameKey }) {
-	const me = useCurrentAccount()?.address;
+	const me = useDemoAddress() ?? useCurrentAccount()?.address;
 	const [game, setGame] = useState<GameKey>(initialGame);
 	useEffect(() => setGame(initialGame), [initialGame]);
 
