@@ -69,7 +69,7 @@ In every game a blue Sui flag stands where your best run ended.
 Anyone can play as a guest. **Sign in with Google (zkLogin)** and every run is saved on Sui the moment it ends. Then you can:
 
 - pick a name such as `snowy@playlofi`
-- climb a leaderboard stored on **Walrus**
+- climb a leaderboard stored on **Walrus**. Scores saved before 24 Dec 2026 UTC were tests, so the public board leaves them out
 - earn NFTs: badges, and clothes for Lofi
 
 A private judge demo link can open a prepared account that already holds every badge and outfit, with the name `demo@playlofi`. The link is not published here. Everyone else still plays as a guest or signs in with Google.
