@@ -666,7 +666,9 @@ export class SnowballStack implements Game {
 	private drawBest(c: CanvasRenderingContext2D, t: number) {
 		const { ox, oy } = this.offset();
 		const seen = this.flagY - this.cam + oy;
-		if (!this.best || this.state === 'idle' || seen < -60 || seen > this.vh + 140) return;
+		// the pole and cloth stand above the cloud: keep them off the picture until the whole flag is inside the window
+		const flagTop = seen + 16 - 113 * 0.72;
+		if (!this.best || this.state === 'idle' || flagTop < 8 || seen > this.vh + 140) return;
 		// beside the ball's swing where the window is wide enough, and it drifts in when it is in sight from the start
 		const away = 1 - clamp(this.t, 0, 1);
 		const x = Math.max(-70, 58 - ox) - away * away * 320;

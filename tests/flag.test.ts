@@ -89,6 +89,25 @@ for (const id of GAME_IDS) {
 	});
 }
 
+test('Snowball Stack: the best flag is not drawn cut off at the top of a phone', () => {
+	standInBrowser();
+	const sfx = new Proxy({}, { get: () => () => undefined });
+	const drawn = (best: number) => {
+		const game = new SnowballStack({ sfx, onOver() {} } as never);
+		game.resize(...PHONE);
+		game.best = best;
+		game.start();
+		for (let i = 0; i < 90; i++) game.update(1 / 60);
+		const paper = new Paper();
+		game.draw(paper.getContext() as never, 1.5, 1 / 60);
+		return paper.colors.includes(FLAG_POLE);
+	};
+	// a best of 8 puts the flag across the top edge of this phone view: the cloth would be cut off
+	assert.equal(drawn(8), false);
+	// a lower best leaves the whole flag on screen from the start
+	assert.equal(drawn(6), true);
+});
+
 test('Avalanche Run: nothing to crash into stands by the flag', () => {
 	for (let run = 0; run < 6; run++) {
 		const { game } = play('runner', 150, run % 2 ? PHONE : COMPUTER, 1);
