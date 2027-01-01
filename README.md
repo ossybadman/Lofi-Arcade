@@ -10,6 +10,8 @@ Here you open the link and play **Play Lofi: Snow Arcade**: five snow games star
 
 **Play it here: [playlofi.xyz](https://playlofi.xyz)**
 
+**Watch the demo: [video on YouTube, under 5 minutes](https://youtu.be/MGMe4X0R-pY)**
+
 It is free and runs in the browser, on computers and on phones.
 
 <p align="center">
